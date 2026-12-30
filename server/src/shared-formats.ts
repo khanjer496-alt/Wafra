@@ -163,18 +163,11 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export const shapeHash = (shape: SharedShape): Promise<string> => sha256Hex(canonicalJson(shape));
 
-/**
- * Production MUST set FORMATS_SALT (wrangler secret put FORMATS_SALT). The
- * fallback is a fixed, domain-separated constant so tests and unconfigured
- * deployments still work; it makes vault_hash a deterministic function of the
- * vault id, which a keyed deployment avoids.
- */
-const FALLBACK_SALT = 'wafra/v1/shared-formats/vault-hash/unkeyed-fallback';
-
 export async function vaultHash(env: Env, vaultId: string): Promise<string> {
+  if (!env.FORMATS_SALT?.trim()) throw new Error('formats_unavailable');
   const key = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(env.FORMATS_SALT || FALLBACK_SALT),
+    new TextEncoder().encode(env.FORMATS_SALT),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],

@@ -44,6 +44,7 @@ const DIRECTIONAL = new Set<IconName>(['chevron-right', 'chevron-left', 'arrow-u
 const SF_SYMBOLS: Record<IconName, SFSymbol> = {
   home: 'house', chart: 'chart.bar.xaxis', target: 'target', wallet: 'wallet.pass',
   plus: 'plus', search: 'magnifyingglass', trash: 'trash', close: 'xmark',
+  eye: 'eye', 'eye-off': 'eye.slash',
   'chevron-right': 'chevron.right', 'chevron-left': 'chevron.left', 'chevron-down': 'chevron.down',
   sliders: 'slider.horizontal.3', gear: 'gearshape', pencil: 'pencil', filter: 'line.3.horizontal.decrease',
   'arrow-up': 'arrow.up', 'arrow-down': 'arrow.down', 'arrow-up-right': 'arrow.up.right', 'arrow-down-right': 'arrow.down.right',
@@ -72,6 +73,13 @@ function SvgIcon({ name, size = 24, color = '#fff', strokeWidth = 1.8 }: IconPro
           <Path {...p} d="M4 10.5 12 3.5 20 10.5" />
           <Path {...p} d="M6 9.5 V20 H18 V9.5" />
           <Path {...p} d="M10 20 V14.5 H14 V20" />
+        </>
+      )}
+      {(name === 'eye' || name === 'eye-off') && (
+        <>
+          <Path {...p} d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z" />
+          <Circle {...p} cx={12} cy={12} r={3} />
+          {name === 'eye-off' && <Path {...p} d="M3 3L21 21" />}
         </>
       )}
       {name === 'chart' && (

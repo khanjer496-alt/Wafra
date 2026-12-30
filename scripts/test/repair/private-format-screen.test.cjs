@@ -29,6 +29,7 @@ function harness({ language = 'en', country = 'US', platform = 'ios', privateMod
   const h = createWorkflowHarness({ language, platform, state: { language, country, privateMode,
     hydrated: true, privateAlertFormats: { version: 1, templates: [] } } });
   h.deps['@/lib/haptics'].committed = () => {};
+  h.deps['react-native'].Keyboard = { dismiss() {} };
   const real = createLoader();
   const core = real('@/lib/private-alert-formats');
   const coreCalls = { create: 0, validate: 0 };
@@ -160,11 +161,19 @@ function harness({ language = 'en', country = 'US', platform = 'ios', privateMod
   return result;
 }
 
+/** The day the alert states, chosen in the phone's calendar. */
+function chooseDate(h, iso) {
+  h.press('format-date');
+  const calendar = walk(h.render()).find(node => node.type === 'DateTimePicker');
+  assert.ok(calendar, 'the calendar opens');
+  calendar.props.onChange({ type: 'set' }, new Date(`${iso}T12:00:00`));
+  return h.render();
+}
 async function firstSample(h, body = FIRST, merchant = 'Jane Doe', date = '2026-09-08') {
   h.type('format-sender', 'SAMPLEBANK'); h.type('format-source', body);
   h.press('format-money-0'); h.press('format-debit');
   if (merchant) h.type('format-merchant', merchant);
-  if (date) h.type('format-date', date);
+  if (date) chooseDate(h, date);
   h.press('format-next'); return h.settle();
 }
 async function verify(h, body = SECOND) { h.type('format-source', body); h.press('format-check'); return h.settle(); }
@@ -174,6 +183,19 @@ const transientGone = h => {
   assert.equal(byId(tree, 'format-sender')?.props.value, '');
   assert.equal(byId(tree, 'format-preview'), undefined); assert.equal(byId(tree, 'format-check'), undefined);
 };
+
+for (const [language, none, remove] of [['en', /No date/, 'Remove date'], ['ar', /بلا تاريخ/, 'إزالة التاريخ']]) {
+  test(`${language}: the optional date comes from the calendar and can be taken away again`, () => {
+    const h = harness({ language });
+    assert.match(byId(h.render(), 'format-date').props.accessibilityLabel, none);
+    assert.equal(walk(h.render()).find(node => node.props?.accessibilityLabel === remove), undefined, 'nothing to remove yet');
+    chooseDate(h, '2026-09-08');
+    assert.doesNotMatch(byId(h.render(), 'format-date').props.accessibilityLabel, none);
+    walk(h.render()).find(node => node.props?.accessibilityLabel === remove).props.onPress();
+    assert.match(byId(h.render(), 'format-date').props.accessibilityLabel, none);
+    assert.equal(walk(h.render()).find(node => node.type === 'DateTimePicker'), undefined, 'the calendar closes with it');
+  });
+}
 
 for (const platform of ['ios', 'android']) test(`real ${platform} teaching flow clears samples and waits for durable confirmation before saved or forgotten`, async () => {
   const h = harness({ platform });

@@ -28,7 +28,8 @@ export const US_EU_ALERT_MARKET_PACKS = {
   DE: {
     market: 'DE', currencies: ['EUR'], currencyAliases: {},
     rails: ['sepa'], transferTerms: ['überweisung'],
-    utilityTerms: ['strom', 'gas', 'wasser', 'telefon'],
+    // "Telefon" alone is also the Polish/German "phone" of a P2P payee ("BLIK na telefon").
+    utilityTerms: ['strom', 'gas', 'wasser', 'telefonrechnung'],
     recurringTerms: ['dauerauftrag', 'abonnement'],
     failedTerms: ['abgelehnt', 'fehlgeschlagen', 'nicht bezahlt', 'nicht abgebucht'],
     futureTerms: ['wird abgebucht', 'wird morgen abgebucht', 'wird morgen gutgeschrieben', 'fällig'],
@@ -38,7 +39,7 @@ export const US_EU_ALERT_MARKET_PACKS = {
     market: 'ES', currencies: ['EUR'], currencyAliases: {},
     rails: ['sepa', 'bizum'], transferTerms: ['transferencia'],
     utilityTerms: ['suministros', 'electricidad', 'agua', 'teléfono'],
-    recurringTerms: ['recurrente', 'suscripción'],
+    recurringTerms: ['recurrente', 'suscripción', 'recibo', 'domiciliación', 'domiciliacion'],
     failedTerms: ['rechazado', 'fallido', 'no pagado', 'no cargado'],
     futureTerms: ['se cargará', 'será abonado', 'próximo'],
     debitTerms: ['cargado', 'pagado'], creditTerms: ['abonado'],

@@ -1,14 +1,16 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { SelectionMark } from '@/components/transfers/transfer-select-mark';
 import { RouteTag, TransferRoute } from '@/components/transfers/transfer-route-row';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
-import { formatAmount, shortDateWithYear } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { shortDateWithYear } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import type { RouteEnd } from '@/lib/transfer-list';
@@ -52,13 +54,14 @@ export function TransferGroupRow({ group, palette, first, onPress, select, expan
   /** Select mode, a catch-all group: a disclosure for its entries instead of a tick. */
   expand?: { expanded: boolean; disabled?: boolean };
 }) {
+  const { say } = useMoneyFormat();
   const words = transferActivityCopy(useLanguage());
   const slate = useBand('accounts').tint;
   const ledgerMoney = useLedgerMoney();
   const incoming = group.direction === 'income';
   const dates = group.oldest !== group.newest
     ? words.dateRange(shortDateWithYear(group.oldest), shortDateWithYear(group.newest)) : shortDateWithYear(group.newest);
-  const amountWord = `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${formatAmount(group.totalFils, { decimals: true })}`;
+  const amountWord = `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${say.formatAmount(group.totalFils, { decimals: true })}`;
   const label = [`${stripDot(group.fromSpoken)} ${words.route.to} ${stripDot(group.toSpoken)}`,
     words.group.entries(group.count), incoming ? words.incoming : words.outgoing, amountWord, dates,
     words.tags.needsAnswer, group.hint, group.blocked].filter(Boolean).join('. ');

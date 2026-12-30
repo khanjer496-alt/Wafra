@@ -5,12 +5,30 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const load = require('./load-typescript.cjs');
 const { createHarness, walk, text } = require('./reference-harness.cjs');
 const root = path.resolve(__dirname, '../../..');
 const flatten = value => Object.assign({}, ...[value].flat(Infinity).filter(Boolean));
 const style = node => flatten(typeof node.props.style === 'function' ? node.props.style({ pressed: false }) : node.props.style);
 const labelled = (node, label) => walk(node).find(n => n.props?.accessibilityLabel === label && n.props?.onPress);
+test('the entry sheet indexes a ledger only when it needs a related row', () => {
+  const h = createHarness();
+  let calls = 0;
+  h.deps['@/lib/rows-by-id'] = { rowsByIdFor(rows) {
+    calls++;
+    assert.equal(rows, h.state.transactions);
+    return new Map(rows.map(row => [row.id, row]));
+  } };
+  const [other, purchase] = h.state.transactions;
+  assert.equal(h.renderDetail(null), null);
+  h.renderDetail(purchase);
+  assert.equal(calls, 0, 'closed sheets and ordinary purchases skip the index');
+  const transfer = { ...purchase, title: 'Outgoing transfer', isTransfer: true };
+  h.renderDetail(transfer, { transferAssessment: { status: 'ambiguous', candidateIds: [other.id] } });
+  h.renderDetail(transfer, { transferAssessment: { status: 'confirmed-own', counterpartId: other.id, candidateIds: [] } });
+  h.renderDetail({ ...transfer, transferDecision: { version: 1, ownership: 'own', decidedAt: 1, counterpartId: other.id } });
+  assert.equal(calls, 3, 'candidate, linked and undo paths still resolve the counterpart');
+});
+
 function transactions(options = {}) {
   const h = createHarness(options);
   h.deps['react-native'].Keyboard = { dismiss: () => h.events.push(['keyboard-dismiss']) };
@@ -24,15 +42,14 @@ for (const language of ['en', 'ar']) {
   for (const largeText of [false, true]) {
     test(`${language}/${largeText}: search keeps short visible copy and full accessible instructions`, () => {
       const h = transactions({ language, largeText });
-      const t = h.deps['@/lib/i18n'].t;
+      const words = h.deps['@/lib/transactions-copy'].transactionsWords(language);
       const input = walk(h.tree).find(n => n.type === 'TextInput' && n.props.inputMode === 'search');
       assert.ok(input);
-      assert.equal(input.props.accessibilityLabel, t('searchMerchants'));
-      assert.equal(input.props.placeholder, t('transactionSearchPlaceholder'));
-      assert.notEqual(input.props.placeholder, t('searchMerchants'));
-      // On the band the pill's placeholder names what it matches and the label
-      // is spoken; on the sheet (large text) the field keeps its visible label.
-      if (largeText) assert.ok(text(h.tree).includes(t('transactionSearchLabel')));
+      assert.equal(input.props.accessibilityLabel, words.searchLabel);
+      // The shared box: its placeholder names what it matches, and is one
+      // short word where the largest letters leave no room for more.
+      assert.equal(input.props.placeholder, largeText ? h.deps['@/lib/i18n'].t('searchLabel') : words.searchHint);
+      assert.notEqual(input.props.placeholder, words.searchLabel);
       input.props.onChangeText('Noon');
       assert.ok(h.events.some(e => e[0] === 'state' && e[2] === 'Noon'));
       input.props.onSubmitEditing();
@@ -127,7 +144,7 @@ test('opening a row or filters dismisses the search keyboard before presenting a
   assert.equal(h.events[0][0], 'keyboard-dismiss');
   const row = h.list.props.renderItem({ item: h.state.transactions[0], index: 0 });
   const action = walk(row).find(n => n.props?.testID === 'transaction-details-link');
-  assert.ok(action, 'the amount/Details target, not the separate merchant link, opens the edit sheet');
+  assert.ok(action, 'the row opens its payment');
   h.events.length = 0;action.props.onPress();
   assert.equal(h.events[0][0], 'keyboard-dismiss');
   assert.ok(h.events.some(e => e[0] === 'state' && e[2]?.id === h.state.transactions[0].id));
@@ -146,16 +163,6 @@ test('invalid entry amount keeps the pinned Save disabled', () => {
   const tree = h.renderDetail();
   const save = labelled(tree.props.footer, h.deps['@/lib/i18n'].t('saveChanges'));
   assert.ok(save);assert.equal(save.props.disabled, true);
-});
-test('Noon One uses explicit display aliases without broad substring matching', () => {
-  const filename = path.join(root, 'src/components/ui/merchant-logo-assets.ts');
-  const source = fs.readFileSync(filename, 'utf8'), deps = {};
-  for (const [index, match] of [...source.matchAll(/require\('([^']+\.png)'\)/g)].entries()) deps[match[1]] = index + 1;
-  const { merchantLogoFor } = load(filename, deps);
-  for (const title of ['Noon One', 'NOON ONE', 'Noon One Dubai', 'Noon One 12345']) {
-    assert.equal(merchantLogoFor(title)?.id, 'noon', title);
-  }
-  for (const title of ['Cafe near Noon One', 'Noon One Cafe', 'Noon One Payment Unknown']) assert.equal(merchantLogoFor(title), null, title);
 });
 test('shared sheet keeps a fixed footer below the shrinking scroll region', () => {
   const h = createHarness();
@@ -281,7 +288,7 @@ for (const language of ['en', 'ar']) {
       assert.equal(h.list.props.sections.length, 1);
       const header = sectionHeader(h, h.list.props.sections[0]);
       assert.equal(dayTotal(header), undefined);
-      assert.ok(text(header).includes(h.list.props.sections[0].title), 'date heading remains visible');
+      assert.ok(text(header).includes(h.format.friendlyDate(row.date, '2026-09-06')), 'date heading remains visible');
       assert.ok(labelled(h.tree, h.deps['@/lib/i18n'].t('clearAllFilters')), 'filter removal remains available');
       const renderedRow = h.list.props.renderItem({ item: row, index: 0 });
       const details = walk(renderedRow).find(n => n.props?.testID === 'transaction-details-link');
@@ -313,7 +320,7 @@ for (const language of ['en', 'ar']) {
   test(`${language}: one day with multiple transactions shows one combined total`, () => {
     const rows = [fixtureRow('one'), fixtureRow('two', { amountFils: 7500 })];
     const h = transactions({ language, state: { transactions: rows } });
-    assert.ok(netSummary(h));
+    assert.match(text(netSummary(h)), language === 'ar' ? /\u2066−200\.00/ : /−AED 200\.00$/, 'the sign leads the whole amount');
     assert.equal(h.list.props.sections[0].totalFils, -20000);
     assert.equal(dayTotal(sectionHeader(h, h.list.props.sections[0])), undefined);
     assert.equal(h.list.props.sections[0].data.length, 2);
@@ -354,7 +361,9 @@ for (const language of ['en', 'ar']) test(`${language}: the transfer strip says 
   assert.ok(strip);
   assert.ok(text(strip).includes(words.strip.listed(1)));
   assert.match(text(strip), language === 'en' ? /sent to others is in the net/ : /أُرسلت لآخرين ضمن الصافي/);
-  assert.ok(/400/.test(text(strip)) && !/400\.00/.test(text(strip)), 'a whole amount shows no decimals');
+  for (const value of [text(strip), strip.props.accessibilityLabel]) {
+    assert.match(value, /\b400\.00\b/, 'the recorded transfer keeps both AED decimals on screen and when spoken');
+  }
   assert.ok(strip.props.accessibilityLabel.includes(words.viewAll));
 });
 

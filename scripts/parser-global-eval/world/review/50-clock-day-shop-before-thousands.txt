@@ -1,0 +1,34 @@
+# a clock, a day or a shop's number right before an amount of a thousand or more, written with a space
+-|SE|SEK|push|Swedbank|1500.00 SEK|ICA MAXI|Kortköp 12/10 14:30 1 500 kr ICA MAXI
+-|SE|SEK|push|Handelsbanken|1249.00 SEK|WILLYS|Kortköp 10:15 1 249,00 kr WILLYS HEMMA
+-|SE|SEK|push|SEB|1249.00 SEK|COOP 365|Kortköp COOP 365 1 249,00 kr kort *1234
+-|SE|SEK|push|SEB|2300.00 SEK|CIRCLE K|Kortköp CIRCLE K 24 2 300,00 kr kort *1234
+-|NO|NOK|push|DNB|1250.00 NOK|KIWI 505|Varekjøp KIWI 505 1 250,00 kr kort *1234
+-|NO|NOK|push|DNB|2499.00 NOK|ELKJØP|Varekjøp 11.10 2 499,00 kr ELKJØP kort *1234
+-|FR|EUR|push|Boursorama|1150.00 EUR|IKEA|Paiement carte 12/10 1 150,00 € IKEA NANTES
+-|FR|EUR|push|Crédit Agricole|1250.00 EUR|DARTY|CB DARTY 12/10 1 250,00 € carte *1234
+-|FR|EUR|push|LCL|2150.00 EUR|LECLERC|Paiement LECLERC PARIS 15 2 150,00 € carte *1234
+-|FR|EUR|sms|BNP|1450.00 EUR|FNAC|BNP: carte *1234 FNAC 12/10 1 450,00 EUR
+-|PL|PLN|push|mBank|1250.00 PLN|ORLEN|Karta *1234: ORLEN 27 1 250,00 zł
+-|PL|PLN|push|ING|1250.00 PLN|IKEA|Zakup 12/10 1 250,00 PLN IKEA karta *1234
+-|PL|PLN|sms|PEKAO|3400.00 PLN||PEKAO: 12:15 3 400,00 PLN obciazenie rachunku *1234
+-|CZ|CZK|push|KB|2499.00 CZK|KAUFLAND|Platba kartou KAUFLAND 1410 2 499,00 Kč karta *1234
+-|HU|HUF|push|OTP Bank|12990.00 HUF|TESCO|Vásárlás 14:30 12 990 Ft TESCO kártya *1234
+-|HU|HUF|push|OTP Bank|12990.00 HUF|SPAR|Vásárlás SPAR 21 12 990 Ft kártya *1234
+-|FI|EUR|push|OP|1145.60 EUR|GIGANTTI|Korttiosto 12:10 1 145,60 € GIGANTTI kortti *1234
+-|RU|RUB|push|СберБанк|12450.00 RUB|DNS|Покупка 12:15 12 450 ₽ DNS карта *1234
+-|RU|RUB|push|СберБанк|2450.00 RUB|МАГНИТ|Покупка МАГНИТ 24 2 450 ₽ карта *1234
+-|RU|RUB|sms|900|2450.00 RUB|TELE2|MIR-1234 12:15 2 450р TELE2 Баланс: 12300р
+-|UA|UAH|push|ПриватБанк|2450.00 UAH|АТБ|Оплата АТБ 45 2 450.00 UAH картка *1234
+-|KZ|KZT|push|Kaspi.kz|12450.00 KZT|MAGNUM|Покупка 12:15 12 450 ₸ MAGNUM карта *1234
+-|BG|EUR|push|ДСК|1145.60 EUR|БИЛЛА|Покупка БИЛЛА 12 1 145,60 € карта *1234
+-|MA|MAD|sms|CIH|1450.00 MAD|MARJANE|CIH: carte *1234 MARJANE 12/10 1 450,00 DH
+-|CI|XOF|sms|MTN|12500.00 XOF||Paiement 12/10 12 500 FCFA effectue. Solde 45 300 FCFA
+-|TN|TND|sms|BIAT|1450.500 TND|CARREFOUR|BIAT: carte *1234 CARREFOUR 12/10 1 450,500 DT
+# a comma without a space between the amount and a day
+-|HK|HKD|sms|BOCHK|450.00 HKD|SOGO|BOCHK: HKD450.00,12/10,SOGO,card *1234
+-|MY|MYR|sms|RHB|45.60 MYR|TESCO|RHB: MYR45.60,12/10/26,TESCO,card *1234
+-|TW|TWD|sms|SINOPAC|450.00 TWD|SOGO|永豐：卡號1234消費NT$450,10/12,SOGO
+-|JP|JPY|sms|JCB|4560.00 JPY|AMAZON|JCB:カード*1234,¥4,560,10/12,AMAZON ご利用
+-|NG|NGN|sms|UBA|4500.00 NGN||UBA: Debit NGN4,500.00,12/10/26,Acct ***1234,POS
+-|DE|EUR|sms|Targobank|45.60 EUR|REWE|Targobank: EUR 45,60,12.10.26,REWE,Karte *1234 bezahlt

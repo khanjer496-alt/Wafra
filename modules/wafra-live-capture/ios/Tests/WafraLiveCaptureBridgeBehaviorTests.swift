@@ -44,6 +44,10 @@ private struct WafraLiveCaptureBridgeBehaviorTests {
 
     check("bridge advertises Apple Pay structured intake capability", TestEventRegistry.constants["applePayCaptureSupported"] as? Bool == true)
     check("bridge advertises notification text intake capability", TestEventRegistry.constants["notificationCaptureSupported"] as? Bool == true)
+    // The host harness binary declares no background modes, like any binary
+    // built without Picture in Picture: the floating guide must be off there.
+    check("bridge offers the floating guide only when this binary declares Picture in Picture",
+      TestEventRegistry.constants["floatingGuideSupported"] as? Bool == false)
     check("bridge registers the exact native module name",
       TestAsyncFunctionRegistry.moduleName == "WafraLiveCapture")
     check("bridge registers the exact public functions",
@@ -58,6 +62,8 @@ private struct WafraLiveCaptureBridgeBehaviorTests {
         "getInstantAlertsEnabled",
         "getMessageShortcutURL",
         "getNotificationShortcutURL",
+        "getOneSwitchApplePayShortcutURL",
+        "getOneSwitchMessageShortcutURL",
         "listPendingApplePayRecords",
         "listPendingRecords",
         "listPendingRecordsExcluding",
@@ -106,6 +112,37 @@ private struct WafraLiveCaptureBridgeBehaviorTests {
       WafraLiveCaptureResources.shortcutAvailable = true
       check("\(method) does not read or mutate financial capture state",
         WafraLiveCaptureStore.shared.calls == callsBeforeAssetLookup)
+    }
+
+    // The one-switch Shortcuts carry an iOS 27 automation trigger (Message for
+    // bank texts, Wallet for Apple Pay). Earlier systems would import them
+    // without the trigger, so the bridge refuses.
+    for (method, resourceName) in [
+      ("getOneSwitchMessageShortcutURL", "Wafra Capture v4"),
+      ("getOneSwitchApplePayShortcutURL", "Wafra Apple Pay v2"),
+    ] {
+      let callsBeforeOneSwitch = WafraLiveCaptureStore.shared.calls
+      if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+        let assetURI = try invoke(method, as: String.self)
+        check("\(method) returns only its fixed bundled local file",
+          assetURI == WafraLiveCaptureResources.shortcutURLs[resourceName]?.absoluteString
+            && URL(string: assetURI)?.isFileURL == true)
+        check("\(method) asks for the exact versioned resource",
+          WafraLiveCaptureResources.requestedName == resourceName
+            && WafraLiveCaptureResources.requestedExtension == "shortcut")
+        WafraLiveCaptureResources.shortcutAvailable = false
+        check("\(method) rejects a missing bundled asset",
+          rejects(method, []))
+        WafraLiveCaptureResources.shortcutAvailable = true
+      } else {
+        WafraLiveCaptureResources.requestedName = nil
+        check("\(method) refuses before iOS 27",
+          rejects(method, []))
+        check("a refused \(method) lookup never resolves an asset",
+          WafraLiveCaptureResources.requestedName == nil)
+      }
+      check("\(method) does not read or mutate financial capture state",
+        WafraLiveCaptureStore.shared.calls == callsBeforeOneSwitch)
     }
 
     let localLeaseApplied = try invoke(

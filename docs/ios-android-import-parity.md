@@ -28,16 +28,25 @@ the shared import planner and ledger reducer, alongside Android `scanInbox`.
   inbox/notification capture may auto-add an unverified format under the
   default best-effort setting (`src/lib/best-effort-autopost.ts`) when
   the policy proves a completed movement in the pinned ledger currency; the row
-  is marked "Auto-added — check". iOS live capture deliberately stays
-  review-only for unverified formats. The policy's unverified-sender rule
-  applies to a sender that is a 7+ digit phone number, an e-mail address or a
+  is marked "Auto-added — check". iOS live capture uses the same policy for a
+  text from a bank's sender ID or short code, and, outside the UAE and Saudi
+  Arabia, for a notice the person's own notification automation passes on.
+  The iPhone does not say which app wrote such a notice, so the notice must
+  show by its own words that a bank wrote it: "Money received: you received
+  £20.00 from Ana Reed" is added as an incoming transfer whose purpose is asked
+  on its own row, while a bare "Ana Reed: you received £20.00" or "Tesco:
+  £2.80", which Android adds from the bank's own app, stays silent. No bank is
+  filled in for its card. A text from an ordinary telephone number is never
+  added, in or out: anybody can write one. The exceptions are the number kinds
+  banks do use, North American toll-free numbers, the company lines of China,
+  Iran and Korea, and ordinary numbers in South Africa and Taiwan. The policy's
+  unverified-sender rule applies to those numbers, an e-mail address or a
   generic word, and to a BLANK sender (an iOS History record, since Find
   Messages exposes none, or pasted text): such a credit without the user's
-  own card or account tail waits in Review on both platforms (including the
-  few banks that send from a full number, such as US toll-free alerts), and
-  is never auto-added. A blank-sender record that matched an exact certified
-  bank template, or that names the own tail, is decided by the other
-  guardrails. A blank-sender record may keep a link only when it states a
+  own card or account tail waits in Review on both platforms. A blank-sender
+  record that matched an exact certified bank template, that names the own
+  tail, or that carries a wallet's own words, reference or balance is decided
+  by the other guardrails. A blank-sender record may keep a link only when it states a
   completed movement on the own account or card tail and the link carries
   no call to action (UCO's "Report Dispute <link>").
 - Live declines preserve valid Apple message identities, so an unrelated posting

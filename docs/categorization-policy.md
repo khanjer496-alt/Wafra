@@ -76,6 +76,16 @@ take precedence; legacy plain keys retain their original direction semantics.
 In particular, a legacy Other rule remains expense-only, while scoped income
 Other is valid. Unknown IDs never gain validity through the Other display fallback.
 
+An update can read a shop's name differently: "SIMBA SUPERMARKET 048812" becomes
+"SIMBA SUPERMARKET". A rule stays saved under the name the person saw. It still
+counts (`renamed-shop-rules.ts`) when the new name is part of the old one and the
+message spells the old one, or only a date or a number was cut from it. A rule
+under the new name wins; old rules that disagree say nothing, unless the message
+spells one of them exactly. A row already filed under a name with a rule keeps its
+category when it is read again. A rule for a name that is no shop ("Account debit")
+keeps its rows but does not move to the shop, and no rule turns a question about
+money in into a booked row.
+
 Host integration must pass transaction direction when remembering or bulk
 applying a rule, preserve scope when rekeying aliases, and keep “Just future”
 from silently rewriting history. Apply-all updates existing rows explicitly;

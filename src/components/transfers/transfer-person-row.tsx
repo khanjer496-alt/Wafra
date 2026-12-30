@@ -1,14 +1,16 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { SelectionMark } from '@/components/transfers/transfer-select-mark';
 import { nameDirection } from '@/components/transfers/transfer-route-row';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
-import { formatAmount, shortDateWithYear } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { shortDateWithYear } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { transferActivityCopy, transferMetaLine, unbroken } from '@/lib/transfer-activity-copy';
 import type { TransferPersonPreview } from '@/lib/transfer-batch';
@@ -25,7 +27,7 @@ export interface TransferPersonView extends TransferPersonPreview {
 export function PersonAvatar({ initial, palette, size = 36 }: { initial: string; palette: BandPalette; size?: number }) {
   return <View importantForAccessibility="no" accessibilityElementsHidden
     style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: palette.fill }]}>
-    <ThemedText type="smallBold" style={{ color: palette.onFill }}>{initial}</ThemedText>
+    <ThemedText inControl type="smallBold" style={{ color: palette.onFill }}>{initial}</ThemedText>
   </View>;
 }
 
@@ -48,10 +50,11 @@ export function TransferPersonRow({ person, palette, first, onPress, select }: {
   person: TransferPersonView; palette: BandPalette; first: boolean; onPress: () => void;
   select?: { checked: boolean; disabled?: boolean };
 }) {
+  const { say } = useMoneyFormat();
   const words = transferActivityCopy(useLanguage());
   const large = useLargeTextLayout();
   const ledgerMoney = useLedgerMoney();
-  const money = (fils: number) => `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${formatAmount(fils, { decimals: true })}`;
+  const money = (fils: number) => `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${say.formatAmount(fils, { decimals: true })}`;
   const count = person.incoming + person.outgoing;
   const dates = person.oldest !== person.newest
     ? words.dateRange(shortDateWithYear(person.oldest), shortDateWithYear(person.newest)) : shortDateWithYear(person.newest);

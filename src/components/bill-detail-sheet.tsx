@@ -7,36 +7,26 @@ import { MerchantSpendingLink } from '@/components/merchant-spending-link';
 import { KeyValueRows } from '@/components/money-places/key-value-rows';
 import { ThemedText } from '@/components/themed-text';
 import { BandFigure } from '@/components/ui/band/band-figure';
+import { ActionPair } from '@/components/ui/band/action-pair';
 import { EButton } from '@/components/ui/band/e-button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Button } from '@/components/ui/controls';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { useTheme } from '@/hooks/use-theme';
-import { useToday } from '@/hooks/use-today';
+import { useResumeClock } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import type { BillWithStatus } from '@/lib/bills';
 
-import {
-  formatAED,
-  formatAmount,
-  formatAmountForInput,
-  fullDateTime,
-  monthKey,
-  monthLabel,
-  parseAmountWithMoneySpec,
-  shiftMonthKey,
-  shortDate,
-  shortDateWithYear,
-  toISODate,
-  totalAsShown,
-} from '@/lib/format';
+import { typedDayOfMonth } from '@/lib/date-entry';
+import { dateEntryCopy } from '@/lib/date-entry-copy';
+import { formatAmountForInput, fullDateTime, monthKey, monthLabel, parseAmountWithMoneySpec, shiftISO, shiftMonthKey, shortDate, shortDateWithYear, toISODate, totalAsShown } from '@/lib/format';
 import { daysPhrase } from '@/lib/leaving-soon';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
+import { billLogoScope, subscriptionLogoScope } from '@/lib/merchant-logo-scope';
 import { applyBillEdit } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { requestNotificationPermission, syncPaymentReminders } from '@/lib/notifications';
@@ -44,7 +34,9 @@ import { useStore } from '@/lib/store';
 import {
   daysUntilNext,
   isCancelledByUser,
+  isSubscriptionDismissed,
   matchesRecurringTransaction,
+  subscriptionMatchesBill,
   subscriptionKey,
   subscriptionLabel,
   subscriptionCancellationDate,
@@ -97,8 +89,8 @@ function SheetFigure({ fils, estimated, aboutWord, palette, testID }: {
  * sheet: the bank's own debit would count the same money twice.
  */
 export function BillDetailSheet({ subscription = null, bill = null, onClose, footer }: BillDetailSheetProps) {
+  const { formatAED, formatAmount } = useMoneyFormat();
   const { categoryLabel, getCategory } = useCategoryCatalog();
-  const theme = useTheme();
   // Bills' sheet: its figure, bars, links and primary button take the ochre
   // band's sheet tokens (ink fill on ochre's light scheme, ochre on dark).
   const band = useBand('bills');
@@ -106,7 +98,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   const large = useLargeTextLayout();
   const w = moneyPlacesWords(language);
   const { state, setNotSubscription, setSubscriptionCancelled, editBill } = useStore();
-  const now = useToday();
+  const now = useResumeClock();
   const todayISO = toISODate(now);
 
   const [confirming, setConfirming] = useState<'not-recurring' | 'cancelled' | null>(null);
@@ -199,12 +191,12 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   };
 
   const remindMe = async () => {
-    const granted = await requestNotificationPermission();
-    if (!granted) {
-      setNotice({ title: t('notifsAreOff'), body: t('notifsForBill') });
-      return;
-    }
     try {
+      const granted = await requestNotificationPermission();
+      if (!granted) {
+        setNotice({ title: t('notifsAreOff'), body: t('notifsForBill') });
+        return;
+      }
       await syncPaymentReminders(state);
     } catch {
       // The OS refused to schedule (storage full, a revoked permission, an
@@ -213,11 +205,11 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       setNotice({ title: t('reminderFailed'), body: t('reminderFailedBody') });
       return;
     }
-    // Subscriptions are scheduled one day out, with the body "renews
-    // tomorrow". Two days was never scheduled by anything.
+    // The scheduler caps upcoming reminders. A successful refresh alone
+    // cannot prove this particular renewal got a slot on the device.
     setNotice({
-      title: t('reminderSet'),
-      body: tf('reminderDayBeforeBody', { date: shortDate(subscription?.nextExpectedISO ?? todayISO) }),
+      title: w.notificationsAllowed,
+      body: w.reminderPriority,
     });
   };
 
@@ -241,27 +233,52 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     // "N months running, nothing to watch" is a claim about a charge still on
     // a schedule; a stopped, cancelled or on-demand one gets no verdict.
     const scheduledAndActive = !stopped && !cancelled && subscription.cadence !== 'as-needed';
-    const verdict = !scheduledAndActive ? null : subscription.priceIncreased
+    // The detector already rejects one-off spikes and separates concurrent
+    // plans. For a decrease, require two charges at the prior price too.
+    const before = subscription.priorTypicalFils;
+    const latest = subscription.lastAmountFils;
+    const lower = latest < before * 0.9 && data && data.txs[0]?.amountFils === latest &&
+      data.txs.filter(row => row.amountFils === before).length >= 2;
+    const change = scheduledAndActive && cancellable && (subscription.priceIncreased || lower)
+      ? latest - before : 0;
+    const verdict = !scheduledAndActive ? null : change
+      ? w.renewalPriceChange(formatAED(latest), formatAED(before), formatAED(Math.abs(change)), change > 0)
+      : subscription.priceIncreased
       ? tf('recurringPriceUpVerdict', {
-          last: formatAmount(subscription.lastAmountFils, { decimals: false }),
-          usual: formatAmount(subscription.priorTypicalFils, { decimals: false }),
+          last: formatAmount(subscription.lastAmountFils),
+          usual: formatAmount(subscription.priorTypicalFils),
         })
       : tf('recurringStableVerdict', {
-          amount: formatAmount(subscription.avgAmountFils, { decimals: false }),
+          amount: formatAmount(subscription.avgAmountFils),
           period: cadencePeriod(subscription.cadence),
           count: data?.chargedMonths ?? 0,
           s: data?.chargedMonths === 1 ? '' : 's',
         });
 
+    // Match the renewal window in buildPaymentReminders. A bill already
+    // tracking this service owns its own reminders.
+    const tracked = state.bills.some(item => subscriptionMatchesBill(subscription, item));
+    const renewable = scheduledAndActive && !isSubscriptionDismissed(subscription, state.notSubscriptions ?? []) &&
+      (subscription.group !== 'commitment' || subscription.category === 'loan' || subscription.paymentHistory);
+    const reminderDay = shiftISO(subscription.nextExpectedISO, -1);
+    const tooLate = new Date(`${reminderDay}T09:00:00`).getTime() <= now.getTime();
+    const eligible = renewable && !tracked && !tooLate && daysLeft >= 1 && daysLeft <= 30;
+    const reminderText = !renewable ? null : tracked
+      ? w.renewalTracked
+      : tooLate ? w.renewalReminderPassed
+        : !eligible ? w.renewalReminderLater
+          : `${w.renewalReminder} · ${shortDateWithYear(reminderDay)}`;
+    const reminderAction = eligible && (
+      <EButton palette={band} label={t('remindDayBefore')} onPress={remindMe} testID="bill-detail-remind-day-before"
+        style={styles.primaryAction} />
+    );
+
     // One row: the primary at the end, the way out at the start (row-reverse);
     // when they cannot share a line the primary's line comes first.
     const defaultFooter = (
       <View style={styles.actions}>
-        {!stopped && subscription.cadence !== 'as-needed' && (
-          <EButton palette={band} label={t('remindDayBefore')} onPress={remindMe} testID="bill-detail-remind-day-before"
-            style={styles.primaryAction} />
-        )}
-        <Button variant="ghost" labelColor={theme.expense} label={t('notRecurring')} style={styles.quietAction}
+        {reminderAction}
+        <EButton palette={{ ...band, tint: band.statusOver }} variant="quiet" label={t('notRecurring')} style={styles.quietAction}
           onPress={() => setConfirming('not-recurring')} />
       </View>
     );
@@ -269,7 +286,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     return (
       <BottomSheet visible onClose={onClose} title={t('recurringDetected')} footer={footer ?? defaultFooter}>
         <View style={styles.head} testID="bill-detail-head">
-          <MerchantAvatar title={subscription.title} category={subscription.category} size={48} />
+          <MerchantAvatar title={subscription.title} category={subscription.category} lookup={subscriptionLogoScope(subscription)} size={48} />
           <View style={styles.headText}>
             <ThemedText type="heading" accessibilityRole="header">{subscriptionLabel(subscription)}</ThemedText>
             <ThemedText type="meta" themeColor="textSecondary">
@@ -303,7 +320,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
           <>
             <View style={styles.history}>
               <BillHistoryTiles testID="bill-detail-history" months={data.history} palette={band} label={w.lastSixMonths} />
-              {verdict && <ThemedText type="default" themeColor="textSecondary">{verdict}</ThemedText>}
+              {verdict && <ThemedText testID="bill-detail-price-comparison" type="default" themeColor="textSecondary">{verdict}</ThemedText>}
             </View>
 
             <KeyValueRows
@@ -323,7 +340,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
                 }, {
                   key: 'total',
                   label: t('totalPaid'),
-                  value: formatAED(data.totalFils, { decimals: false }),
+                  value: formatAED(data.totalFils),
                 }] : []),
                 {
                   key: 'paid-with',
@@ -361,7 +378,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
                           </ThemedText>
                         </View>
                         <ThemedText type="smallBold" tabular style={offMedian ? { color: band.statusNear } : undefined}>
-                          {formatAED(transaction.amountFils, { decimals: false })}
+                          {formatAED(transaction.amountFils)}
                         </ThemedText>
                       </View>
                     );
@@ -378,9 +395,10 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
           </>
         )}
 
-        {!stopped && subscription.cadence !== 'as-needed' && !cancelled && (
-          <ThemedText type="meta" themeColor="textTertiary">{w.renewalReminder}</ThemedText>
-        )}
+        {reminderText && <ThemedText testID="bill-detail-renewal" type="meta" themeColor="textSecondary">{reminderText}</ThemedText>}
+        {/* Bills can turn monthly and yearly plans into tracked bills.
+            Shorter plans use the direct notification action here instead. */}
+        {footer && subscription.cadence !== 'monthly' && subscription.cadence !== 'yearly' && reminderAction}
 
         {cancellable && (cancelled && cancelledOn ? (
           <View style={[styles.cancelled, { borderColor: band.rule }]} testID="bill-detail-cancelled">
@@ -403,6 +421,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
         {confirming === 'not-recurring' && (
           <ConfirmSheet
             visible
+            palette={band}
             onClose={() => setConfirming(null)}
             question={t('notRecurringQ')}
             body={tf('stopRecurringBody', { title: subscriptionLabel(subscription) })}
@@ -416,6 +435,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
         {confirming === 'cancelled' && (
           <ConfirmSheet
             visible
+            palette={band}
             onClose={() => setConfirming(null)}
             question={w.markCancelledQuestion(subscriptionLabel(subscription))}
             body={w.markCancelledBody}
@@ -433,13 +453,12 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   const editable = !reminder.autoDetected;
   const money = state.ledgerMoney;
   const draftAmount = money ? parseAmountWithMoneySpec(amountText, money) : null;
-  const draftDay = Number(dayText);
-  const draftShapeValid = Boolean(nameText.trim()) && draftAmount !== null && draftAmount > 0 &&
-    dayText.trim() !== '' && Number.isInteger(draftDay) && draftDay >= 1 && draftDay <= 31;
+  const draftDay = typedDayOfMonth(dayText);
+  const draftShapeValid = Boolean(nameText.trim()) && draftAmount !== null && draftAmount > 0 && draftDay !== null;
   // The store's own rule, asked before Save is offered: a yearly reminder
   // refuses a day its anniversary month does not have, and a refused edit
   // must not close the form as if it had saved.
-  const draftValid = draftShapeValid && draftAmount !== null &&
+  const draftValid = draftShapeValid && draftAmount !== null && draftDay !== null &&
     applyBillEdit(reminder, { title: nameText, amountFils: draftAmount, dueDay: draftDay }) !== null;
   const dayRefused = draftShapeValid && !draftValid;
   const openEdit = () => {
@@ -449,7 +468,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     setEditing(true);
   };
   const saveEdit = () => {
-    if (!draftValid || draftAmount === null) return;
+    if (!draftValid || draftAmount === null || draftDay === null) return;
     editBill(reminder.id, { title: nameText.trim(), amountFils: draftAmount, dueDay: draftDay });
     setEditing(false);
   };
@@ -460,7 +479,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   return (
     <BottomSheet visible onClose={onClose} title={w.billTitle} footer={footer}>
       <View style={styles.head} testID="bill-detail-head">
-        <MerchantAvatar title={reminder.title} category={reminder.category} size={48} />
+        <MerchantAvatar title={reminder.title} category={reminder.category} lookup={billLogoScope(reminder)} size={48} />
         <View style={styles.headText}>
           <ThemedText type="heading" accessibilityRole="header">{subscriptionLabel({ title: reminder.title, billIdentity: reminder.importIdentity })}</ThemedText>
           <ThemedText type="meta" themeColor="textSecondary">
@@ -491,21 +510,19 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       {editable ? (
         editing ? (
           <View style={styles.edit} testID="bill-detail-edit">
-            <TextField label={w.billName} value={nameText} onChangeText={setNameText} placeholder={w.billName} />
-            <TextField numeric label={w.billAmount} value={amountText} onChangeText={setAmountText} placeholder={w.billAmount}
+            <TextField label={w.billName} value={nameText} onChangeText={setNameText} placeholder={t('reminderNamePlaceholder')} />
+            <TextField numeric label={w.billAmount} value={amountText} onChangeText={setAmountText} placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
-            <TextField numeric label={w.billDueDay} value={dayText} onChangeText={setDayText} placeholder="1-31" />
+            <TextField numeric label={w.billDueDay} value={dayText} onChangeText={setDayText} placeholder="1-31"
+              errorText={dayText.trim() && draftDay === null ? dateEntryCopy[language].dayOfMonth : undefined} />
             {dayRefused && reminder.yearlyOnISO && (
               <ThemedText type="meta" accessibilityLiveRegion="polite" style={{ color: band.statusOver }}>
                 {w.dayNotInMonth(shortDate(reminder.yearlyOnISO))}
               </ThemedText>
             )}
-            <View style={[styles.actionsRow, large && styles.stack]}>
-              <EButton palette={band} label={w.saveBill} disabled={!draftValid} onPress={saveEdit}
-                testID="bill-detail-save" style={!large && styles.rowButton} />
-              <EButton palette={band} variant="secondary" label={t('cancel')} onPress={() => setEditing(false)}
-                testID="bill-detail-cancel-edit" style={!large && styles.rowButton} />
-            </View>
+            <ActionPair palette={band}
+              action={{ label: w.saveBill, disabled: !draftValid, onPress: saveEdit, testID: 'bill-detail-save' }}
+              wayOut={{ label: t('cancel'), onPress: () => setEditing(false), testID: 'bill-detail-cancel-edit' }} />
           </View>
         ) : (
           // Secondary: the footer's Mark as paid is the sheet's one primary action.
@@ -529,7 +546,6 @@ const styles = StyleSheet.create({
   historyBlock: { gap: Spacing.one },
   sectionTitle: { paddingTop: Spacing.two },
   inlineButton: { alignSelf: 'auto', minWidth: 140 },
-  rowButton: { flex: 1, alignSelf: 'auto' },
   historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.two },
   historyMore: { paddingVertical: Spacing.two },
   cancelled: {
@@ -539,7 +555,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   quietAction: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', paddingHorizontal: Spacing.three },
   primaryAction: { flexGrow: 2, flexShrink: 1, flexBasis: 'auto', alignSelf: 'auto', maxWidth: '100%' },
-  actionsRow: { flexDirection: 'row', gap: Spacing.two },
   edit: { gap: Spacing.two },
   notice: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.sheet, padding: Spacing.three, gap: Spacing.half },
 });

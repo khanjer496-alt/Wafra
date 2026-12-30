@@ -6,7 +6,10 @@ import { BandPalettes } from '@/constants/theme';
 import { useBandScheme } from '@/hooks/use-band';
 import { useAutoImport } from '@/hooks/use-auto-import';
 import { useSharedAlertFormats } from '@/hooks/use-shared-alert-formats';
+import { useUsageCounts } from '@/hooks/use-usage-counts';
+import { useFormatLibrary } from '@/hooks/use-format-library';
 import { useHistoryImport } from '@/hooks/use-history-import';
+import { useWidgetSnapshotSync } from '@/hooks/use-widget-snapshot-sync';
 import { useLanguage } from '@/hooks/use-language';
 import { prioritizeForegroundNavigation } from '@/lib/foreground-history-priority';
 import { tapped } from '@/lib/haptics';
@@ -38,6 +41,11 @@ function CaptureOwner() {
   useHistoryImport();
   useAutoImport(true, false);
   useSharedAlertFormats();
+  useUsageCounts();
+  useFormatLibrary();
+  // Home-screen widgets follow the ledger here, not in Home, which can be
+  // paused while covered (use-widget-snapshot-sync.ts).
+  useWidgetSnapshotSync();
   return null;
 }
 
@@ -58,10 +66,12 @@ const TABS = [
 export default function TabsLayout() {
   const bands = BandPalettes[useBandScheme()];
   const lang = useLanguage();
-  // `focus` fires once per actual switch and never for a tap on the tab that
-  // is already selected, which is exactly when the custom bar ticks. The
-  // first focus is the shell mounting, not a choice, so it stays silent.
+  // The bar ticks when a press on it opens another tab: `tabPress` first, then
+  // that tab's `focus`. A press on the open tab brings no focus, and a focus
+  // with no press before it is the shell mounting, a deep link, or a link on a
+  // screen, whose own Pressable has already ticked.
   const focusedTab = useRef<string | null>(null);
+  const pressedTab = useRef<string | null>(null);
 
   return (
     <TabBarMetricsProvider nativeChrome>
@@ -74,10 +84,13 @@ export default function TabsLayout() {
             key={tab.name}
             name={tab.name}
             disableAutomaticContentInsets
+            // BandScaffold does it: UIKit's own version always glides, whatever Reduce Motion says.
+            disableScrollToTop
             listeners={{
-              tabPress: () => prioritizeForegroundNavigation(),
+              tabPress: () => { prioritizeForegroundNavigation(); pressedTab.current = tab.name; },
               focus: () => {
-                if (focusedTab.current !== null && focusedTab.current !== tab.name) tapped();
+                if (pressedTab.current === tab.name && focusedTab.current !== tab.name) tapped();
+                pressedTab.current = null;
                 focusedTab.current = tab.name;
               },
             }}>

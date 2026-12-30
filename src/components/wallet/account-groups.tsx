@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { accountGroupsCopy as copy } from '@/lib/reference-copy';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { AccountTile } from '@/components/ui/tile';
@@ -8,12 +9,12 @@ import { Money } from '@/components/ui/money';
 import { type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { formatAED } from '@/lib/format';
+import { spokenAmounts } from '@/hooks/use-money-format';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import type { Account } from '@/lib/types';
 
 /** The tone of a row's status line: neutral, good news, needs attention, late. */
-export type AccountStatusTone = 'neutral' | 'ok' | 'near' | 'over';
+type AccountStatusTone = 'neutral' | 'ok' | 'near' | 'over';
 
 export interface AccountDisplayRow {
   account: Account;
@@ -21,7 +22,7 @@ export interface AccountDisplayRow {
   kind: 'account' | 'credit' | 'card';
   /** The one figure; null when there is none to show (a debit card never has one). */
   figureFils: number | null;
-  /** What the figure is, said under it ("owed", "used") — empty for a balance. */
+  /** What the figure is ("owed", "used"), empty for a balance: in the group's heading when its cards agree, else on the row. */
   figureCaption: string;
   /** The row's status line: freshness for a balance, the statement for a credit card, the link for a debit card. */
   status: string;
@@ -42,8 +43,8 @@ type GroupKey = 'bank' | 'credit' | 'debit' | 'cash';
  * line, the figure at the end — grouped as bank accounts, credit cards,
  * debit cards and cash. A tap opens the account or card; the pencil at the
  * end (or a long press) opens its manage sheet. A credit card
- * shows one figure, the latest the bank reported, and its statement on the
- * status line; a debit card shows none, as it has no balance of its own.
+ * reads like a bank row: the latest figure the bank reported at the end, with
+ * "owed" in the group's heading, and its statement on the status line; a debit card shows none, as it has no balance of its own.
  * Card dues are never netted against the balances on the band.
  */
 export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide, palette }: {
@@ -56,6 +57,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   palette: BandPalette;
 }) {
   const lang = useLanguage(); const large = useLargeTextLayout();
+  // The figure goes under the name a little before that, so a bank's name is not cut beside it.
+  const under = useLargeTextLayout(310);
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
   const m = moneyPlacesWords(lang);
   const groups: { key: GroupKey; rows: AccountDisplayRow[] }[] = [
@@ -67,14 +70,16 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
       : row.account.kind === 'cash' ? 'cash' : 'bank';
     groups.find((group) => group.key === key)!.rows.push(row);
   }
+  const captions = new Set(rows.filter((item) => item.kind === 'credit' && item.figureFils !== null).map((item) => item.figureCaption));
+  const sharedCaption = captions.size === 1 ? [...captions][0]! : '';
   const toneColor = (tone: AccountStatusTone) => tone === 'over' ? palette.statusOver
     : tone === 'near' ? palette.statusNear : tone === 'ok' ? palette.statusOk : palette.textSecondary;
   const pill = (label: string, a11y: string, onPress: () => void, testID: string, colors: { bg: string; fg: string; border?: string }) => (
     <Pressable key={testID} accessibilityRole="button" accessibilityLabel={a11y} testID={testID} onPress={onPress}
       style={({ pressed }) => [styles.pill, {
-        backgroundColor: colors.bg, borderColor: colors.border ?? colors.bg, opacity: pressed ? 0.8 : 1,
+        backgroundColor: colors.bg, borderColor: colors.border ?? colors.bg, opacity: pressed ? 0.7 : 1,
       }]}>
-      <ThemedText type="smallBold" numberOfLines={1} style={{ color: colors.fg }}>{label}</ThemedText>
+      <ThemedText inControl type="smallBold" numberOfLines={1} style={{ color: colors.fg }}>{label}</ThemedText>
     </Pressable>
   );
 
@@ -93,8 +98,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
         {/* Two lines: the name with the figure at its end, then the status
             line (full width, so a statement fits) with what the figure is. */}
         <View style={styles.body}>
-          <View style={[styles.line, large && styles.lineStacked]}>
-            <ThemedText type="smallBold" numberOfLines={large ? undefined : 2} style={styles.name}>{a.name}</ThemedText>
+          <View style={[styles.line, under && styles.lineStacked]}>
+            <ThemedText type="smallBold" numberOfLines={under ? undefined : 3} style={styles.name}>{a.name}</ThemedText>
             {item.kind === 'card' ? null : item.figureFils === null
               ? <ThemedText type="smallBold" style={{ color: palette.textSecondary }}>—</ThemedText>
               : <Money fils={item.figureFils} type="smallBold" style={styles.figure} />}
@@ -105,10 +110,11 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
               style={[styles.status, { color: item.quiet ? palette.statusNear : toneColor(item.statusTone) }]}>
               {/* The last four is one left-to-right run, so Arabic never reorders it into "· ·". */}
               {a.last4 ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{`\u2066•• ${a.last4}\u2069 · `}</ThemedText> : null}
+              {/* What the figure is stays quiet; only the status itself takes a status colour. */}
+              {item.figureFils !== null && !sharedCaption && item.figureCaption
+                ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{`${item.figureCaption}${item.status ? ' · ' : ''}`}</ThemedText> : null}
               {item.status}
             </ThemedText>
-            {item.figureCaption ? <ThemedText type="meta" numberOfLines={1} style={{ color: palette.textSecondary }}>
-              {item.figureCaption}</ThemedText> : null}
           </View>
         </View>
       </Pressable>
@@ -128,7 +134,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
 
   return <View style={styles.root} testID="account-groups">
     {groups.filter((group) => group.rows.length > 0).map((group) => {
-      const title = group.key === 'debit' && group.rows.every((r) => r.account.cardType === 'debit') ? w.debitCards : w[group.key];
+      const name = group.key === 'debit' && group.rows.every((r) => r.account.cardType === 'debit') ? w.debitCards : w[group.key];
+      const title = group.key === 'credit' && sharedCaption ? `${name} · ${sharedCaption}` : name;
       return <View key={group.key} style={styles.group} testID={`account-group-${group.key}`}>
         <View style={styles.groupHead}>
           <ThemedText type="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</ThemedText>
@@ -142,9 +149,9 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   </View>;
 }
 
-/** The spoken label of a row: name, figure and what it is, status. */
-export function accountRowSpoken(name: string, figureFils: number | null, unknown: string, ...parts: string[]): string {
-  return [name, figureFils === null ? unknown : formatAED(figureFils), ...parts].filter(Boolean).join('. ');
+/** The spoken label of a row: name, figure (already said by the caller's formatter) and what it is, status. */
+export function accountRowSpoken(name: string, figure: string, ...parts: string[]): string {
+  return spokenAmounts([name, figure, ...parts].filter(Boolean).join('. '));
 }
 
 const styles = StyleSheet.create({

@@ -1,5 +1,7 @@
 import { inspectAlertDraft, normalizeAlertText, type CurrencyAliasMap, type MoneyCandidate } from '@/lib/alert-draft';
 import { hasNonCompletedWording } from '@/lib/best-effort-autopost';
+import { hasPendingCreditStatus, hasUnsettledCreditToken } from '@/lib/credit-settlement-guards';
+import { hasClickLinkPrompt, hasLinkCallToAction } from '@/lib/principal-posting-guards';
 import { dateOrderForCountry } from '@/lib/country';
 import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits, type CurrencyCode } from '@/lib/currency-metadata';
 import { detectLaunchMarketFromSender } from '@/lib/markets';
@@ -117,12 +119,12 @@ export interface LearnedTemplate {
   updatedAt: number;
 }
 
-export interface LearnedFormatStore {
+interface LearnedFormatStore {
   version: 1;
   templates: LearnedTemplate[];
 }
 
-export interface LearnContext {
+interface LearnContext {
   /** User's ISO country; supplies the numeric date order when dateOrder is absent. */
   country?: string | null;
   dateOrder?: LearnedDateOrder | null;
@@ -134,7 +136,7 @@ export interface LearnContext {
   launchRoute?: boolean;
 }
 
-export interface ConfirmedFields {
+interface ConfirmedFields {
   amountMinor: number | string;
   currency: string;
   exponent: number;
@@ -152,7 +154,7 @@ export interface LearnInput {
   now: number;
 }
 
-export type LearnRefusal =
+type LearnRefusal =
   | 'invalid-input'
   | 'launch-market'
   | 'non-completed-wording'
@@ -163,7 +165,7 @@ export type LearnRefusal =
   | 'too-few-anchors'
   | 'too-long';
 
-export type LearnResult = { ok: true; template: LearnedTemplate } | { ok: false; reason: LearnRefusal };
+type LearnResult = { ok: true; template: LearnedTemplate } | { ok: false; reason: LearnRefusal };
 
 export interface LearnedFields {
   amountMinor: number;
@@ -175,7 +177,7 @@ export interface LearnedFields {
   cardLast4?: string;
 }
 
-export type LearnedMatch =
+type LearnedMatch =
   | { kind: 'none' }
   | { kind: 'prefill'; fields: LearnedFields; templateId: string; confirmations: number }
   | { kind: 'post'; fields: LearnedFields; templateId: string; confirmations: number };
@@ -189,7 +191,7 @@ export interface MatchOptions {
   launchRoute?: boolean;
 }
 
-export const LEARNED_FORMATS_MAX_TEMPLATES = 200;
+const LEARNED_FORMATS_MAX_TEMPLATES = 200;
 export const LEARNED_FORMATS_MAX_PER_KEY = 40;
 const MAX_SOURCE = 1000;
 const MAX_TOKENS = 160;
@@ -269,8 +271,21 @@ const HARD_REASONS = new Set([
   'aggregate-or-summary', 'balance-only', 'input-too-long',
 ]);
 
-const refusesWording = (text: string): boolean =>
-  hasNonCompletedWording(text) || inspectAlertDraft(text).reasons.some((reason) => HARD_REASONS.has(reason));
+const refusesWording = (text: string): boolean => {
+  const originalRefuses = hasNonCompletedWording(text);
+  // A manually confirmed private template only prefills Review. A dispute
+  // address must not masquerade as financial non-completion. Read every
+  // condition/status on the original first; posting keeps its original link gate.
+  const completedDebit = /\b(?:charged|debited|deducted|withdrawn|spent|paid|used|purchased)\b/iu.test(text) &&
+    !/\b(?:not|never|being|will|would|shall|should|must|may|might|can|could)\b|n['’]t\b|(?<![ء-ي])(?:لم|لن|ليس|ليست|لا)(?![ء-ي])/iu.test(text);
+  const privateDisputeFooter = originalRefuses && completedDebit && /\b(?:report\s+dispute|to\s+dispute\s+(?:this|the)\s+(?:charge|transaction))\b/iu.test(text) &&
+    hasLinkCallToAction(text) && !hasClickLinkPrompt(text) &&
+    !hasUnsettledCreditToken(text) && !hasPendingCreditStatus(text);
+  const completionRefuses = privateDisputeFooter
+    ? hasNonCompletedWording(text.replace(/\b(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,12}\/\S*/giu, ' '))
+    : originalRefuses;
+  return completionRefuses || inspectAlertDraft(text).reasons.some((reason) => HARD_REASONS.has(reason));
+};
 
 /* ── currency spellings ──────────────────────────────────────────────── */
 
@@ -510,6 +525,49 @@ export function inspectLearnedSourceForPrivateMatching(
   };
 }
 
+/** One token of a message, as template induction sees it; see template-induction.ts. */
+export type InductionToken =
+  | { k: 'W' | 'P'; v: string; start: number; end: number }
+  | { k: '$'; start: number; end: number; currency: string | null; exponent: number | null; minor: string | null; sign: -1 | 0 | 1 }
+  | { k: 'D' | 'T' | 'A'; start: number; end: number }
+  | { k: '#' | 'M'; start: number; end: number; digits: string };
+
+/**
+ * Ephemeral adapter for template induction: the same tokeniser the learned
+ * formats use, with each money figure's single exact reading (null when its
+ * currency or value is ambiguous). `currency` resolves a shared symbol ($,
+ * Rs) the way a confirmation in that currency would. Never persist it.
+ */
+export function inspectLearnedSourceForInduction(source: string, currency: string | null): InductionToken[] | null {
+  if (typeof source !== 'string' || !source.trim() || source.length > MAX_SOURCE) return null;
+  const iso = currency && currencyMinorUnits(currency) !== null ? currency : null;
+  const snapshot = tokenise(source, iso ? aliasesForConfirmation(iso, undefined) : {});
+  if (snapshot.overlap || snapshot.tokens.length > MAX_TOKENS) return null;
+  return snapshot.tokens.map((token): InductionToken => {
+    const at = { start: token.start, end: token.end };
+    switch (token.k) {
+      case 'MONEY': {
+        const code = token.money.currencyCandidates.length === 1 ? token.money.currencyCandidates[0] : null;
+        const readings = code ? [...new Set(token.money.interpretations.filter((row) => row.currency === code)
+          .map((row) => `${row.exponent}:${row.minorUnits.replace(/^-/u, '')}`))] : [];
+        const [exponent, minor] = readings.length === 1 ? readings[0].split(':') : [null, null];
+        const text = token.money.sourceText.trim();
+        const sign = /^[^\d]*[-−]\s*\d/u.test(text) ? -1 : /^[^\d]*\+\s*\d/u.test(text) ? 1 : 0;
+        const exact = readings.length === 1 && !!minor && /^[1-9]\d{0,15}$/u.test(minor);
+        return { k: '$', ...at, currency: exact ? code : null, exponent: exact ? Number(exponent) : null,
+          minor: exact ? minor : null, sign };
+      }
+      case 'DATE': return { k: 'D', ...at };
+      case 'TIME': return { k: 'T', ...at };
+      case 'ALNUM': return { k: 'A', ...at };
+      case 'NUM': return { k: '#', ...at, digits: token.digits };
+      case 'MASK': return { k: 'M', ...at, digits: token.digits };
+      case 'WORD': return { k: 'W', ...at, v: token.v };
+      default: return { k: 'P', ...at, v: token.v };
+    }
+  });
+}
+
 /** Public currency metadata only, never aliases supplied by an SMS or person. */
 export function publicLearnedCurrencyCandidates(spelling: string): string[] {
   const normalized = fold(spelling);
@@ -736,7 +794,7 @@ const enforceCaps = (templates: LearnedTemplate[], protect?: string): LearnedTem
  * same shape) blocks the template; a blocked template stays blocked until it
  * is removed.
  */
-export function addOrUpdateLearnedTemplate(store: LearnedFormatStore, template: LearnedTemplate, now: number = template.updatedAt): LearnedFormatStore {
+function addOrUpdateLearnedTemplate(store: LearnedFormatStore, template: LearnedTemplate, now: number = template.updatedAt): LearnedFormatStore {
   const templates = [...(store?.templates ?? [])];
   const index = templates.findIndex((row) => row.id === template.id);
   if (index < 0) {
@@ -966,7 +1024,7 @@ export function matchLearnedFormat(
 
 /* ── settings ────────────────────────────────────────────────────────── */
 
-export interface LearnedFormatSettingsItem {
+interface LearnedFormatSettingsItem {
   id: string;
   sender: string | null;
   /** Masked shape, e.g. "Card ••{CARD} charged {AMOUNT} at {MERCHANT} on {DATE}". */

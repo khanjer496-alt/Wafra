@@ -1,0 +1,78 @@
+# a verb the reader knows, denied ("wasn't sent"), and "Your payment of ..." followed by a word that says it is not done. 0 = no payment happened
+0|GB|GBP|push|Lloyds Bank|||Your standing order of £650.00 to MR LANDLORD was not sent. Account ending 1234
+0|GB|GBP|push|Barclays|||Your payment of £120.00 to J SMITH hasn't been sent. Account ending 1234
+0|GB|GBP|push|NatWest|||We couldn't send your payment of £120.00 to J SMITH from account *1234
+0|GB|GBP|push|Monzo|||Your £45.60 payment to Netflix didn't go through
+0|GB|GBP|push|Starling Bank|||We weren't able to send £120.00 to J SMITH from account *1234
+0|GB|GBP|push|HSBC UK|||Your payment of £120.00 to J SMITH isn't complete. Account *1234
+0|GB|GBP|push|Santander|||Your transfer of £120.00 to J SMITH wasn't completed. Account *1234
+0|GB|GBP|push|Halifax|||£45.60 to NETFLIX couldn't be taken from account *1234
+0|GB|GBP|push|Nationwide|||We haven't paid £45.60 to VODAFONE from account *1234
+0|GB|GBP|push|TSB|||Your Direct Debit of £45.60 to VODAFONE was not paid. Account ending 1234
+0|US|USD|push|Chase|||Your payment of $120.00 to DUKE ENERGY wasn't sent. Account ending 1234
+0|US|USD|push|Bank of America|||Your Zelle payment of $50.00 to Jane Doe has not been sent
+0|US|USD|push|Wells Fargo|||Your transfer of $50.00 to account *9876 wasn't completed
+0|US|USD|push|Citi|||Your $45.60 payment to NETFLIX hasn't posted yet. Card ending 1234
+0|US|USD|push|PayPal|||Your payment of $12.50 to Jane Doe wasn't completed
+0|US|USD|push|Cash App|||Your $12.50 payment to Jane Doe was never sent
+0|US|USD|push|Venmo|||Your payment of $12.50 to Jane Doe is still pending
+0|US|USD|push|Capital One|||Your payment of $45.60 to NETFLIX is on hold. Card 1234
+0|US|USD|sms|24273|||Chase: Your payment of $120.00 to DUKE ENERGY needs your approval. Account 1234
+0|US|USD|sms|73981|||BofA: Your payment of $120.00 to DUKE ENERGY expired. Account 1234
+0|AU|AUD|push|CommBank|||Your payment of $45.60 to J SMITH has been stopped. Account *1234
+0|AU|AUD|push|Westpac|||Your payment of $45.60 to TELSTRA bounced. Account 1234
+0|NZ|NZD|push|ANZ|||Your payment of $45.60 to J SMITH is under review. Account *1234
+0|CA|CAD|push|RBC|||Your payment of $45.60 to ROGERS was recalled. Account 1234
+0|IE|EUR|push|AIB|||Your payment of €45.60 to J SMITH was blocked by our fraud team. Account *1234
+0|IN|INR|sms|VM-HDFCBK|||Your payment of Rs.450.00 to SWIGGY via UPI is under process. A/c XX1234
+0|IN|INR|sms|AX-ICICIB|||Your payment of Rs.450.00 to SWIGGY is awaiting confirmation from bank. A/c XX1234
+0|NG|NGN|sms|GTBank|||Your payment of NGN 4,500.00 to DSTV timed out. Acct 1234
+0|KE|KES|sms|KCB|||Your payment of KES 4,500.00 to KPLC was queued. A/C 1234
+0|ZA|ZAR|sms|Absa|||Your payment of R450.00 to ESKOM is subject to approval. Acc 1234
+0|GH|GHS|sms|GCB Bank|||Your payment of GHS 50.00 to ECG was aborted. A/c 1234
+0|SG|SGD|push|OCBC|||Your payment of SGD 45.60 to SINGTEL was voided. A/C 1234
+0|PH|PHP|sms|BPI|||Your payment of PHP 450.00 to MERALCO was withheld. Acct 1234
+0|FR|EUR|push|BNP Paribas|||Votre virement de 120,00 € à J. MARTIN n'a pas été envoyé. Compte *1234
+0|FR|EUR|push|Boursorama|||Votre prélèvement EDF de 85,00 € n'a pas été débité. Compte *1234
+0|DE|EUR|push|Sparkasse|||Ihre Überweisung von 120,00 € an Max Weber wurde nicht gesendet. Konto *1234
+0|DE|EUR|push|DKB|||Die Lastschrift VODAFONE über 45,60 € wurde nicht abgebucht. Konto *1234
+0|ES|EUR|push|BBVA|||Tu transferencia de 120,00 € a Carlos Ruiz no se ha enviado. Cuenta *1234
+0|ES|EUR|push|CaixaBank|||El recibo de ENDESA de 45,60 € no se ha cargado. Cuenta *1234
+0|IT|EUR|push|Intesa Sanpaolo|||Il bonifico di 120,00 € a Mario Rossi non è stato inviato. Conto *1234
+0|IT|EUR|push|UniCredit|||L'addebito ENEL di 45,60 € non è stato eseguito. Conto *1234
+0|PT|EUR|push|Millennium bcp|||A transferência de 120,00 € para Ana Silva não foi enviada. Conta *1234
+0|BR|BRL|push|Nubank|||Seu Pix de R$ 120,00 para Ana Silva não foi enviado. Conta 1234
+0|NL|EUR|push|ING|||Je overboeking van € 120,00 naar J. de Vries is niet verstuurd. Rekening *1234
+0|NL|EUR|push|Rabobank|||De incasso van ZIGGO van € 45,60 is niet afgeschreven. Rekening *1234
+0|PL|PLN|push|mBank|||Przelew 120,00 zł do Jan Kowalski nie został wysłany. Konto *1234
+0|CZ|CZK|push|Air Bank|||Platba 1 200 Kč pro Jan Novák nebyla odeslána. Účet *1234
+0|SK|EUR|push|Tatra banka|||Platba 120,00 € pre Ján Kováč nebola odoslaná. Účet *1234
+0|HU|HUF|push|OTP Bank|||A 12 000 Ft átutalás Szabó Anna részére nem lett elküldve. Számla *1234
+0|RO|RON|push|BCR|||Plata de 120,00 RON către Ion Popescu nu a fost trimisă. Cont *1234
+0|SE|SEK|push|Swedbank|||Din överföring på 1 200,00 kr till Anna Berg skickades inte. Konto *1234
+0|NO|NOK|push|DNB|||Overføringen på 1 200,00 kr til Kari Hansen ble ikke sendt. Konto *1234
+0|DK|DKK|push|Danske Bank|||Din overførsel på 1.200,00 kr. til Mette Jensen blev ikke sendt. Konto *1234
+0|FI|EUR|push|OP|||Maksua 120,00 € saajalle Matti Virtanen ei lähetetty. Tili *1234
+0|RU|RUB|push|СберБанк|||Перевод 1 200 ₽ Ивану И. не отправлен. Карта *1234
+0|UA|UAH|push|monobank|||Переказ 1 200.00 ₴ для Іван П. не відправлено. Картка *1234
+0|BG|EUR|push|DSK Bank|||Преводът от 120,00 € към Иван Петров не е изпратен. Сметка *1234
+0|GR|EUR|push|Eurobank|||Η μεταφορά 120,00 € προς Γιώργος Π. δεν στάλθηκε. Λογαριασμός *1234
+0|HR|EUR|push|PBZ|||Uplata od 120,00 € za Ana Horvat nije poslana. Račun *1234
+0|RS|RSD|push|Banca Intesa|||Uplata od 1.200,00 RSD za Ana Jović nije poslata. Račun *1234
+0|TR|TRY|push|Garanti BBVA|||Ahmet Yılmaz adlı kişiye 1.200,00 TL gönderilmedi. Hesap *1234
+0|ID|IDR|push|BCA|||Transfer Rp120.000 ke BUDI belum terkirim. Rek *1234
+0|MY|MYR|push|Maybank|||Pemindahan RM120.00 kepada ALI tidak dihantar. Akaun *1234
+0|VN|VND|push|Vietcombank|||Giao dịch chuyển 1.200.000đ tới NGUYEN VAN A chưa được thực hiện. TK *1234
+0|TH|THB|push|K PLUS|||โอนเงิน 1,200.00 บาท ให้ สมชาย ยังไม่สำเร็จ บัญชี *1234
+0|JP|JPY|push|三井住友銀行|||山田太郎様への振込12,000円は送金されていません。口座*1234
+0|KR|KRW|push|국민은행|||홍길동님께 12,000원이 송금되지 않았습니다. 계좌 *1234
+0|CN|CNY|push|招商银行|||您向张三转账120.00元未成功，账户尾号1234
+0|HK|HKD|push|HSBC HK|||轉賬HKD120.00予CHAN TAI MAN未能完成。戶口*1234
+0|IN|INR|push|PhonePe|||राहुल को ₹1,200 नहीं भेजे गए। खाता XX1234
+0|IL|ILS|push|בנק לאומי|||ההעברה בסך 120.00 ₪ ליוסי כהן לא נשלחה. חשבון *1234
+0|EG|EGP|push|InstaPay|||لم يتم إرسال مبلغ 1,200.00 جنيه إلى محمود حسن. حساب *1234
+0|IR|IRR|sms|Bank Mellat|||انتقال 1,200,000 ریال به علی رضایی انجام نشد. حساب *1234
+0|TZ|TZS|sms|CRDB|||Malipo ya TSh 12,000 kwa LUKU hayajatumwa. Akaunti *1234
+0|ET|ETB|push|CBE|||ለአበበ 1,200.00 ብር አልተላከም። ሂሳብ *1234
+0|GE|GEL|push|BOG|||გადარიცხვა 120.00 ₾ გიორგი ბ. არ გაიგზავნა. ანგარიში *1234
+0|AM|AMD|push|Idram|||12,000 ֏ փոխանցումը Արամ Հ.-ին չի ուղարկվել. Հաշիվ *1234

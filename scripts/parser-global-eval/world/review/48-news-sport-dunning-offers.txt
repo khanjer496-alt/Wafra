@@ -1,0 +1,67 @@
+# news, sport, surveys, dunning, advances, lotteries, games, charity, travel prices: nothing here moved
+0|GB|GBP|push|BBC News|||[Breaking] Barclays paid £72m fine after payments failed for customers
+0|GB|GBP|push|Sky Sports|||[Transfer news] Arsenal paid £65m to sign striker from Leipzig
+0|GB|GBP|push|OneFootball|||Chelsea have agreed a £40,000,000 transfer with Ajax for the defender
+0|US|USD|push|CNN|||[Money] The average American spent $1,240.50 on groceries in September
+0|US|USD|push|ESPN|||Report: Lakers to pay $48.70M to guard in new deal
+0|DE|EUR|push|Tagesschau|||Bundesregierung zahlt 300,00 Euro Energiegeld an Rentner aus
+0|DE|EUR|push|Kicker|||Transfer perfekt: Bayern zahlt 35,00 Mio. Euro an Stuttgart
+0|FR|EUR|push|Le Monde|||Le gouvernement a versé 150,00 € à 5 millions de ménages
+0|FR|EUR|push|L'Équipe|||Transfert : le PSG a payé 60,00 M€ pour le milieu portugais
+0|ES|EUR|push|El País|||El Gobierno ha pagado 200,00 € de ayuda a 4,2 millones de hogares
+0|ES|EUR|push|Marca|||El Madrid pagó 45,00 millones de € por el traspaso
+0|IT|EUR|push|Gazzetta|||La Juve ha pagato 38,00 milioni di € per l'attaccante
+0|BR|BRL|push|G1|||Governo pagou R$ 600,00 de auxílio a 20 milhões de famílias
+0|MX|MXN|push|El Universal|||Gobierno depositó $6,000.00 a adultos mayores este lunes
+0|IN|INR|push|NDTV|||PM Kisan: Rs 2,000 credited to 9 crore farmers' accounts today
+0|IN|INR|sms|VM-MYGOVT|||PM-KISAN: 18th instalment of Rs.2,000 has been released to farmers. Check status at pmkisan.gov.in
+0|PK|PKR|push|Dawn|||Government transfers Rs 12,000 to 9 million families under BISP
+0|KE|KES|push|Nation|||Safaricom paid KES 2,500.00 per customer in new promo, winners named
+0|NG|NGN|push|Punch|||FG credited N25,000.00 to 15 million households, says minister
+0|JP|JPY|push|Yahoo! JAPAN|||政府、低所得世帯に30,000円を給付 13日から振込開始
+0|KR|KRW|push|네이버 뉴스|||정부, 전 국민에 250,000원 지급 완료
+0|CN|CNY|push|今日头条|||多地向市民发放消费券，每人已到账200元
+0|RU|RUB|push|РБК|||Пенсионерам выплатили по 10 000 ₽ единовременно
+0|TR|TRY|push|Hürriyet|||Emeklilere 3.000,00 TL bayram ikramiyesi hesaplara yatırıldı
+0|EG|EGP|push|اليوم السابع|||تم صرف 1,500.00 جنيه منحة للعمالة غير المنتظمة
+0|ID|IDR|push|Detikcom|||Pemerintah telah mentransfer Rp600.000 BLT ke 8 juta warga
+0|GR|EUR|push|Καθημερινή|||Καταβλήθηκαν 250,00 € σε 1,4 εκατ. συνταξιούχους
+0|IL|ILS|push|ynet|||המדינה העבירה 500.00 ש"ח לכל משפחה, הכסף נכנס לחשבון
+0|US|USD|push|Survey Junkie|||You could earn $45.00 today. New survey available
+0|GB|GBP|push|YouGov|||Complete this survey: £50.00 paid when you reach 5,000 points
+0|DE|EUR|push|Meinungsstudie|||Umfrage abgeschlossen: 2,50 € werden Ihrem Konto gutgeschrieben, sobald 20,00 € erreicht sind
+0|US|USD|push|Mega Millions|||Jackpot: Tuesday's winner took home $145,000,000.00
+0|GB|GBP|push|National Lottery|||A UK ticket holder has won £1,000,000.00. Check your tickets
+0|ES|EUR|push|Loterías|||El Gordo: 400.000,00 € al décimo premiado
+0|US|USD|push|Coin Master|||You received 5,000.00 coins from Alex
+0|US|USD|push|Monopoly GO|||Rent collected: $1,240,000 from Jane's hotel on Park Place
+0|IN|INR|push|Dream11|||Rahul won ₹1,00,00,000 last night. Join with ₹49 today
+0|GB|GBP|sms|Lowell|||Lowell: your account with EE has a balance of £145.60. Pay now to avoid further action
+0|US|USD|sms|MRS|||Midland: a payment of $245.60 is past due on acct 1234. Call 800-555-0100
+0|DE|EUR|sms|Inkasso|||Ihre Forderung von 145,60 EUR (Az. 1234) ist noch offen. Bitte zahlen Sie bis 20.10.
+0|FR|EUR|sms|Intrum|||Intrum: votre dette de 145,60 EUR (dossier 1234) reste impayée
+0|ES|EUR|sms|Intrum|||Intrum: su deuda de 145,60 EUR con ORANGE sigue pendiente. Ref 1234
+0|PL|PLN|sms|KRUK|||KRUK: Twoje zadłużenie 1 245,60 PLN nadal nie zostało spłacone. Sprawa 1234
+0|BR|BRL|sms|Serasa|||Serasa: sua divida de R$ 1.245,60 com a CLARO pode ser paga por R$ 145,60
+0|KE|KES|sms|Tala|||Dear Jane, your Tala loan of KES 4,500.00 is 3 days late. Pay via Paybill 851900
+0|PH|PHP|sms|Atome|||Atome: your payment of PHP 1,245.60 is overdue. Acct 1234. Pay today to avoid late fees
+0|ID|IDR|sms|Kredivo|||Kredivo: tagihan Rp450.000 sudah jatuh tempo 10 Okt. Akun 1234
+0|US|USD|push|EarnIn|||[Cash Out ready] You can cash out up to $150.00 today, before payday
+0|US|USD|push|Dave|||You qualify for $200.00 ExtraCash. Get it now to your account 1234
+0|GB|GBP|push|Wagestream|||You've earned £345.60 so far this month. Stream it any time
+0|ZA|ZAR|sms|FNB|||FNB: You qualify for a R5,000.00 salary advance on account *1234. Dial *120*321#
+0|IN|INR|sms|VK-KREDTB|||KreditBee: Rs.50,000 is ready to be credited to your bank a/c XX1234. Complete KYC now
+0|NG|NGN|sms|FairMoney|||FairMoney: N45,000.00 will drop in your account 1234 once you accept the offer
+0|PH|PHP|sms|GCash|||GCash: You are pre-approved for a GLoan of PHP 25,000.00. Apply now
+0|GB|GBP|push|JustGiving|||Sam has raised £450.00 of £1,000.00 for Cancer Research
+0|US|USD|push|GoFundMe|||Jane donated $50.00 to Mike's fundraiser
+0|GB|GBP|push|Skyscanner|||[Price drop] London to Rome is now £45.60, down £12.00
+0|DE|EUR|push|DB Navigator|||Sparpreis ab 17,90 € nach Hamburg am 15.10. verfügbar
+0|FR|EUR|push|BlaBlaCar|||Marc propose un trajet Paris-Lyon à 24,50 €
+0|US|USD|push|Zillow|||Price cut: 12 Oak St is now $345,000 (down $5,000)
+0|US|USD|push|Robinhood|||[Dividend] AAPL will pay $0.25 per share on Oct 15
+0|GB|GBP|push|Vinted|||Alex offered you £12.50 for your Nike hoodie
+0|DE|EUR|push|Kleinanzeigen|||Neue Nachricht: Würdest du 45,00 € für das Regal nehmen?
+0|FR|EUR|push|Leboncoin|||Sophie vous propose 30,00 € pour votre table
+0|AU|AUD|push|Sportsbet|||Your bet of $20.00 on Collingwood returned $0.00. Better luck next time
+0|US|USD|push|DraftKings|||Bet settled: $25.00 on Chiefs -3.5, won $48.10. Card 1234

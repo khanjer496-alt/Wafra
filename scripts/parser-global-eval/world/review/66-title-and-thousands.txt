@@ -1,0 +1,39 @@
+# A shop's name in front of an amount that is written with a space: the title of a notice ends the name, and where three digits buy nothing
+# they are the amount's thousands.
+-|UZ|UZS|push|Payme|125000.00 UZS|KORZINKA|Xarid KORZINKA 125 000 UZS karta *1234
+-|UZ|UZS|push|Uzcard|125000.00 UZS|KORZINKA|Xarid KORZINKA 125 000 UZS karta *1234
+-|UZ|UZS|push|Payme|45990.00 UZS|KORZINKA|Xarid KORZINKA 45 990 UZS karta *1234
+-|HU|HUF|push|OTP Bank|12000.00 HUF|AUCHAN|Kártyás vásárlás AUCHAN 12 000 Ft
+-|HU|HUF|push|OTP Bank|4090.00 HUF|SPAR|Kártyás vásárlás SPAR 4 090 Ft
+-|HU|HUF|push|Revolut|4560.00 HUF|SPAR|[SPAR] 4 560 Ft
+-|SE|SEK|push|Google Wallet|1249.00 SEK|WILLYS|[WILLYS] 1 249,00 kr med Visa 1234
+-|RU|RUB|push|T-Bank|1249.00 RUB|Пятёрочка|[Пятёрочка] Покупка 1 249 ₽. Карта *1234
+-|PL|PLN|push|Google Wallet|1249.00 PLN|ORLEN|[ORLEN] 1 249,00 zł kartą Visa 1234
+-|FR|EUR|push|Revolut|1249.00 EUR|IKEA|[IKEA] Vous avez dépensé 1 249,00 € chez IKEA
+-|KZ|KZT|push|Kaspi.kz|45000.00 KZT|MAGNUM|Покупка: Magnum 45 000 ₸. Доступно: 12 000 ₸
+-|CD|CDF|sms|Rawbank|12500.00 CDF|SHOPRITE|Achat carte *1234 SHOPRITE 12 500 FC. Solde 120 000 FC
+-|MG|MGA|sms|BNI|45600.00 MGA|LEADER PRICE|Achat carte *1234 LEADER PRICE 45 600 Ar
+-|VN|VND|push|VCB Digibank|45600.00 VND|WINMART|Thanh toan the *1234 tai WINMART 45 600 VND
+-|SE|SEK|push|Google Wallet|249.00 SEK|WILLYS|[WILLYS] 249,00 kr med Visa 1234
+-|SE|SEK|push|Google Wallet|249.00 SEK|WILLYS|[WILLYS] 249,00 kr med Visa •• 1234
+-|SE|SEK|push|Google Wallet|1249.00 SEK|WILLYS|[WILLYS] 1 249,00 kr med Visa •• 1234
+-|SE|SEK|push|Google Wallet|1249.00 SEK|WILLYS|[WILLYS] 1249,00 kr med Visa •• 1234
+-|HU|HUF|push|Google Wallet|4560.00 HUF|SPAR|[SPAR] 4 560 Ft, Visa •• 1234
+-|HU|HUF|push|Google Wallet|4560.00 HUF|SPAR|[SPAR] 4560 Ft, Visa •• 1234
+-|HU|HUF|push|Revolut|560.00 HUF|SPAR|[SPAR] 560 Ft
+-|HU|HUF|push|Revolut|4560.00 HUF|SPAR|[SPAR] 4560 Ft
+-|HU|HUF|push|Revolut|4560.00 HUF|SPAR|[SPAR] -4 560 Ft
+-|PL|PLN|push|Google Wallet|1249.00 PLN|ORLEN|[ORLEN] 1 249,00 zł z Visa •• 1234
+-|PL|PLN|push|Google Wallet|249.00 PLN|ORLEN|[ORLEN] 249,00 zł z Visa •• 1234
+-|CZ|CZK|push|Google Wallet|1249.00 CZK|ALZA|[ALZA] 1 249,00 Kč s kartou Visa •• 1234
+-|FR|EUR|push|Google Wallet|1249.00 EUR|IKEA|[IKEA] 1 249,00 € avec Visa •• 1234
+-|NO|NOK|push|Google Wallet|1249.00 NOK|REMA 1000|[REMA 1000] 1 249,00 kr med Visa •• 1234
+-|UA|UAH|push|Google Wallet|1249.00 UAH|Сільпо|[Сільпо] 1 249,00 ₴ з Visa •• 1234
+-|RU|RUB|push|Т-Банк|1249.00 RUB|Пятёрочка|[Пятёрочка] −1 249 ₽
+-|RU|RUB|push|Т-Банк|1249.00 RUB|Пятёрочка|[Пятёрочка] Покупка на 1 249 ₽
+-|SE|SEK|push|Google Wallet|249.00 SEK|COOP 365|[COOP 365] 249,00 kr med Visa •• 1234
+-|NO|NOK|push|Google Wallet|89.00 NOK|REMA 1000|[REMA 1000] 89,00 kr med Visa •• 1234
+-|IT|EUR|push|Google Wallet|1249.00 EUR|UNIEURO|[UNIEURO] 1.249,00 € con Visa •• 1234
+-|ID|IDR|push|Livin|45990.00 IDR|INDOMARET|Pembayaran INDOMARET 45 990 IDR berhasil. Kartu *1234
+-|LA|LAK|sms|BCEL|125500.00 LAK|KOKKOK MART|Card *1234 purchase KOKKOK MART 125 500 LAK. Balance 2 100 000 LAK
+-|MN|MNT|push|Khan Bank|24500.00 MNT|NOMIN|Purchase NOMIN 24 500 MNT card *1234

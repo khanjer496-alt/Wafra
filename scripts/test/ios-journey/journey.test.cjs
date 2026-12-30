@@ -34,7 +34,7 @@ test('guidance is translated, is not a bank picker, and retains the history-capa
     for (const value of Object.values(copy)) assert.ok(typeof value === 'string' && value.length > 0);
   }
   assert.notEqual(journey.iosSetupJourneyCopy('en').intro, journey.iosSetupJourneyCopy('ar').intro);
-  assert.match(journey.iosSetupJourneyCopy('en').historyRequest, /coverage/);
+  assert.match(journey.iosSetupJourneyCopy('en').historyRequest, /every past message this shortcut can reach/);
   const screen = fs.readFileSync(path.join(root, 'src/app/ios-setup.tsx'), 'utf8');
   assert.ok(screen.indexOf("title={t('iosMessageFutureTitle')}") < screen.indexOf("title={t('iosMessagePastTitle')}"));
   // History is optional: finishing depends on the recorded source's new-alert setup only.

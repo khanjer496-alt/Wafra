@@ -17,7 +17,8 @@
  *   money:    { figure, parser, minor } or { body, market, currency, minor }
  *   route:    { body, sender, market | notMarkets, decision }
  *   post:     { body, market, sender, expect: { type, minor, transfer, merchant?, last4?, date?, category?, family, direction } }
- *   review:   { body, market, sender, expect: { family, direction, minor } }   — routed to Review, never posted
+ *   review:   { body, market, sender, expect: { family, direction, minor } }   — routed to Review, never posted; with `added`,
+ *             no template of the bank may post it, and the worldwide reader adds it marked for checking
  *   card-payment: { body, market, sender, expect: { card, side, minor, date } } — an own card-bill payment
  *   never:    { body, market, sender, category }                              — must never post
  */
@@ -100,7 +101,7 @@ module.exports = Object.freeze([
     COM('bancolombia', 'co-bancolombia-card-purchase-v1')),
   review(24, 'co-bancolombia-legacy-purchase', 'CO',
     'Bancolombia le informa Compra por $93.500 en VIVERO LAS ACACIAS a las 11:47. 22/09/2026. Saldo $1.204.330',
-    { family: 'purchase', direction: 'debit', minor: '9350000' }, COM('bancolombia', 'co-bancolombia-legacy-purchase-v1')),
+    { family: 'purchase', direction: 'debit', minor: '9350000', added: true }, COM('bancolombia', 'co-bancolombia-legacy-purchase-v1')),
   post(25, 'co-bancolombia-atm', 'CO',
     'Bancolombia: Retiraste $350.000 en CAJERO PARQUE BERRIO de tu T.Deb *6610 el 23/09/2026 a las 18:05.',
     { type: 'expense', family: 'cash-withdrawal', direction: 'debit', minor: 35000000, transfer: false, last4: '6610', date: '2026-09-23', category: 'cash-withdrawal' },
@@ -183,7 +184,7 @@ module.exports = Object.freeze([
   // evidence (the existing contract): Review, even from BBVA México.
   review(40, 'mx-bbva-purchase-heading', 'MX',
     'Compra por $318.60 en REFACCIONARIA EL PISTON con tarjeta crédito *5521 el 18/09/2026 a las 19:05 hrs',
-    { family: 'purchase', direction: 'debit', minor: '31860' }, COM('bbva-mexico', 'mx-bbva-purchase-v1', 'push'), 'BBVA MEXICO'),
+    { family: 'purchase', direction: 'debit', minor: '31860', added: true }, COM('bbva-mexico', 'mx-bbva-purchase-v1', 'push'), 'BBVA MEXICO'),
   post(41, 'mx-bbva-atm', 'MX', 'BBVA México: Retiraste $2,200.00 en Cajero Automático',
     { type: 'expense', family: 'cash-withdrawal', direction: 'debit', minor: 220000, transfer: false, category: 'cash-withdrawal' },
     COM('bbva-mexico', 'mx-bbva-atm-v1', 'push'), 'BBVA MEXICO'),
@@ -216,7 +217,7 @@ module.exports = Object.freeze([
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 8940, transfer: false, merchant: 'POLLERIA EL CHALAN', last4: '6610' },
     SYN('bcp', 'pe-bcp-consumo-v1')),
   review(52, 'pe-plin-received', 'PE', 'FLOR HUAMAN te envió un plin de S/ 65.00',
-    { family: 'transfer', direction: 'credit', minor: '6500' }, SYN('plin', 'pe-plin-received-v1', 'push')),
+    { family: 'transfer', direction: 'credit', minor: '6500', added: true }, SYN('plin', 'pe-plin-received-v1', 'push')),
 
   // ── 53-60 Nubank ─────────────────────────────────────────────────────────
   post(53, 'br-nubank-purchase', 'BR', 'Nubank: Compra de R$ 57,35 APROVADA em QUITANDA DO BAIRRO para o cartão adicional com final 3307.',
@@ -252,7 +253,7 @@ module.exports = Object.freeze([
     COM('itau-brasil', 'br-itau-card-purchase-v2')),
   review(62, 'br-itaucard-purchase-no-card', 'BR',
     'Itaú: Compra de R$ 205,90 aprovada no cartão Itaucard em ACADEMIA CORPO LEVE',
-    { family: 'purchase', direction: 'debit', minor: '20590' }, COM('itau-brasil', 'br-itau-itaucard-purchase-v1')),
+    { family: 'purchase', direction: 'debit', minor: '20590', added: true }, COM('itau-brasil', 'br-itau-itaucard-purchase-v1')),
   post(63, 'br-itau-pix-out', 'BR', 'Itaú: Pix de R$ 133,00 realizado para BRUNA CASTILHO',
     { type: 'expense', family: 'transfer', direction: 'debit', minor: 13300, transfer: true },
     COM('itau-brasil', 'br-itau-pix-out-v1')),
@@ -261,7 +262,7 @@ module.exports = Object.freeze([
     COM('itau-brasil', 'br-itau-pix-in-v1')),
   review(65, 'br-bradesco-purchase-no-card', 'BR',
     'Bradesco Cartões: Compra de R$ 96,30 aprovada em AUTO POSTO RIO VERDE',
-    { family: 'purchase', direction: 'debit', minor: '9630' }, COM('bradesco-brasil', 'br-bradesco-card-purchase-v1')),
+    { family: 'purchase', direction: 'debit', minor: '9630', added: true }, COM('bradesco-brasil', 'br-bradesco-card-purchase-v1')),
   post(66, 'br-caixa-purchase', 'BR', 'CAIXA: Compra aprovada R$ 76,45 em SACOLAO BOA SAFRA no cartao final 4410',
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 7645, transfer: false, merchant: 'SACOLAO BOA SAFRA', last4: '4410' },
     COM('caixa-brasil', 'br-caixa-card-purchase-v1')),
@@ -273,7 +274,7 @@ module.exports = Object.freeze([
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 6190, transfer: false, merchant: 'LAVANDERIA BOLHA AZUL', last4: '5521' },
     COM('inter-brasil', 'br-inter-card-purchase-v1')),
   review(68, 'br-c6-purchase-no-card', 'BR', 'C6 Bank: Compra aprovada no valor de R$ 39,99 em LIVRARIA ESQUINA',
-    { family: 'purchase', direction: 'debit', minor: '3999' }, COM('c6-bank-brasil', 'br-c6-card-purchase-v1')),
+    { family: 'purchase', direction: 'debit', minor: '3999', added: true }, COM('c6-bank-brasil', 'br-c6-card-purchase-v1')),
   post(68, 'br-santander-purchase', 'BR',
     'Santander: Compra aprovada de R$ 249,00 no cartao Free final 9034 em OTICA BOM OLHAR',
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 24900, transfer: false, merchant: 'OTICA BOM OLHAR', last4: '9034' },
@@ -341,10 +342,14 @@ module.exports = Object.freeze([
     'Compra de R$ 17,00 APROVADA em ELETRO SUL para o cartão com final 3307. Foi você?', 'confirmation'),
   // Generic approval wording outside a certified template keeps today's behaviour.
   never(86, 'br-generic-approval-no-template', 'BR', 'Compra aprovada: R$ 26,00 na ELETRO SUL.', 'approval-outside-template'),
-  never(86, 'co-davivienda-shape-without-card', 'CO', 'DAVIVIENDA: Compra . Aprobado(a), $52,300, Hora 22:40, Lugar FRUTERIA LA CANASTA .', 'approval-outside-template'),
-  // Review-only issuers never post, even with completed wording.
-  never(86, 'pe-interbank-review-only', 'PE', 'Interbank: Realizaste un consumo de S/ 73.20 en POLLERIA EL CHALAN con tu tarjeta ****8127.', 'review-only-issuer'),
-  never(86, 'mx-santander-review-only', 'MX', 'Santander México: Transferencia recibida por $6,480.00 de PAULINA ARREOLA', 'review-only-issuer'),
+  // The template needs the card; the bank's own name, its approval and the shop are enough for the worldwide reader.
+  review(86, 'co-davivienda-shape-without-card', 'CO', 'DAVIVIENDA: Compra . Aprobado(a), $52,300, Hora 22:40, Lugar FRUTERIA LA CANASTA .',
+    { family: 'purchase', direction: 'debit', minor: '5230000', added: true }, SYN()),
+  // No template of these banks is certified, so none may post by template; the worldwide reader reads their words.
+  review(86, 'pe-interbank-no-template', 'PE', 'Interbank: Realizaste un consumo de S/ 73.20 en POLLERIA EL CHALAN con tu tarjeta ****8127.',
+    { family: 'purchase', direction: 'debit', minor: '7320', added: true }, SYN()),
+  review(86, 'mx-santander-no-template', 'MX', 'Santander México: Transferencia recibida por $6,480.00 de PAULINA ARREOLA',
+    { family: 'transfer', direction: 'credit', minor: '648000', added: true }, SYN()),
 
   // ── Veto wording inside or right after a template's free text ───────────
   // The merchant/name capture must never swallow a following sentence, and a
@@ -361,8 +366,10 @@ module.exports = Object.freeze([
     'Itaú: Compra aprovada no cartão final 7302 valor R$ 83,15 no EMPORIO ESTORNO ALVORADA', 'veto-in-free-text'),
   never(89, 'br-itau-veto-after-merchant-no-stop', 'BR',
     'Itaú: Compra aprovada no cartão final 7302 valor R$ 83,15 no EMPORIO ALVORADA nao foi voce', 'veto-in-free-text'),
-  never(89, 'co-davivienda-veto-reversed', 'CO',
-    'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO LA ESQUINA. Operacion reversada .', 'veto-in-free-text'),
+  // Never the purchase the template would read: the bank says at the end that it took it back.
+  review(89, 'co-davivienda-veto-reversed', 'CO',
+    'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO LA ESQUINA. Operacion reversada .',
+    { family: 'refund', direction: 'credit', minor: '6170000', added: true }, SYN()),
   never(89, 'co-davivienda-veto-declined-funds', 'CO',
     'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO. Rechazada por saldo insuficiente .', 'veto-in-free-text'),
   never(89, 'co-davivienda-veto-mid-place', 'CO',

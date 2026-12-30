@@ -29,7 +29,7 @@ import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { daysUntilNext, detectSubscriptions, isCancelledByUser, isSubscriptionDismissed, subscriptionKey, subscriptionLabel, subscriptionMatchesBill, type Subscription } from '@/lib/subscriptions';
 import type { AppState } from '@/lib/types';
 
-export type ReminderKind = 'bill' | 'card' | 'subscription';
+type ReminderKind = 'bill' | 'card' | 'subscription';
 
 export interface PaymentReminder {
   /** Stable across rebuilds: the same obligation on the same day is the same id. */
@@ -41,13 +41,15 @@ export interface PaymentReminder {
   date: Date;
   title: string;
   body: string;
+  /** The card a statement is due on, so a tap can open it. */
+  cardAccountId?: string;
 }
 
 /** iOS caps pending local notifications at 64; this stays well inside it. */
 export const MAX_REMINDERS = 24;
 
 /** How far ahead a bill reminder is planned. */
-export const BILL_REMINDER_WINDOW_DAYS = 30;
+const BILL_REMINDER_WINDOW_DAYS = 30;
 
 /**
  * Whether rebuilding the native reminder schedule can produce a different
@@ -92,11 +94,12 @@ export function buildPaymentReminders(
     dateISO: string,
     title: string,
     body: string,
+    cardAccountId?: string,
   ) => {
     const date = at9(dateISO);
     // A reminder for a moment that has already passed is not a reminder.
     if (date.getTime() <= now.getTime()) return;
-    pending.push({ id, kind, dateISO, date, title, body });
+    pending.push({ id, kind, dateISO, date, title, body, ...(cardAccountId && { cardAccountId }) });
   };
 
   const todayWord = t('today').toLocaleLowerCase();
@@ -183,6 +186,7 @@ export function buildPaymentReminders(
           : tf('notificationOutstanding', {
               amount: formatAED(remainingFils, { decimals: false }),
             }),
+        due.accountId,
       );
     }
   }

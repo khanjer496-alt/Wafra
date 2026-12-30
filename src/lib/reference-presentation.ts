@@ -1,5 +1,6 @@
 /** Read-only presentation projections. Never changes a transaction or its classification. */
 import type { MonthSummary } from '@/lib/insights';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import type { Budget, CategoryId } from '@/lib/types';
 
 /**
@@ -83,7 +84,7 @@ export function limitedCategorySummary(rows: readonly SpendingCategoryRow[]) {
   return { spentFils, limitFils, count, ratio: limitFils > 0 ? spentFils / limitFils : null };
 }
 
-export type AgendaSection = 'overdue' | 'expected-earlier' | 'soon' | 'later' | 'paid';
+type AgendaSection = 'overdue' | 'expected-earlier' | 'soon' | 'later' | 'paid';
 export type PaymentGroup = 'subscriptions' | 'utilities' | 'cards' | 'loans' | 'other';
 export interface PaymentAgendaItem {
   id: string;
@@ -105,6 +106,8 @@ export interface PaymentAgendaItem {
   accountName?: string;
   /** A later time a repeating payment falls due inside a window: the id of the row it repeats. */
   repeatOf?: string;
+  /** From billLogoScope or subscriptionLogoScope; absent means the on-device catalogue only. */
+  logoScope?: MerchantLogoLookup;
 }
 
 export function paymentGroupFor(item: Pick<PaymentAgendaItem, 'kind' | 'category' | 'group'>): PaymentGroup {
@@ -146,7 +149,7 @@ export function groupPaymentAgenda(items: readonly PaymentAgendaItem[], includeP
   })).filter((group) => group.items.length > 0);
 }
 
-export interface PaymentAgendaWindowSection {
+interface PaymentAgendaWindowSection {
   key: AgendaSection;
   /** Only the highest-priority rows needed for the current rendered window. */
   items: PaymentAgendaItem[];

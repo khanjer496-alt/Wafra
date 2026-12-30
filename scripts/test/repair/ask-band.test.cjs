@@ -41,7 +41,7 @@ test('month bars: the named month in the band tint, the others in the rule tone,
   assert.match(text(tree), /1,004/);
   const columns = walk(tree).filter((node) => node.props?.accessible && /2026/.test(node.props.accessibilityLabel ?? ''));
   assert.equal(columns.length, 3, 'every month is spoken with its amount');
-  assert.match(columns[2].props.accessibilityLabel, /^Sept? 2026, AED 1,004$/);
+  assert.match(columns[2].props.accessibilityLabel, /^Sept? 2026, AED 1,004\.00$/);
   void h;
 });
 
@@ -63,12 +63,12 @@ test('month bars: nothing is drawn for fewer than two months or no spending', ()
 
 test('monthBarValue retains minor units, zero and long values', () => {
   const { module } = extras();
-  assert.equal(module.monthBarValue(100_400, AED), '1,004');
-  assert.equal(module.monthBarValue(0, AED), '0');
+  assert.equal(module.monthBarValue(100_400, AED), '1,004.00');
+  assert.equal(module.monthBarValue(0, AED), '0.00');
   assert.equal(module.monthBarValue(40, AED), '0.40');
   assert.equal(module.monthBarValue(40, { currency: 'KWD', exponent: 3 }), '0.040');
   assert.equal(module.monthBarValue(1_500, { currency: 'KWD', exponent: 3 }), '1.500');
-  assert.equal(module.monthBarValue(123_456_700, AED), '1,234,567');
+  assert.equal(module.monthBarValue(123_456_700, AED), '1,234,567.00');
 });
 
 test('payment rows take the sheet rule and text tones in dark mode', () => {

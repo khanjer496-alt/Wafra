@@ -87,11 +87,10 @@ const iosTruth = copySource.match(
 )?.[0] || '';
 ok('iPhone trusted-device truth excludes local Message capture and qualifies relay imports',
   /Platform\.OS === 'android'[\s\S]*?trustedIosTruth/.test(screenSource) &&
-  /Local iPhone Message captures stay on this iPhone/.test(iosTruth) &&
-  /separately relay-delivered supplemental imports/.test(iosTruth) &&
-  /can reach trusted devices/.test(iosTruth) &&
-  /التقاطات الرسائل المحلية/.test(iosTruth) &&
-  /الواردات الإضافية/.test(iosTruth));
+  /Payments Wafra reads from messages on this iPhone stay on it/.test(iosTruth) &&
+  /Only new imports reach your other devices\. Older payments are not copied over\./.test(iosTruth) &&
+  /الدفعات التي يقرؤها وفرة من رسائل هذا الآيفون/.test(iosTruth) &&
+  /إلا العمليات المستوردة الجديدة/.test(iosTruth));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,10 +1,11 @@
 // Synthetic browser acceptance of transfer review, accounting and persistence.
 // Never load a private export or use an existing browser profile here.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
+import { downloadEncryptedBackup } from './encrypted-backup.mjs';
 
 // Home v3 keeps the transfers notice off by default (the Needs-you pill carries it); this suite
 // drives that notice, so it switches the section on through a saved v3 layout.
@@ -20,6 +21,11 @@ const KEY = 'wafra/state/v1';
 const HISTORICAL_PENDING_COUNT = 3106;
 const now = Date.now();
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(now);
+// Since 1.0.2 an unanswered transfer more than 30 days older than the newest bank
+// alert counts as recorded and leaves the queue, so the synthetic backlog is kept
+// a couple of days old to stay waiting, as a first history import's recent months do.
+const HISTORY_TS = now - 2 * 86400000;
+const historyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(HISTORY_TS);
 const accounts = [
   { id: 'qa-current', name: 'QA current account', kind: 'bank', bankName: 'ADCB', last4: '4111', openingFils: 100000, color: '#367A61' },
   { id: 'qa-savings', name: 'QA savings account', kind: 'bank', bankName: 'ADCB', last4: '4222', openingFils: 0, color: '#637581' },
@@ -44,7 +50,7 @@ const rows = [
   tx('legacy-own', 'expense', 4000, { title: 'Own account transfer', isTransfer: true, transferEvidence: undefined }),
   // Reproduce the reported backlog size using synthetic old records, not a private inbox.
   ...Array.from({ length: HISTORICAL_PENDING_COUNT }, (_, i) => tx(`historical-${String(i).padStart(4, '0')}`, 'expense', 10000 + i, {
-    accountId: accounts[1].id, date: '2022-11-05', ts: Date.parse('2022-11-05T10:00:00Z') + i,
+    accountId: accounts[1].id, date: historyDate, ts: HISTORY_TS + i,
     smsKey: `hqa-history-${i}`, captureInstrument: { last4: '4222', kind: 'account', bankIdentity: 'adcb' },
   })),
 ];
@@ -63,10 +69,6 @@ function seed(language, mode) {
     txChunks: 0, txChunkOrder: 'oldest-first',
   };
 }
-const labels = {
-  en: { backup: 'Back up to a file' },
-  ar: { backup: 'نسخ احتياطي إلى ملف' },
-};
 function minor(value) {
   const normalized = String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0))
@@ -187,7 +189,6 @@ try {
     ['en', 'dark', 390, 844], ['ar', 'light', 390, 844],
   ]) {
     const name = `${language}-${mode}-${width}`;
-    const words = labels[language];
     const contextOptions = { viewport: { width, height },
       // The fixture date above is Dubai-local; a UTC browser treats these rows
       // as tomorrow between 20:00 and midnight UTC and correctly hides them
@@ -301,9 +302,7 @@ try {
       await page.goto(BASE + '/settings', { waitUntil: 'networkidle' });
       await click(page.getByTestId('settings-data-and-help'));
       await page.waitForURL('**/settings-data');
-      const backupButton = await exposed(page.getByRole('button', { name: words.backup, exact: false }));
-      const [download] = await Promise.all([page.waitForEvent('download'), backupButton.click()]);
-      const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+      const backup = await downloadEncryptedBackup(page, click, { language });
       assert.equal(backup.app, 'wafra');
       assert.deepEqual(backup.data.transactions.map(t => [t.id, t.transferDecision ?? null]).sort(),
         saved.transactions.map(t => [t.id, t.transferDecision ?? null]).sort(), 'real downloaded backup preserves every decision');
@@ -321,6 +320,8 @@ try {
       // All 3,106 old transfers remain reachable without creating 3,106 mounted actions.
       await page.goto(`${BASE}/transfers`, { waitUntil: 'networkidle' });
       const historic = page.locator('[data-testid^="transfer-group-transfer-group"]').filter({ hasText: '4222' });
+      // Local ledger hydration can finish after the last network request.
+      await historic.first().waitFor({ state: 'visible' });
       assert.equal(await historic.count(), 1, 'old unresolved records remain reachable as one group row');
       assert.equal(await page.getByTestId('transfer-scope-all').count(), 0, 'there is no second transfer-history mode');
       await page.locator('input').first().fill('4222');

@@ -8,7 +8,6 @@ import { ThemedText } from '@/components/themed-text';
 import { AmountSheet } from '@/components/ui/amount-sheet';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Button } from '@/components/ui/controls';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { BandFigure } from '@/components/ui/band/band-figure';
@@ -18,7 +17,8 @@ import { Fonts, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLanguage } from '@/hooks/use-language';
-import { formatAED, formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
 import { goalProgress } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
@@ -45,6 +45,7 @@ export default function GoalRoute() {
 }
 
 function GoalScreen({ goalId }: { goalId: string }) {
+  const { formatAED, say } = useMoneyFormat();
   const router = useRouter();
   // Goals are money set aside by hand: the indigo flow band, a jar filling with gold coins.
   const band = useBand('flow');
@@ -95,7 +96,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
       <BandScaffold
         band="flow"
         testID="goal-screen"
-        nav={{ back: () => router.back(),
+        nav={{ back: () => router.back(), title: w.goalTitle,
           actions: [{ label: w.editGoal, icon: 'pencil', onPress: openEdit, testID: 'goal-edit-action' }] }}
         contentStyle={styles.content}
         scrollProps={{ showsVerticalScrollIndicator: false }}
@@ -103,7 +104,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
           <View style={styles.hero} testID="goal-progress">
             {/* The jar and its percent are one spoken image; the name below stays the screen's header. */}
             <View style={[styles.progress, large && styles.progressStacked]} accessible accessibilityRole="image"
-              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}`}>
+              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(say.formatAED(goal.savedFils, { decimals: false }), say.formatAED(goal.targetFils, { decimals: false }))}`}>
               <GoalJar testID="goal-jar" savedFils={goal.savedFils} targetFils={goal.targetFils} palette={band} />
               <View style={[styles.percentBlock, large && styles.percentBlockStacked]}>
                 <ThemedText tabular maxFontSizeMultiplier={1.2} style={[styles.percent, { color: band.onBand }]}>{`${progress.percent}%`}</ThemedText>
@@ -115,7 +116,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
               <ThemedText accessibilityRole="header" maxFontSizeMultiplier={1.6} style={[styles.goalName, { color: band.onBand }]}>{goal.title}</ThemedText>
             </View>
             <ThemedText type="default" tabular style={[styles.center, { color: band.onBandSecondary }]}>
-              {w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}
+              {w.savedOf(formatAED(goal.savedFils, { decimals: false }), formatAED(goal.targetFils, { decimals: false }))}
             </ThemedText>
           </View>
         )}>
@@ -125,13 +126,13 @@ function GoalScreen({ goalId }: { goalId: string }) {
         <View style={styles.section} testID="goal-left">
           <ThemedText type="heading" accessibilityRole="header">{progress.reached ? w.reached : w.leftToSave}</ThemedText>
           {progress.reached
-            ? <ThemedText type="small" style={{ color: band.statusOk }}>{w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}</ThemedText>
-            : <BandFigure fils={progress.leftFils} palette={band} size="large" color={band.text} secondaryColor={band.textSecondary} />}
+            ? <ThemedText type="small" style={{ color: band.statusOk }}>{w.savedOf(formatAED(goal.savedFils, { decimals: false }), formatAED(goal.targetFils, { decimals: false }))}</ThemedText>
+            : <BandFigure fils={progress.leftFils} decimals={false} palette={band} size="large" color={band.text} secondaryColor={band.textSecondary} />}
         </View>
 
         <View style={styles.actions}>
           <EButton palette={band} variant="secondary" label={w.editGoal} onPress={openEdit} testID="goal-edit" />
-          <Button variant="ghost" labelColor={band.statusOver} label={w.deleteGoal} onPress={() => setDeleting(true)} />
+          <EButton palette={{ ...band, tint: band.statusOver }} variant="quiet" label={w.deleteGoal} onPress={() => setDeleting(true)} />
         </View>
       </BandScaffold>
 
@@ -142,21 +143,23 @@ function GoalScreen({ goalId }: { goalId: string }) {
           title={w.addMoney}
           question={w.addMoneyQuestion(goal.title)}
           placeholder={t('amountInLedgerCurrency')}
+          palette={band}
           onSubmit={(fils) => editGoal(goal.id, { savedFils: goal.savedFils + fils })}
         />
       )}
       <BottomSheet visible={editing} onClose={() => setEditing(false)} title={w.editGoal}
         footer={<EButton palette={band} label={w.save} onPress={saveEdit} disabled={!editValid} testID="goal-save" />}>
-        <TextField label={w.goalName} value={title} onChangeText={setTitle} placeholder={w.goalName} />
-        <TextField numeric label={w.goalTarget} value={targetText} onChangeText={setTargetText} placeholder={w.goalTarget}
+        <TextField label={w.goalName} value={title} onChangeText={setTitle} placeholder={t('goalPlaceholder')} />
+        <TextField numeric label={w.goalTarget} value={targetText} onChangeText={setTargetText} placeholder="0"
           leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
-        <TextField numeric label={w.goalSavedSoFar} value={savedText} onChangeText={setSavedText} placeholder={w.goalSavedSoFar}
+        <TextField numeric label={w.goalSavedSoFar} value={savedText} onChangeText={setSavedText} placeholder="0"
           leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
         <ThemedText type="meta" themeColor="textSecondary">{w.noMoneyMoves}</ThemedText>
       </BottomSheet>
       {deleting && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setDeleting(false)}
           question={t('deleteGoalTitle')}
           body={goal.title}

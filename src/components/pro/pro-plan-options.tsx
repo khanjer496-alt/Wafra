@@ -9,16 +9,19 @@
  * renewal terms for the store in use sit under the choice.
  */
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import type { ProPlanOffer } from '@/components/superwall-billing-context';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import type { BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import type { ProCheckout } from '@/hooks/use-pro-checkout';
 import { PLAN_ORDER, planChargeTimingKey, planLabel, planPeriod } from '@/lib/pro-plans';
+import { useLanguage } from '@/hooks/use-language';
 import { t, tf } from '@/lib/i18n';
+import { proCopy } from '@/lib/pro-copy';
 import type { ProPlan } from '@/lib/purchases';
 
 export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }: {
@@ -28,7 +31,24 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
   testIDPrefix?: string;
 }) {
   const largeText = useLargeTextLayout();
-  const { offers, offerState, selectedPlan, setSelectedPlan, selectedOffer, missingPlans, store, checkoutReady, loadOffers } = checkout;
+  const language = useLanguage();
+  const { offers, offerState, selectedPlan, setSelectedPlan, selectedOffer, missingPlans, store, sellable, checkoutReady, loadOffers } = checkout;
+
+  // Nothing is sold where Pro has nothing to switch on; say so, with no plan,
+  // price or retry that could suggest a purchase is possible.
+  if (!sellable) {
+    const copy = proCopy(language);
+    return (
+      <View testID={`${testIDPrefix}-unsupported`}
+        style={[styles.unavailable, largeText && styles.planRowWrap, { borderColor: palette.rule, backgroundColor: palette.card }]}>
+        <Icon name="alert" size={18} color={palette.statusNear} />
+        <View style={styles.grow}>
+          <ThemedText type="smallBold" style={{ color: palette.text }}>{copy.unsupportedTitle}</ThemedText>
+          <ThemedText type="meta" style={{ color: palette.textSecondary }}>{copy.unsupportedBody}</ThemedText>
+        </View>
+      </View>
+    );
+  }
 
   const planRow = (offer: ProPlanOffer) => {
     const selected = offer.plan === selectedPlan;
@@ -49,7 +69,7 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
             borderColor: selected ? palette.tint : palette.rule,
             borderWidth: selected ? 2 : 1.5,
             backgroundColor: palette.card,
-            opacity: pressed ? 0.85 : 1,
+            opacity: pressed ? 0.7 : 1,
           },
         ]}>
         <View style={[styles.planMark, { borderColor: selected ? palette.tint : palette.textSecondary }]}>
@@ -57,7 +77,7 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
         </View>
         <ThemedText type="smallBold" style={[styles.grow, { color: palette.text }]}>{label}</ThemedText>
         <View style={[styles.planPrice, largeText && styles.planPriceStacked]}>
-          <ThemedText type="smallBold" tabular style={{ color: palette.text }}>{offer.priceString}</ThemedText>
+          <ThemedText type="heading" tabular style={{ color: palette.text }}>{offer.priceString}</ThemedText>
           <ThemedText type="meta" style={{ color: palette.textSecondary }}>{period}</ThemedText>
         </View>
       </Pressable>
@@ -104,7 +124,7 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
             {checkoutReady ? t('priceUnavailable') : t('playOnlyTitle')}
           </ThemedText>
           <ThemedText type="meta" style={{ color: palette.textSecondary }}>
-            {checkoutReady ? t('priceUnavailableBody') : t('playOnlyBody')}
+            {checkoutReady ? t('priceUnavailableBody') : t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody')}
           </ThemedText>
           {checkoutReady && retryPrices}
         </View>

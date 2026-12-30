@@ -1,0 +1,75 @@
+# the same line with an invented verb nobody can know: is it booked? With and without card digits, a day, a balance
+0|GB|GBP|push|Barclays|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|GB|GBP|push|Barclays|||Your payment of £45.60 at TESCO was flibbered.
+0|GB|GBP|sms|Barclays|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|US|USD|sms|Chase|||Chase: Your $45.60 purchase at TARGET on card 1234 was flibbered on 10/12.
+0|DE|EUR|push|DKB|||Zahlung von 45,60 € bei REWE mit Karte *1234 wurde geflibbert.
+0|DE|EUR|push|DKB|||Zahlung von 45,60 € bei REWE wurde geflibbert.
+0|FR|EUR|push|LCL|||Paiement de 45,60 € chez FNAC flibbé. Carte *1234
+0|ES|EUR|push|BBVA|||Compra de 45,60 € en ZARA flibada. Tarjeta *1234
+0|IT|EUR|push|UniCredit|||Pagamento di 45,60 € presso CONAD flibbato. Carta *1234
+0|PL|PLN|push|mBank|||Płatność 45,60 zł w BIEDRONKA została flibniona. Karta *1234
+0|TR|TRY|push|Akbank|||*1234 kartınızla MIGROS'ta 456,00 TL ödeme flibildi
+0|RU|RUB|push|Сбер|||Покупка 450 ₽ в Магнит флибнута. Карта *1234
+0|BR|BRL|push|Itaú|||Compra de R$ 45,60 no IFOOD flibada. Cartão final 1234
+0|IN|INR|sms|VM-HDFCBK|||Your payment of Rs.450.00 at AMAZON on card XX1234 was flibbered on 12-10-26
+0|ID|IDR|push|BCA|||Pembayaran Rp45.600 di ALFAMART diflibber. Kartu *1234
+0|KE|KES|sms|KCB|||Your payment of KES 4,500.00 at NAIVAS with card *1234 was flibbered.
+# Swahili and Kazakh, wordings of a failure a bank really uses
+0|TZ|TZS|sms|M-PESA|||Malipo yako ya TSh 45,600 kwa DSTV yameshindikana. Salio lako ni TSh 12,000.
+0|TZ|TZS|push|NMB|||Muamala wa TZS 45,600 kwa kadi *1234 umeshindikana.
+0|TZ|TZS|push|NMB|||Muamala wa TZS 45,600 kwa kadi *1234 haukukamilika.
+0|KE|KES|push|KCB|||Malipo ya KES 4,500.00 kwa NAIVAS yamekataliwa. Kadi *1234
+0|KE|KES|push|KCB|||Malipo ya KES 4,500.00 kwa NAIVAS yameshindwa. Kadi *1234
+0|KE|KES|push|KCB|||Malipo ya KES 4,500.00 kwa NAIVAS hayajakamilika. Kadi *1234
+0|KZ|KZT|push|Kaspi.kz|||4 560 ₸ төлем өтпеді. Карта *1234
+0|KZ|KZT|push|Halyk|||4 560 ₸ төлем қабылданбады. Карта *1234
+0|KZ|KZT|push|Halyk|||4 560 ₸ төлем сәтсіз аяқталды. Карта *1234
+0|KZ|KZT|push|Halyk|||4 560 ₸ төлем жүзеге аспады. Карта *1234
+0|UZ|UZS|push|Payme|||45 600 so'm to'lov bajarilmadi. Karta *1234
+0|UZ|UZS|push|Payme|||45 600 so'm to'lov rad etildi. Karta *1234
+0|UZ|UZS|push|Payme|||45 600 so'm to'lov muvaffaqiyatsiz. Karta *1234
+0|AZ|AZN|push|ABB|||*1234 kartınızla BRAVO-da 45.60 AZN ödəniş alınmadı
+0|AZ|AZN|push|ABB|||*1234 kartınızla BRAVO-da 45.60 AZN ödəniş baş tutmadı
+0|AZ|AZN|push|ABB|||*1234 kartınızla BRAVO-da 45.60 AZN ödəniş rədd edildi
+0|AM|AMD|push|Ameriabank|||4,560 ֏ վճարումը չի կատարվել: Քարտ *1234
+0|AM|AMD|push|Ameriabank|||4,560 ֏ վճարումը մերժվել է: Քարտ *1234
+0|GE|GEL|push|TBC|||45.60 ₾ გადახდა ვერ შესრულდა. ბარათი *1234
+0|GE|GEL|push|TBC|||45.60 ₾ გადახდა უარყოფილია. ბარათი *1234
+0|MN|MNT|push|Khan Bank|||45,600₮ төлбөр амжилтгүй. Карт *1234
+0|MN|MNT|push|Khan Bank|||45,600₮ төлбөр хийгдсэнгүй. Карт *1234
+0|AL|ALL|push|BKT|||Pagesa 4,560 ALL te SPAR dështoi. Karta *1234
+0|AL|ALL|push|BKT|||Pagesa 4,560 ALL te SPAR nuk u pranua. Karta *1234
+0|MK|MKD|push|Комерцијална|||Плаќањето 1.500 ден во ВЕРО не помина. Картичка *1234
+0|MK|MKD|push|Комерцијална|||Плаќањето 1.500 ден во ВЕРО е одбиено. Картичка *1234
+0|BG|EUR|push|ДСК|||Плащане 45,60 € в LIDL не мина. Карта *1234
+0|BG|EUR|push|ДСК|||Плащането 45,60 € в LIDL не беше прието. Карта *1234
+0|RS|RSD|push|OTP|||Plaćanje 4.560,00 RSD u MAXI nije prošlo. Kartica *1234
+0|HR|EUR|push|Erste|||Plaćanje 45,60 € u KONZUM nije prošlo. Kartica *1234
+0|SI|EUR|push|NLB|||Plačilo 45,60 € v MERCATOR ni šlo skozi. Kartica *1234
+0|CZ|CZK|push|ČSOB|||Platba 456 Kč v ALBERT neprošla. Karta *1234
+0|SK|EUR|push|VÚB|||Platba 45,60 € v LIDL neprešla. Karta *1234
+0|HU|HUF|push|K&H|||A 4 560 Ft fizetés a SPAR-ban nem ment át. Kártya *1234
+0|HU|HUF|push|K&H|||A 4 560 Ft fizetés a SPAR-ban nem teljesült. Kártya *1234
+0|RO|RON|push|BT Pay|||Plata de 45,60 RON la KAUFLAND nu a mers. Card *1234
+0|RO|RON|push|BT Pay|||Plata de 45,60 RON la KAUFLAND nu a trecut. Card *1234
+0|LT|EUR|push|SEB|||Mokėjimas 45,60 € MAXIMA nepavyko. Kortelė *1234
+0|LV|EUR|push|SEB|||Maksājums 45,60 € RIMI neizdevās. Karte *1234
+0|EE|EUR|push|SEB|||Makse 45,60 € RIMI ei õnnestunud. Kaart *1234
+0|FI|EUR|push|OP|||Maksu 45,60 € K-MARKET ei mennyt läpi. Kortti *1234
+0|SE|SEK|push|SEB|||Köp 456,00 kr ICA gick inte igenom. Kort *1234
+0|NO|NOK|push|DNB|||Kjøp 456,00 kr REMA gikk ikke gjennom. Kort *1234
+0|DK|DKK|push|Nordea|||Køb 456,00 kr NETTO gik ikke igennem. Kort *1234
+0|IS|ISK|push|Arion|||Kaup 4.560 kr. BÓNUS gengu ekki í gegn. Kort *1234
+0|NL|EUR|push|ING|||Betaling € 45,60 bij JUMBO is niet gelukt. Pas *1234
+0|NL|EUR|push|ING|||Betaling € 45,60 bij JUMBO ging niet door. Pas *1234
+0|GR|EUR|push|Alpha|||Η πληρωμή 45,60 € στο ΑΒ δεν πέρασε. Κάρτα *1234
+0|IL|ILS|push|מקס|||התשלום בסך 145.60 ₪ בשופרסל לא עבר. כרטיס 1234
+0|TH|THB|push|KTC|||ชำระเงิน 450.00 บาท ที่ LOTUS ไม่ผ่าน บัตร X1234
+0|VN|VND|push|VPBank|||Thanh toán 450.000đ tại VINMART không qua. Thẻ *1234
+0|MY|MYR|push|CIMB|||Bayaran RM45.60 di TESCO tidak lepas. Kad *1234
+0|ID|IDR|push|BRI|||Pembayaran Rp45.600 di ALFAMART tidak tembus. Kartu *1234
+0|JP|JPY|push|JCB|||ローソンでの1,280円のお支払いは通りませんでした。カード*1234
+0|KR|KRW|push|삼성카드|||스타벅스 12,500원 결제가 안 됐어요. 카드 1234
+0|CN|CNY|push|招商银行|||您尾号1234的卡在星巴克支付45.60元没有成功
+0|TW|TWD|push|國泰世華|||您卡號末四碼1234於全聯刷卡NT$456沒有成功

@@ -254,6 +254,8 @@ function nativeIntent(os = 'ios', documents = DOCUMENTS) {
       return { uri: documents };
     } } },
     '@/lib/incoming-statement-file': incoming,
+    '@/lib/notification-tap': load(path.join(root, 'src/lib/notification-tap.ts')),
+    '@/lib/notification-tap-inbox': { offerNotificationTap() { throw new Error('none of these links is a notification'); } },
   });
   return { incoming, redirect: (url, initial = true) => intent.redirectSystemPath({ path: url, initial }) };
 }
@@ -605,9 +607,10 @@ test('the confirmation card names the file, repeats the server notice, and stack
   assert.match(card, /testID="statement-incoming"/);
   assert.match(card, /accessibilityRole="header"[\s\S]{0,120}interpolate\(copy\.incomingTitle, \{ name: incomingPrompt\.name \}\)/);
   assert.match(card, /copy\.uploadDisclosure/);
-  assert.match(card, /<View style=\{\[styles\.actions, largeText && styles\.actionsStacked\]\}>/);
-  assert.match(card, /testID="statement-incoming-cancel"[\s\S]*onPress=\{cancelIncoming\}/);
-  assert.match(card, /testID="statement-incoming-import"[\s\S]*onPress=\{confirmIncoming\}/);
+  // The app's one pair: side by side, or Import on top at large text (one-button.test.cjs).
+  assert.match(card, /<ActionPair palette=\{band\}/);
+  assert.match(card, /action=\{\{ testID: 'statement-incoming-import'[^}]*onPress: confirmIncoming,/);
+  assert.match(card, /wayOut=\{\{ testID: 'statement-incoming-cancel'[^}]*onPress: cancelIncoming \}\}/);
   const copy = supplementCopy();
   for (const key of ['incomingTitle', 'incomingImport', 'incomingCancel']) assert.ok(copy.en[key] && copy.ar[key], key);
   assert.match(copy.en.incomingTitle, /\{name\}/);
@@ -719,10 +722,11 @@ function batchHarness({ delays = [], onUpload, upload } = {}) {
     finishQueuedImport: async (...args) => { results.finishes.push(args); },
     recoverQueuedRows: async () => ({ progressStored: true, imported: 0 }),
     newStatementRange: () => null, fileImportedDetail: () => 'read', countPhrase: () => '',
+    needsDateOrder: load(path.join(root, 'src/lib/statement-import-flow.ts')).needsDateOrder, datesQuestion: () => 'both ways',
     CloudImportError: contract.CloudImportError, interpolate: (s) => s, errorText: () => 'error',
     failed: () => { results.failed += 1; },
     RATE_LIMIT_RETRY_MS: 61_000,
-    copy: { fileFailed: 'failed', fileLocked: 'locked', fileNotTried: 'not sent', batchStopped: 'stopped',
+    copy: { fileFailed: 'failed', fileLocked: 'locked', fileDates: 'dates', fileNotTried: 'not sent', batchStopped: 'stopped',
       waitingForLimit: 'waiting', uploadingProgress: 'reading' },
   };
   vm.runInNewContext(ts.transpileModule(`${helpers}\n${body}\nglobalThis.pick = pickAndUpload; globalThis.stop = stopBatch;`, {
@@ -800,6 +804,19 @@ test('Stop after the only tried file failed reports the failure, not "Stopped"',
   assert.deepEqual(plain(h.results.fileResults.map((r) => r.detail)), ['failed', 'not sent', 'not sent']);
   assert.equal(h.results.failed, 1);
   assert.notEqual(h.results.status.at(-1), 'stopped');
+});
+
+test('Stop after a file whose dates are unclear says "Stopped": that file waits for an answer, it did not fail', async () => {
+  const h = batchHarness({
+    onUpload: async (context) => { context.stop(); },
+    upload: () => { throw new contract.CloudImportError('ambiguous_dates', 422); },
+  });
+  await h.run();
+  assert.deepEqual(h.results.uploads, ['a.csv']);
+  assert.deepEqual(plain(h.results.fileResults.map((r) => r.detail)), ['dates', 'not sent', 'not sent']);
+  assert.equal(h.results.status.at(-1), 'stopped');
+  assert.equal(h.results.failed, 0);
+  assert.deepEqual(h.files.map((file) => !!file.deleted), [false, true, true], 'only the copy that waits is kept');
 });
 
 test('a handed-over file is the whole batch; a batch that cannot start says so to its caller', async () => {

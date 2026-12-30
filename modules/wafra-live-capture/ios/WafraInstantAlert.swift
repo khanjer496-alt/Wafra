@@ -110,6 +110,7 @@ public enum WafraInstantAlert {
     content.body = body
     content.sound = .default
     content.threadIdentifier = "wafra-instant"
+    content.userInfo = ["wafraOpen": "transactions"]
     return content
   }
 
@@ -136,6 +137,8 @@ public enum WafraInstantAlert {
     content.body = account.isEmpty ? (localize("live.alert.fallback") ?? "") : account
     content.sound = .default
     content.threadIdentifier = "wafra-instant"
+    // Where a tap goes: one word from src/lib/notification-tap.ts, never the message.
+    content.userInfo = ["wafraOpen": read.style == "review" ? "review" : "transactions"]
     return content
   }
 

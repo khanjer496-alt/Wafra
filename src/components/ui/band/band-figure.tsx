@@ -1,3 +1,5 @@
+import { useLanguage } from '@/hooks/use-language';
+import { moneyCodeRun } from '@/lib/money-code-run';
 import React from 'react';
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
@@ -6,11 +8,11 @@ import { RollingMoney } from '@/components/ui/rolling-money';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
-import { formatAmount } from '@/lib/format';
-import { currencyDisplayLabel, currencyPlacement, formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { spokenAmounts, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
+import { currencyDisplayLabel, currencyPlacement, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 
-export type BandFigureSize = 'hero' | 'large' | 'medium';
+type BandFigureSize = 'hero' | 'large' | 'medium';
 
 /** Band figures: Geist SemiBold with tabular digits, never Geist Mono (its comma spaces out "5 , 480"). */
 const SIZES: Record<BandFigureSize, { fontSize: number; lineHeight: number; letterSpacing: number; cap: number; prefix: number }> = {
@@ -25,8 +27,8 @@ type Sign = 'none' | 'auto' | 'minus' | 'plus';
  * only so a compiled memo re-formats when the device settings change (as Money). */
 const placementFor = (currency: string, _localeKey: string) => currencyPlacement(currency);
 const labelFor = (currency: string, _localeKey: string) => currencyDisplayLabel(currency);
-const valueFor = (fils: number, spec: LedgerMoneySpec | null, decimals: boolean | undefined, _localeKey: string) => spec
-  ? formatMinorUnits(Math.round(Math.abs(fils)), spec, decimals === true ? { decimals: true } : undefined)
+const valueFor = ({ formatAmount, formatMinorUnits }: MoneyFormat['say'], fils: number, spec: LedgerMoneySpec | null, decimals: boolean | undefined, _localeKey: string) => spec
+  ? formatMinorUnits(Math.round(Math.abs(fils)), spec, { decimals })
   : formatAmount(Math.abs(fils), { decimals });
 
 /*
@@ -50,7 +52,7 @@ function signGlyph(fils: number, sign: Sign): string {
   return fils < 0 ? '−' : '';
 }
 
-export interface BandFigureProps {
+interface BandFigureProps {
   /** What the figure is ("Spent this month"). Spoken first. */
   label?: string;
   fils: number;
@@ -86,7 +88,7 @@ export interface BandFigureProps {
  * The one figure a band exists to show: a label, the amount in large Geist
  * SemiBold with tabular digits and a demoted currency, then an optional
  * qualifier. Formats exactly like Money (ledger minor units, device number
- * conventions, currency placement) and speaks "label, CUR amount. qualifier".
+ * conventions, currency placement, the sign first) and speaks "label, CUR amount. qualifier".
  * Exact figures fit the available band width at every text size. Currency takes
  * its own line when the pair cannot fit; no amount is clipped or abbreviated.
  */
@@ -94,15 +96,19 @@ export function BandFigure({
   label, fils, moneySpec, sign = 'none', decimals, qualifier, palette, size = 'hero',
   color, secondaryColor, rolling = false, fitInset = 0, inlineCurrency = false, style, testID,
 }: BandFigureProps) {
+  const language = useLanguage();
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   const { width, fontScale } = useWindowDimensions();
   const spec = moneySpec ?? contextMoney;
   const currency = spec?.currency ?? ledgerCurrencyDisplay();
-  const amount = `${signGlyph(fils, sign)}${valueFor(fils, spec, decimals, localeKey)}`;
-  const placement = placementFor(currency, localeKey);
-  const currencyLabel = labelFor(currency, localeKey);
+  const glyph = format.hidden ? '' : signGlyph(fils, sign);
+  const value = valueFor(format, fils, spec, decimals, localeKey);
+  const amount = `${glyph}${value}`;
+  const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
+  const currencyLabel = language === 'ar' ? currency : labelFor(currency, localeKey);
   const metrics = SIZES[size];
   const fg = color ?? palette.onBand;
   const fg2 = secondaryColor ?? palette.onBandSecondary;
@@ -124,16 +130,22 @@ export function BandFigure({
     fontSize: fittedSize, lineHeight: metrics.lineHeight * fitRatio, letterSpacing: metrics.letterSpacing * fitRatio, color: fg,
   }];
   const prefixStyle: TextStyle = { fontSize: metrics.prefix, lineHeight: Math.round(metrics.prefix * 1.25), color: fg2 };
-  const spoken = [label, `${currency} ${amount}`].filter(Boolean).join(', ') + (qualifier ? `. ${qualifier}` : '');
+  const spoken = [label, moneyCodeRun(format.hidden ? format.say.formatAmount(fils) : amount, currency, language)].filter(Boolean).join(', ') + (qualifier ? `. ${spokenAmounts(qualifier)}` : '');
 
+  // The sign leads the currency, as small as it is. On a line of its own the
+  // currency would take the sign away from the number, so there it stays with the digits.
+  const signFirst = !stacked && placement.position === 'before';
   // Own the currency layout here for both static and rolling figures. A
   // rolling amount gets the identical fitted metrics and an isolated LTR row.
   const digits = rolling
-    ? <RollingMoney fils={fils} moneySpec={spec ?? undefined} sign={sign} decimals={decimals} type="amount"
+    ? <RollingMoney fils={signFirst ? Math.abs(fils) : fils} moneySpec={spec ?? undefined} sign={signFirst ? 'none' : sign} decimals={decimals} type="amount"
         figureStyle={figureStyle} maxFontSizeMultiplier={multiplier} prefix={false} style={styles.digits} />
-    : <ThemedText tabular maxFontSizeMultiplier={multiplier} style={figureStyle}>{amount}</ThemedText>;
-  const prefix = <ThemedText style={[styles.prefix, prefixStyle]}>{currencyLabel}</ThemedText>;
-  const figure = <View style={[styles.inline, stacked && styles.stacked, !placement.spaced && styles.tight]}>
+    : <ThemedText tabular maxFontSizeMultiplier={multiplier} style={figureStyle}>{signFirst ? value : amount}</ThemedText>;
+  const prefix = <ThemedText style={[styles.prefix, prefixStyle]}>
+    {signFirst && glyph ? <><ThemedText style={[styles.prefix, prefixStyle, styles.sign, { color: fg }]}>{glyph}</ThemedText>{currencyLabel}</> : currencyLabel}
+  </ThemedText>;
+  const figure = <View style={[styles.inline, stacked && styles.stacked, stacked && language === 'ar' && styles.stackedArabic,
+    !placement.spaced && styles.tight]}>
     {placement.position === 'after' ? digits : prefix}
     {placement.position === 'after' ? prefix : digits}
   </View>;
@@ -150,7 +162,9 @@ const styles = StyleSheet.create({
   inline: { flexDirection: 'row', direction: 'ltr', flexWrap: 'wrap', alignItems: 'baseline', gap: 6, maxWidth: '100%' },
   digits: { direction: 'ltr', maxWidth: '100%' },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  stackedArabic: { alignItems: 'flex-end' },
   tight: { gap: 1 },
   figure: { fontFamily: Fonts.sansSemi, fontVariant: ['tabular-nums'], flexShrink: 0, maxWidth: '100%', writingDirection: 'ltr' },
   prefix: { fontFamily: Fonts.sansMedium },
+  sign: { fontFamily: Fonts.sansSemi },
 });

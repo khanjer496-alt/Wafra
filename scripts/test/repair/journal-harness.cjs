@@ -31,18 +31,18 @@ function harness(options = {}) {
     captureIosWaitingForAlert: 'Waiting for your next alert', captureIosOff: 'Capture is off', trialEndedBanner: 'Trial ended' };
   const t = (key) => labels[key] ?? key;
   const account = { id: 'bank', kind: 'bank', openingFils: 0, ...(options.knownBalance !== undefined ? { snapshotFils: options.knownBalance, snapshotKind: 'balance' } : {}), name: language === 'ar' ? 'الحساب اليومي · 1234' : 'Everyday account · 1234' };
-  const transactions = [
+  const transactions = options.transactions ?? [
     ['careem', 'Careem', 2950, 'dining', '2026-09-06'], ['carrefour', 'Carrefour', 21485, 'shopping', '2026-09-06'],
     ['spotify', 'Spotify', 2199, 'entertainment', '2026-09-05'], ['fuel', 'ENOC', 11300, 'transport', '2026-09-05'],
   ].map(([id, title, amountFils, category, date]) => ({ id, title, amountFils, category, date, accountId: 'bank', type: 'expense', source: 'sms' }));
   const state = {
     hydrated: options.hydrated ?? true, onboarded: true, language,
-    captureOptOut: options.optOut ?? false, historyImport: options.history ?? null, privateMode: true,
+    captureOptOut: options.optOut ?? false, androidCaptureSources: options.androidCaptureSources, historyImport: options.history ?? null, privateMode: options.privateMode ?? true, artworkConsentV1: options.artworkConsentV1,
     trialStartTs: options.trialStartTs ?? 0,
     founderPro: options.founderPro ?? false,
-    transactions: options.empty ? [] : transactions, accounts: [account], budgets: options.budgets ?? [], bills: [], cardDues: options.cardDues ?? [],
+    transactions: options.empty ? [] : transactions, accounts: options.accounts ?? [account], budgets: options.budgets ?? [], bills: [], cardDues: options.cardDues ?? [],
     notSubscriptions: [], merchantOverrides: {}, marketId: 'AE', ledgerMoney: { currency: 'AED', exponent: 2 },
-    reviewTray: { pending: options.reviews ? [{ expiresAt: Date.now() + 86400000 }] : [] },
+    reviewTray: { pending: options.reviews ?? [] },
   };
   const dashboard = {
     hero: { netFils: 941300, incomeFils: 1450000, expenseFils: 508700 }, live: true,
@@ -69,7 +69,7 @@ function harness(options = {}) {
     }),
     '@/constants/theme': themeModule,
     'expo-router': { useRouter: () => ({ push: (route) => events.push(['route', route]) }) },
-    '@react-navigation/native': { useIsFocused: () => true, useFocusEffect: () => {} },
+    '@react-navigation/native': { useIsFocused: () => true, useNavigation: () => ({ isFocused: () => true }), useFocusEffect: () => {} },
     '@/components/themed-text': { ThemedText: (props) => jsx('Text', props) },
     '@/components/ui/merchant-avatar': { MerchantAvatar: (props) => jsx('Avatar', props) },
     '@/components/ui/icon': { Icon: (props) => { if (!icons.has(props.name)) throw new Error(`Unknown icon ${props.name}`); return jsx('Icon', props); } },
@@ -83,6 +83,7 @@ function harness(options = {}) {
     '@/components/ui/toast': { useToast: () => ({ show: (message) => events.push(['toast', message]) }) },
     '@/components/lock-gate': { usePrivacyGateCleared: () => true },
     '@/hooks/use-language': { useLanguage: () => language },
+    '@/hooks/use-today': { useReportingClock: () => react.useState(() => new Date()) },
     '@/hooks/use-ledger-money': { useLedgerMoney: () => null },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => options.largeText ?? false },
     '@/hooks/use-theme': { useTheme: () => theme },
@@ -95,7 +96,7 @@ function harness(options = {}) {
       shortDateWithYear: (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(language === 'ar' ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'short' }),
       friendlyDate: (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(language === 'ar' ? 'ar-AE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short' }) },
     '@/lib/markets': { ledgerCurrencyCode: () => 'AED', ledgerCurrencyDisplay: () => 'AED' },
-    '@/lib/i18n': { t, hasArabicScript: (s) => /[\u0600-\u06ff]/.test(s), tf: (key, values) => key === 'balanceCoverage' ? `${values.known} of ${values.total} account balances recorded` : key === 'historyImportLiveProgress' ? `${values.scanned} read · ${values.found} found` : `${key} ${values.count ?? ''}` },
+    '@/lib/i18n': { t, getLanguage: () => language, hasArabicScript: (s) => /[\u0600-\u06ff]/.test(s), tf: (key, values) => key === 'balanceCoverage' ? `${values.known} of ${values.total} account balances recorded` : key === 'historyImportLiveProgress' ? `${values.scanned} read · ${values.found} found` : `${key} ${values.count ?? ''}` },
     '@/lib/dashboard-projection': { projectDashboard: (request) => {
       if (request.surface === 'home' && request.includeInsights === false) return dashboard;
       throw new Error('Home requested an unexpected financial projection');
@@ -103,14 +104,18 @@ function harness(options = {}) {
     '@/lib/auto-import': { openSmsPermissionSettings: async () => events.push(['permissions']) },
     '@/lib/fx': { buildReferenceFxUpdates: async () => [] },
     '@/lib/leaving-soon': { daysPhrase: (days) => language === 'ar' ? `خلال ${days} أيام` : `In ${days} days` },
+    '@/lib/upcoming-bills': { nextSevenPayments: () => options.weekDue ?? { count: 0, totalFils: 0, estimated: false } },
     '@/lib/launch-performance': { markLaunchPhase() {} },
     '@/lib/notifications': { syncPaymentReminders: async () => events.push(['reminders']) },
     '@/lib/reminders': { reminderScheduleInputsChanged: (before, after) => before !== after },
-    '@/lib/period': { periodLabel: () => language === 'ar' ? 'سبتمبر 2026' : 'September 2026' },
-    '@/lib/period-context': { usePeriod: () => ({ period: { mode: 'month', key: '2026-09' } }) },
+    '@/lib/period': { periodLabel: options.period ? require('../build/period.js').periodLabel
+      : () => language === 'ar' ? 'سبتمبر 2026' : 'September 2026' },
+    '@/lib/period-context': { usePeriod: () => ({ period: options.period ?? { mode: 'month', key: '2026-09' },
+      setPeriod: p => events.push(['period', p]), resetPeriod: () => events.push(['resetPeriod']) }) },
     '@/lib/purchases': { isProActive: () => options.pro ?? true },
     '@/lib/onboarding': { normalizePreferredName: (value) => typeof value === 'string' && value.trim() ? value.trim() : null },
     '@/lib/store': { useStore: () => ({ state, getStateSnapshot: () => state, applyFxUpdates() {},
+      dismissBackupReminder: () => { events.push(['dismiss-backup']); },
       setCaptureOptOut: async (value) => events.push(['optOut', value]), beginHistoryImport: async () => events.push(['resume']),
       unlockFounderPro: async () => { state.founderPro = true; events.push(['founder']); } }) },
   };
@@ -129,7 +134,12 @@ function harness(options = {}) {
   dependencies['@/lib/transaction-source'] = load(path.join(root, 'src/lib/transaction-source.ts'), dependencies);
   dependencies['@/lib/transactions-copy'] = load(path.join(root, 'src/lib/transactions-copy.ts'), dependencies);
   dependencies['@/lib/capture-pause'] = load(path.join(root, 'src/lib/capture-pause.ts'), dependencies);
-  dependencies['@/lib/capture-pause-state'] = { loadCapturePauseSnooze: async () => null, saveCapturePauseSnooze: async (at) => { events.push(['snooze', at]); } };
+  dependencies['@/lib/capture-pause-state'] = { loadCapturePauseSnooze: async () => null, saveCapturePauseSnooze: async (at) => { events.push(['snooze', at]); },
+    trackCaptureReadySince: async () => null, loadCaptureNotPaidYet: async () => null, saveCaptureNotPaidYet: async (at) => { events.push(['not-paid-yet', at]); } };
+  // The rule itself: last-backup.test.cjs.
+  dependencies['@/lib/backup-reminder'] = { backupReminder: () => options.backupDue ?? null };
+  dependencies['@/lib/settings-copy'] = load(path.join(root, 'src/lib/settings-copy.ts'), dependencies);
+  dependencies['@/hooks/use-capture-never-started'] = { useCaptureNeverStarted: () => options.neverStarted ?? { shown: false, route: null, notPaidYet() { events.push(['not-paid-yet']); } } };
   // The real clearance constant, with the button itself left as a marker.
   const { HOME_ADD_BUTTON_CLEARANCE } = load(path.join(root, 'src/components/home-add-button.tsx'), {
     ...dependencies, '@/hooks/use-tab-bar-clearance': { useTabBarClearance: () => 0 },
@@ -179,6 +189,7 @@ function harness(options = {}) {
   dependencies['@/hooks/use-theme'].ThemeScope = { Provider: 'ThemeScope' };
   dependencies['@/components/ui/band-scaffold'] = { BandScaffold: (props) => jsx('BandScaffold', { ...props, children: [props.bandContent, props.children] }) };
   dependencies['@/components/ui/your-pattern'] = { YourPattern: (props) => jsx('YourPattern', props) };
+  dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
   for (const name of ['band-figure', 'stat-tile', 'week-tiles']) {
     dependencies[`@/components/ui/band/${name}`] = load(path.join(root, `src/components/ui/band/${name}.tsx`), dependencies);
   }
@@ -213,6 +224,7 @@ function harness(options = {}) {
   dependencies['@/lib/period'].inPeriod = require('../build/period.js').inPeriod;
   dependencies['@/components/transfer-review-notice'] = load(path.join(root, 'src/components/transfer-review-notice.tsx'), dependencies);
   dependencies['@/lib/ledger'] = load(path.join(root, 'src/lib/ledger.ts'), dependencies);
+  dependencies['@/lib/haptics'] = { tapped() {} };
   const { TransactionRow } = load(path.join(root, 'src/components/transaction-row.tsx'), dependencies);
   dependencies['@/components/transaction-row'] = { TransactionRow };
   // Home v3: the Spent hero, the transactions list and the Needs you pill
@@ -231,10 +243,8 @@ function harness(options = {}) {
       ReduceMotion: { System: 'system' }, interpolate, useAnimatedStyle: (fn) => fn(),
       useSharedValue: (value) => ({ value }), withSpring: (value) => value };
     dependencies['react-native-safe-area-context'] = { useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 10, left: 0 }) };
-    dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
     dependencies['@/components/ui/tab-bar-metrics'] = { useTabBarMetrics: () => ({ measuredHeight: 78, setMeasuredHeight() {} }) };
-    dependencies['@/hooks/use-reduced-motion'] = { useReducedMotion: () => true };
-    dependencies['@/lib/haptics'] = { tapped() {} };
+    require('./tab-gesture-harness.cjs')(dependencies);
     const { WafraTabBar } = load(path.join(root, 'src/components/tab-bar.tsx'), dependencies);
     tabTree = WafraTabBar({ state: { index: 0, routes: ['index','flow','bills','wallet'].map((name) => ({name,key:name})) },
       navigation: { emit: () => ({ defaultPrevented: false }), navigate: (name) => events.push(['route',name]) } });

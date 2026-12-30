@@ -1,0 +1,102 @@
+# declines, blocks, returns, cancellations in other everyday words, most of them naming a card or a balance
+0|GB|GBP|push|Lloyds Bank|||We've stopped a payment of £45.60 to ACME LTD from your account *1234.
+0|GB|GBP|push|Barclays|||We've blocked a £45.60 payment at NIKE.COM on your card ending 1234.
+0|GB|GBP|push|Santander UK|||Your payment of £45.60 to THAMES WATER bounced. Balance £12.10
+0|GB|GBP|push|HSBC UK|||Your £45.60 card payment at TESCO timed out. Card ending 1234
+0|GB|GBP|push|NatWest|||A payment of £45.60 at ARGOS was attempted on your card ending 1234.
+0|GB|GBP|push|Monzo|||Tesco tried to take £45.60 but you only have £12.10
+0|GB|GBP|push|Starling Bank|||£45.60 at Tesco was refused. Balance £12.10
+0|US|USD|push|Chase|||We didn't approve your $45.60 purchase at TARGET. Card ending 1234
+0|US|USD|push|Citi|||A $45.60 transaction at TARGET on card 1234 was turned down.
+0|US|USD|push|Bank of America|||Your check #1021 for $450.00 was returned unpaid.
+0|US|USD|push|Wells Fargo|||Stop payment placed on check #1021 for $450.00. Account 1234.
+0|US|USD|push|Zelle|||Your $50.00 payment to Mike was canceled.
+0|US|USD|push|Venmo|||Your payment of $12.50 to Jane Doe expired
+0|US|USD|sms|Amex|||Fraud alert: did you attempt a $450.00 charge at BESTBUY on card 1234? Reply YES or NO
+0|CA|CAD|push|TD|||Your Interac e-Transfer of $80.00 to Priya was not claimed and has expired.
+0|IE|EUR|push|AIB|||A payment of €45.60 from card 1234 at DUNNES was unsuccessful.
+0|AU|AUD|push|NAB|||Your card 1234 wasn't accepted for $45.60 at COLES.
+0|IN|INR|sms|VM-HDFCBK|||Txn of Rs.456.00 at DMART on card XX1234 has been declined due to incorrect PIN.
+0|IN|INR|sms|VM-ICICIB|||NACH mandate of Rs.5,000.00 on A/c XX1234 returned for insufficient balance. Charges Rs.590 applicable.
+0|IN|INR|push|PhonePe|||Payment of ₹456 to DMart is stuck. If debited, it will be refunded in 3 days.
+0|IN|INR|push|Google Pay|||Your ₹456 payment to DMart didn't go through
+0|DE|EUR|push|Sparkasse|||Lastschrift über 45,60 € von VODAFONE wurde mangels Deckung zurückgegeben. Konto *1234
+0|DE|EUR|push|N26|||Deine Kartenzahlung bei REWE über 45,60 € wurde abgewiesen.
+0|DE|EUR|push|DKB|||Kartenzahlung 45,60 € REWE Karte *1234: falsche PIN.
+0|DE|EUR|push|Commerzbank|||Zahlung von 45,60 € bei AMAZON mit Karte *1234 abgebrochen.
+0|DE|EUR|push|PayPal|||Deine Zahlung über 45,60 € an Zalando ist leider gescheitert.
+0|FR|EUR|push|Crédit Agricole|||Votre paiement de 45,60 € chez FNAC avec la carte *1234 a échoué.
+0|FR|EUR|push|BoursoBank|||Prélèvement de 45,60 € de FREE rejeté pour provision insuffisante. Compte *1234
+0|FR|EUR|push|Revolut|||Votre paiement de 45,60 € chez FNAC n'est pas passé
+0|FR|EUR|push|LCL|||Carte *1234 : paiement de 45,60 € chez FNAC interrompu.
+0|ES|EUR|push|BBVA|||Tu compra de 45,60 € en ZARA con tarjeta *1234 no ha ido bien.
+0|ES|EUR|push|CaixaBank|||Recibo de 45,60 € de ENDESA devuelto por falta de fondos. Cuenta *1234
+0|ES|EUR|push|Santander|||Pago de 45,60 € en ZARA con tarjeta *1234 no completado.
+0|MX|MXN|sms|Banamex|||Compra declinada $450.00 LIVERPOOL tarjeta 1234 fondos insuficientes
+0|CO|COP|sms|85540|||Bancolombia: Tu compra de $45.600 en EXITO con T.Deb *1234 no fue exitosa.
+0|AR|ARS|push|Mercado Pago|||No pudimos procesar tu pago de $ 4.500 a Coto
+0|PE|PEN|push|Yape|||No se pudo completar tu yapeo de S/ 50.00 a María
+0|CL|CLP|sms|BancoEstado|||Compra por $15.990 en JUMBO con CuentaRUT *1234 no autorizada.
+0|IT|EUR|push|UniCredit|||Pagamento di 45,60 € presso ESSELUNGA carta *1234 non eseguito.
+0|IT|EUR|push|Fineco|||Pagamento 45,60 € AMAZON carta *1234: credito residuo insufficiente.
+0|IT|EUR|push|Revolut|||Il tuo pagamento di 45,60 € da Esselunga non è riuscito
+0|IT|EUR|push|Poste|||Addebito di 45,60 € ENEL insoluto. Conto *1234
+0|PT|EUR|push|CGD|||Pagamento de 45,60 € no CONTINENTE cartão *1234 sem sucesso.
+0|PT|EUR|push|ActivoBank|||A compra de 45,60 € no CONTINENTE com o cartão *1234 falhou.
+0|BR|BRL|push|Nubank|||Sua compra de R$ 45,60 em IFOOD no cartão final 1234 não foi aprovada.
+0|BR|BRL|push|Itaú|||Pix de R$ 45,60 para Ana não realizado. Saldo insuficiente.
+0|BR|BRL|push|Bradesco|||Compra de R$ 45,60 IFOOD cartao final 1234 nao autorizada
+0|NL|EUR|push|ABN AMRO|||Betaling € 45,60 bij JUMBO met pas *1234 afgekeurd.
+0|NL|EUR|push|bunq|||Je betaling van € 45,60 aan Jumbo is niet doorgegaan
+0|NL|EUR|push|ING|||Incasso € 45,60 ZIGGO gestorneerd wegens onvoldoende saldo. Rekening *1234
+0|PL|PLN|push|mBank|||Płatność 45,60 zł w BIEDRONKA kartą *1234 nie powiodła się.
+0|PL|PLN|push|Santander|||Transakcja 45,60 PLN w LIDL kartą *1234 została odrzucona.
+0|PL|PLN|push|ING|||Karta *1234: płatność 45,60 PLN LIDL nieautoryzowana.
+0|PL|PLN|push|Revolut|||Twoja płatność 45,60 zł w Lidl nie przeszła
+0|CZ|CZK|push|KB|||Platba 450,00 Kč kartou *1234 v LIDL byla zamítnuta.
+0|CZ|CZK|push|Revolut|||Vaše platba 450 Kč u Lidl se nezdařila
+0|SK|EUR|push|VÚB|||Platba 45,60 € kartou *1234 v LIDL bola zamietnutá.
+0|HU|HUF|push|K&H|||Kártyás fizetés 4 560 Ft LIDL kártya *1234 elutasítva.
+0|HU|HUF|push|Revolut|||A 4 560 Ft-os fizetésed itt: Lidl nem sikerült
+0|RO|RON|push|ING|||Plata de 45,60 RON la LIDL cu cardul *1234 a fost respinsa.
+0|RO|RON|push|Revolut|||Plata ta de 45,60 RON la Lidl nu a reușit
+0|BG|EUR|push|ОББ|||Плащане 45,60 EUR LIDL с карта *1234 е отказано.
+0|GR|EUR|push|Εθνική|||Η πληρωμή 45,60 € στο LIDL με την κάρτα *1234 απορρίφθηκε.
+0|GR|EUR|push|Revolut|||Η πληρωμή σας 45,60 € στο Lidl απέτυχε
+0|TR|TRY|push|Garanti BBVA|||1234 ile biten kartınızla MIGROS'ta 450,00 TL işleminiz reddedildi.
+0|TR|TRY|push|İş Bankası|||*1234 kartınızdan 450,00 TL MIGROS ödemesi alınamadı.
+0|RU|RUB|sms|900|||MIR-1234 10:15 Отказ. Покупка 450р MAGNIT. Недостаточно средств. Баланс: 120р
+0|RU|RUB|push|Альфа-Банк|||Не получилось оплатить 450 ₽ в Магнит картой *1234
+0|RU|RUB|push|ВТБ|||Операция 450 ₽ MAGNIT по карте *1234 отклонена банком.
+0|UA|UAH|sms|PrivatBank|||Відмова. 450.00UAH АТБ карта *1234. Бал. 120.00UAH
+0|SE|SEK|push|Nordea|||Kortköp 450,00 kr ICA kort *1234 nekades.
+0|SE|SEK|push|Swish|||Betalningen på 150 kr till Anna misslyckades
+0|NO|NOK|push|DNB|||Kortkjøp 450,00 kr KIWI kort *1234 ble avvist.
+0|NO|NOK|push|Vipps|||Betalingen på 249 kr til Narvesen feilet
+0|DK|DKK|push|Nordea|||Kortkøb 450,00 kr. NETTO kort *1234 afvist.
+0|DK|DKK|push|MobilePay|||Din betaling på 75,00 kr. til Netto mislykkedes
+0|FI|EUR|push|Nordea|||Korttiosto 45,60 € PRISMA kortti *1234 hylätty.
+0|IL|ILS|push|ישראכרט|||עסקה בסך 45.60 ₪ בשופרסל בכרטיס 1234 נדחתה.
+0|EG|EGP|sms|QNB|||تم رفض عملية شراء بمبلغ 450.00 جنيه ببطاقة *1234 لدى كارفور
+0|IR|IRR|sms|Tejarat|||تراکنش خرید 450,000 ریال کارت *1234 ناموفق بود
+0|PK|PKR|sms|MEEZAN|||Txn of PKR 4,560.00 at IMTIAZ on card *1234 is declined. Insufficient balance.
+0|BD|BDT|sms|bKash|||Payment of Tk 450.00 to SHWAPNO failed. Balance Tk 120.00
+0|TH|THB|push|Krungthai NEXT|||บัตร *1234 ถูกปฏิเสธการชำระ 450.00 บาท ที่ LOTUS'S
+0|VN|VND|push|TPBank|||GD the *1234 450.000 VND tai COOPMART bi tu choi.
+0|ID|IDR|push|Livin'|||Transaksi Rp450.000 di ALFAMART kartu *1234 gagal.
+0|MY|MYR|push|CIMB OCTO|||Transaksi RM45.60 di MYDIN dengan kad *1234 ditolak.
+0|PH|PHP|push|GCash|||Your payment of PHP 450.00 to JOLLIBEE has been unsuccessful.
+0|JP|JPY|push|楽天カード|||イオン 4,560円 カード*1234 決済エラー
+0|KR|KRW|push|삼성카드|||삼성카드 1234 이마트 45,600원 승인실패 잔액부족
+0|CN|CNY|push|微信支付|||向沃尔玛支付45.60元失败，余额不足
+0|TW|TWD|push|玉山銀行|||卡號末四碼1234 全聯 NT$456 刷卡未成功
+0|KE|KES|sms|MPESA|||Failed. Insufficient funds in your M-PESA account to pay Ksh450.00 to NAIVAS. Your M-PESA balance is Ksh120.00.
+0|GH|GHS|sms|MobileMoney|||Payment of GHS 120.00 to SHOPRITE failed. Your balance is GHS 45.10
+0|UG|UGX|sms|MTNMobMoney|||Your payment of UGX 45,000 to CAPITAL SHOPPERS has been rejected. Balance UGX 12,000
+0|SN|XOF|push|Wave|||Votre paiement de 5.000F à Auchan a échoué. Solde: 1.200F
+0|KZ|KZT|push|Kaspi.kz|||Magnum 4 560 ₸: недостаточно средств на Kaspi Gold *1234
+0|GE|GEL|push|BOG|||გადახდა 45.60 GEL CARREFOUR ბარათით *1234 უარყოფილია
+0|AM|AMD|push|ACBA|||Մերժված է. 4,560 AMD SAS քարտ *1234
+0|AL|ALL|push|Credins|||Pagesa 4,560 ALL CONAD karta *1234 u refuzua.
+0|NP|NPR|push|Khalti|||Payment of Rs 450 to Bhatbhateni could not be processed.
+0|ET|ETB|sms|telebirr|||Your payment of ETB 450.00 to Shoa has failed. Balance ETB 120.00

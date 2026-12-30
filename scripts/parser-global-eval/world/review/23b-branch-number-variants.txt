@@ -1,0 +1,31 @@
+-|US|USD|push|Discover|45.60 USD||SHELL 5743 $45.60. Card ending 5678
+-|US|USD|push|Discover|45.60 USD||SHELL 5743 $45.60 Card ending 5678
+-|US|USD|push|Discover|45.60 USD||EXXONMOBIL 4711 $45.60 Card ending 5678
+-|US|USD|push|Discover|45.60 USD||WALMART 1234 $45.60. Card 5678
+-|US|USD|push|Discover|45.60 USD||WALMART 1234 $45.60
+-|US|USD|push|Capital One|45.60 USD||[WALMART 1234] $45.60
+-|US|USD|push|Capital One|45.60 USD||[WALMART SUPERCENTER 1234] $45.60. Card ending 5678
+-|US|USD|push|Capital One|45.60 USD||[TARGET 1021] $45.60 purchase. Card ending 5678
+-|US|USD|push|Capital One|45.60 USD||[TARGET T-1021] $45.60 purchase. Card ending 5678
+-|US|USD|push|Chase|45.60 USD||[KROGER 412] $45.60 on card 5678
+-|US|USD|push|Chase|45.60 USD||[SHELL 57444] You spent $45.60. Card 5678
+-|US|USD|push|Google Wallet|4.75 USD||[STARBUCKS 12345] $4.75
+-|US|USD|push|Google Wallet|4.75 USD||[STARBUCKS 12345] $4.75 with Mastercard ••5678
+-|US|USD|push|Google Wallet|45.60 USD||[EXXONMOBIL 4711] $45.60 with Mastercard ••5678
+-|US|USD|push|Apple Wallet|4.75 USD||[7-ELEVEN 34567] $4.75
+-|GB|GBP|push|Google Wallet|45.60 GBP||[TESCO STORES 3021] £45.60 with Mastercard ••5678
+-|GB|GBP|push|Revolut|45.60 GBP||[Tesco 3021] £45.60
+-|GB|GBP|push|Lloyds Bank|45.60 GBP||TESCO STORES 3021 £45.60. Card ending 5678
+-|IE|EUR|push|AIB|45.60 EUR||TESCO 6012 €45.60. Card ending 5678
+-|NL|EUR|push|ING|45.60 EUR||ALBERT HEIJN 1512 € 45,60. Pas *5678
+-|AU|AUD|push|NAB|45.60 AUD||WOOLWORTHS 1234 $45.60. Card 5678
+-|CA|CAD|push|TD|45.60 CAD||TIM HORTONS 2345 $45.60. Card ending 5678
+-|JP|JPY|push|楽天カード|560 JPY||ローソン 1234 ¥560 カード*5678
+-|JP|JPY|push|PayPay|560 JPY||[セブンイレブン 1234] ¥560 支払い完了
+-|JP|JPY|push|三井住友カード|560 JPY||ご利用 ファミリーマート 1234 ¥560 カード*5678
+-|US|USD|push|Bank of America|12.50 USD||DOLLAR GENERAL 12345 $12.50. Card ending 1234
+-|US|USD|push|Bank of America|12.50 USD||[DOLLAR GENERAL 12345] $12.50 on card 1234
+-|US|USD|sms|73981|12.50 USD||BofA: DOLLAR TREE 4567 $12.50 card 1234 10/12/26
+-|US|USD|push|Chase|12.50 USD||DOLLAR TREE 04567 $12.50 on card 1234
+-|US|USD|push|Chase|12.50 USD||DOLLAR TREE $12.50 on card 1234
+-|US|USD|push|Chase|12.50 USD||[DOLLAR TREE] $12.50 on card 1234

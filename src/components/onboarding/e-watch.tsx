@@ -19,7 +19,7 @@
  * written beside it and spoken by the row; the coins are decorative.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
 import { choiceSurface } from '@/components/onboarding/e-choice-row';
@@ -30,6 +30,7 @@ import { ghostTone } from '@/components/ui/coins/coin-disc';
 import { COIN_RISE, COIN_STAGGER, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { CoinStack } from '@/components/ui/coins/coin-stack';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, Motion, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
@@ -40,14 +41,12 @@ import { normalizeArabicNumerals } from '@/lib/arabic-sms';
 import { bandCopy } from '@/lib/band-copy';
 import { parseAmountWithMoneySpec } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
-import {
-  currencyDisplayLabel,
+import { currencyDisplayLabel,
   formatMinorUnits,
   formatMinorUnitsForInput,
-  formatMoneyText,
   typicalMinorAmount,
-  type LedgerMoneySpec,
-} from '@/lib/ledger-money';
+  type LedgerMoneySpec } from '@/lib/ledger-money';
+import { formatMoneyText } from '@/lib/ui-money-text';
 import { WATCH_CATEGORIES, WATCH_QUICK_REFERENCES, type WatchDraft, type WatchFooterAction } from '@/lib/onboarding-e';
 import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import type { CategoryId } from '@/lib/types';
@@ -232,7 +231,7 @@ function AmountEditor({ valueMinor, onChange, spec, label, palette, disabled, te
             opacity: pressed ? 0.7 : 1,
           }]}>
           <ThemedText type="smallBold" tabular style={{ color: on ? palette.band : palette.onBand }}>
-            {formatMinorUnits(minor, spec, { decimals: false })}
+            {formatMinorUnits(minor, spec)}
           </ThemedText>
         </Pressable>;
       })}
@@ -359,7 +358,7 @@ export function WatchStep({ draft, open, onOpen, onLimit, moneySpec, currency, o
             {amount ? <Pressable accessibilityRole="button" accessibilityLabel={words.watchRemove(name)} hitSlop={6}
               disabled={disabled} testID={`onboarding-watch-${category}-remove`}
               onPress={() => { tapped(); onLimit(category, 0); }}
-              style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
+              style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.7 : 1 }]}>
               <Icon name="close" size={16} color={band.onBand} />
             </Pressable> : null}
           </View>

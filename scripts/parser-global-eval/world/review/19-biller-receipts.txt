@@ -1,0 +1,82 @@
+# the shop's or biller's own receipt: the bank tells the same payment (code's own rule: it waits in Review). 0 = must not be added by itself
+0|GB|GBP|sms|EE|||Thanks, we've received your payment of £45.00 for your EE bill.
+0|GB|GBP|sms|O2|||Your bill payment of £32.50 has been received. Thank you.
+0|GB|GBP|sms|Vodafone|||Payment received: £25.00. Thanks for paying your Vodafone bill.
+0|GB|GBP|sms|BritishGas|||We've taken your Direct Debit of £120.00 today. Your energy account is up to date.
+0|GB|GBP|sms|RingGo|||RingGo: You have paid £3.40 for parking at 12345 until 14:30. Card ending 1234 charged.
+0|GB|GBP|sms|THREE|||We've charged £10.00 to your card ending 1234 for your top-up. Thanks, Three
+0|US|USD|sms|Verizon|||Verizon Msg: We received your payment of $85.00. Thank you.
+0|US|USD|sms|ATT|||AT&T: Thank you for your payment of $85.00 on 10/12/26.
+0|US|USD|sms|266278|||Xfinity: Your payment of $89.99 has posted. Thank you!
+0|US|USD|sms|456|||T-Mobile: your payment of $70.00 was processed on card ending 1234.
+0|US|USD|sms|72975|||PG&E: Your payment of $145.60 was received on 10/12/2026. Confirmation 123456789
+0|CA|CAD|sms|ROGERS|||Rogers: We've received your payment of $85.00. Thank you!
+0|AU|AUD|sms|Telstra|||Telstra: Thanks for your payment of $89.00 on 12/10/2026.
+0|DE|EUR|sms|Telekom|||Vielen Dank, wir haben Ihre Zahlung von 45,60 EUR erhalten.
+0|DE|EUR|sms|Vodafone|||Ihre Zahlung über 25,00 EUR ist eingegangen. Ihr Vodafone-Team
+0|FR|EUR|sms|Orange|||Orange: nous avons bien reçu votre paiement de 45,60 €. Merci.
+0|FR|EUR|sms|SFR|||SFR: votre paiement de 45,60€ par carte *1234 a bien été enregistré.
+0|ES|EUR|sms|Movistar|||Movistar: Hemos recibido tu pago de 45,60 €. Gracias.
+0|IT|EUR|sms|TIM|||TIM: abbiamo ricevuto il tuo pagamento di 45,60 €. Grazie.
+0|PT|EUR|sms|MEO|||MEO: Recebemos o seu pagamento de 45,60 €. Obrigado.
+0|BR|BRL|sms|Claro|||Claro: Recebemos o pagamento da sua fatura de R$ 89,90. Obrigado!
+0|MX|MXN|sms|Telcel|||Telcel: Recibimos tu pago por $299.00. Gracias.
+0|CO|COP|sms|Claro|||Claro: recibimos tu pago por $45.900 el 12/10/2026. Gracias.
+0|IN|INR|sms|AD-AIRTEL|||Dear Customer, payment of Rs.499 received for your Airtel number 9812345678. Thank you.
+0|IN|INR|sms|JM-JIOPAY|||Payment of Rs. 299 received. Thank you for recharging your Jio number.
+0|IN|INR|sms|VK-BESCOM|||BESCOM: Payment of Rs.1,245 received for A/C 1234567890 on 12-10-2026. Txn 998877665544
+0|NG|NGN|sms|DStv|||Dear Customer, your payment of N12,500 has been received. DStv
+0|KE|KES|sms|KPLC|||KPLC: Token purchase KES 1,000.00 for meter 12345678901. Units 45.6
+0|ZA|ZAR|sms|Vodacom|||Vodacom: Thank you for your payment of R299.00. Ref 123456
+0|GH|GHS|sms|ECG|||ECG: You have paid GHS 100.00 for meter 12345678901. Thank you.
+0|PH|PHP|sms|Globe|||Globe: We have received your payment of P999.00 for your account 123456789. Thank you!
+0|ID|IDR|sms|PLN|||PLN: Pembayaran tagihan listrik Rp245.000 telah kami terima. Terima kasih.
+0|TH|THB|sms|AIS|||AIS: ได้รับชำระค่าบริการ 599.00 บาท ขอบคุณค่ะ
+0|VN|VND|sms|Viettel|||Viettel: Quy khach da thanh toan cuoc 199,000d. Cam on quy khach.
+0|KR|KRW|sms|114|||[SKT] 10월 요금 45,600원이 납부되었습니다.
+0|TR|TRY|sms|TURKCELL|||Turkcell: 245,60 TL fatura ödemeniz alınmıştır. Teşekkürler.
+0|RU|RUB|sms|Beeline|||Билайн: платеж 500 ₽ зачислен на номер 9161234567.
+0|UA|UAH|sms|Kyivstar|||Київстар: Ваш рахунок поповнено на 150.00 грн.
+0|EG|EGP|sms|Vodafone|||فودافون: تم استلام دفع فاتورتك بقيمة 245.00 جنيه. شكرا لك
+0|PL|PLN|sms|Orange|||Orange: otrzymaliśmy Twoją płatność 45,60 zł. Dziękujemy.
+0|CZ|CZK|sms|O2|||O2: Přijali jsme Vaši platbu 456 Kč. Děkujeme.
+0|HU|HUF|sms|Telekom|||Telekom: 4 560 Ft befizetését megkaptuk. Köszönjük!
+0|RO|RON|sms|Digi|||Digi: Am primit plata ta de 45,60 lei. Mulțumim!
+0|GR|EUR|sms|COSMOTE|||COSMOTE: Λάβαμε την πληρωμή σας 45,60 €. Ευχαριστούμε.
+0|SE|SEK|sms|Telia|||Telia: Vi har tagit emot din betalning på 456,00 kr. Tack!
+0|DK|DKK|sms|EasyPark|||EasyPark: Du har betalt 24,00 kr. for parkering i område 1234.
+0|NO|NOK|sms|Ruter|||Ruter: Du har kjøpt billett for 42,00 kr. Betalt med kort *1234
+0|GB|GBP|push|Uber|||[Thanks for riding, Sam] Total £12.50. Paid with Visa ••••1234
+0|US|USD|push|Uber|||Your trip with Ahmed: $12.50 charged to Visa ••••1234
+0|GB|GBP|push|Uber Eats|||Your order total was £23.40. Paid with Mastercard ••••1234
+0|GB|GBP|push|Deliveroo|||Payment confirmed: £23.40 with card ending 1234
+0|GB|GBP|push|Amazon Shopping|||Payment of £45.60 received for your order
+0|US|USD|push|Amazon Shopping|||Your payment of $45.60 with Visa ending in 1234 was successful
+0|GB|GBP|push|Netflix|||We received your payment of £10.99. Enjoy your membership
+0|US|USD|push|Spotify|||Payment received: $11.99. Thanks for being Premium
+0|US|USD|push|eBay|||You paid $45.60 for "Vintage lamp"
+0|GB|GBP|push|Trainline|||You've paid £23.40 for London to Brighton
+0|US|USD|push|Starbucks|||$25.00 added to your card ending 1234
+0|US|USD|push|DoorDash|||You were charged $23.40 on Visa 1234
+0|US|USD|push|Lyft|||You paid $14.20 for your ride. Visa *1234
+0|ES|EUR|push|Glovo|||Has pagado 23,40 € con tu tarjeta *1234
+0|FR|EUR|push|SNCF Connect|||Votre paiement de 45,00 € par carte *1234 est confirmé
+0|DE|EUR|push|DB Navigator|||Sie haben 45,00 € für Ihr Ticket bezahlt
+0|IT|EUR|push|Telepass|||Pagamento di 3,40 € per pedaggio addebitato
+0|BR|BRL|push|iFood|||Pagamento de R$ 45,60 aprovado no cartão final 1234
+0|BR|BRL|push|Uber|||Você pagou R$ 23,40 pela viagem com cartão final 1234
+0|MX|MXN|push|Rappi|||Pagaste $245.00 con tu tarjeta *1234
+0|IN|INR|push|Swiggy|||You paid ₹450 for your order from Biryani House
+0|IN|INR|push|Zomato|||Payment of ₹450 successful for your order
+0|IN|INR|push|Uber|||₹230 paid by UPI for your trip
+0|ID|IDR|push|Tokopedia|||Pembayaran Rp245.000 berhasil. Pesananmu diproses
+0|TH|THB|push|Shopee|||ชำระเงิน 450.00 บาท สำเร็จ สำหรับคำสั่งซื้อของคุณ
+0|VN|VND|push|Shopee|||Thanh toán 450.000đ thành công cho đơn hàng của bạn
+0|TR|TRY|push|Trendyol|||450,00 TL ödemeniz alındı, siparişiniz hazırlanıyor
+0|RU|RUB|push|Яндекс Go|||Поездка завершена. Списано 450 ₽ с карты *1234
+0|KR|KRW|push|쿠팡|||45,600원 결제가 완료되었습니다. 신한카드 1234
+0|JP|JPY|push|Amazon ショッピング|||お支払いが完了しました 4,560円 カード末尾1234
+0|CN|CNY|push|美团|||您已支付45.60元，订单已确认
+0|PL|PLN|push|Allegro|||Zapłaciłeś 45,60 zł kartą *1234. Dziękujemy!
+0|SE|SEK|push|SJ|||Du har betalat 456,00 kr med kort *1234
+0|EG|EGP|push|طلبات|||تم دفع 245.00 جنيه بالبطاقة المنتهية بـ 1234

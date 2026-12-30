@@ -26,10 +26,11 @@ eq('formatAED whole drops decimals', fmt.formatAED(120000), 'AED 1,200');
 eq('formatAED legacy false preserves fractional units', fmt.formatAED(123456, { decimals: false }), 'AED 1,234.56');
 eq('formatAED legacy false preserves lower fractional units', fmt.formatAED(123449, { decimals: false }), 'AED 1,234.49');
 eq('formatAED legacy false keeps a near-whole figure exact', fmt.formatAED(7699, { decimals: false }), 'AED 76.99');
-eq('formatAED negative', fmt.formatAED(-50000), 'AED -500');
+// On screen a sign leads the whole amount (docs/design/language-e.md, Amounts).
+eq('formatAED negative', fmt.formatAED(-50000), '−AED 500');
 // A net of -20 fils remains a real negative amount, never zero.
-eq('formatAED sub-dirham negative is not erased', fmt.formatAED(-20, { decimals: false }), 'AED -0.20');
-eq('formatAED sub-dirham negative keeps its sign with decimals', fmt.formatAED(-20), 'AED -0.20');
+eq('formatAED sub-dirham negative is not erased', fmt.formatAED(-20, { decimals: false }), '−AED 0.20');
+eq('formatAED sub-dirham negative keeps its sign with decimals', fmt.formatAED(-20), '−AED 0.20');
 // Displayed rows retain all minor units, so their exact sum equals the total.
 {
   const read = (fils) => fmt.parseAmountToFils(fmt.formatAmount(fils, { decimals: false }));
@@ -1842,69 +1843,6 @@ ok('recurring: a single bad parse still does not set the price',
   glitchFound.length === 1 && glitchFound[0].avgAmountFils === 5500,
   JSON.stringify(glitchFound[0] && glitchFound[0].avgAmountFils));
 
-// ── Bundled brand marks ──
-const { brandMarkFor } = require('./build/brand-marks');
-
-// Matched against the title the PARSER produces, not the raw descriptor.
-for (const [title, mark] of [
-  ['Noon', 'n'], ['Tabby', 'tb'], ['YouTube Premium', 'yt'], ['Apple', 'ap'],
-  ['Steam', 'st'], ['Kokoro Qlub', 'ql'], ['Kitopi', 'kt'], ['Capital.com', 'cp'],
-  ['Name.com', 'dn'], ['Claude', 'cl'], ['ChatGPT', 'ai'], ['Exinity Me Ltd', 'ex'],
-  ['Road & Transport Auth', 'rta'], ['% Arabica', '%'], ['Carrefour', 'cf'],
-]) {
-  ok(`brand mark: ${title} → ${mark}`, brandMarkFor(title)?.mark === mark);
-}
-
-// Unknown merchants must fall through to the category glyph, and near-misses
-// must not borrow a brand they only share letters with.
-for (const title of [
-  'Al Nimar Al Abyadh', 'Account debit', 'Pineapple Cafe', 'Dubai Families',
-  'ATM withdrawal', 'Transfer to Khalid Rashid', '',
-]) {
-  ok(`brand mark: "${title}" has none`, brandMarkFor(title) === null);
-}
-
-// Every mark must be short enough for the avatar's three size steps, and no
-// two brands may share a colour AND a mark (they'd be indistinguishable).
-const seenMarks = new Map();
-let markShapeOk = true;
-let markClash = '';
-for (const title of [
-  'Noon', 'Tabby', 'Tamara', 'Amazon', 'AliExpress', 'Shein', 'Temu', 'Namshi',
-  'IKEA', 'Sharaf DG', 'Dubizzle', 'Decathlon', 'Nike', 'Adidas', 'GMG Consumer',
-  'Al Shaya', 'Virgin Megastore', 'Carrefour', 'Lulu', 'Spinneys', 'Union Coop',
-  'Choithram', 'Nesto', 'InstaShop', 'Talabat', 'Deliveroo', 'Kokoro Qlub',
-  'Kitopi', 'Starbucks', 'Tim Hortons', 'Costa', 'McDonalds', 'KFC', 'Pizza Hut',
-  'Dominos', 'Subway', '% Arabica', 'Careem', 'Uber', 'Salik', 'RTA', 'ADNOC',
-  'ENOC', 'Emarat', 'Emirates', 'flydubai', 'Etihad', 'Air Arabia', 'Booking',
-  'Airbnb', 'DragonPass', 'DEWA', 'SEWA', 'Etisalat', 'Du', 'Apple',
-  'YouTube Premium', 'Netflix', 'Spotify', 'Anghami', 'Shahid', 'OSN+', 'Disney+',
-  'Steam', 'PlayStation Plus', 'Xbox Game Pass', 'ChatGPT', 'Claude', 'OpenRouter',
-  'Perplexity', 'Cursor', 'GitHub', 'Notion', 'Canva', 'Adobe', 'Microsoft 365',
-  'LinkedIn', 'Dropbox', 'Fiverr', 'Google One', 'Hetzner', 'Vercel', 'Namecheap',
-  'Kickresume', 'Mailsuite', 'eToro', 'Capital.com', 'Binance', 'Crypto.com',
-  'Exinity', 'Ziina', 'VOX Cinemas', 'Reel Cinemas', 'Novo Cinemas', 'Zomato',
-  'Discord', 'Telegram Premium', 'Audible', 'Real-Debrid', 'AllDebrid',
-]) {
-  const b = brandMarkFor(title);
-  if (!b) { markShapeOk = false; markClash ||= `${title} resolved to nothing`; continue; }
-  if (b.mark.length < 1 || b.mark.length > 3) {
-    markShapeOk = false;
-    markClash ||= `${title} mark "${b.mark}" is not 1-3 chars`;
-  }
-  if (!/^#[0-9A-Fa-f]{6}$/.test(b.color)) {
-    markShapeOk = false;
-    markClash ||= `${title} color "${b.color}" is not a 6-digit hex`;
-  }
-  const key = `${b.mark}|${b.color}`;
-  if (seenMarks.has(key)) {
-    markShapeOk = false;
-    markClash ||= `${title} is indistinguishable from ${seenMarks.get(key)}`;
-  }
-  seenMarks.set(key, title);
-}
-ok(`brand marks: every mark is 1-3 chars, hex-coloured and distinguishable${markClash ? ` (${markClash})` : ''}`, markShapeOk);
-
 // ── leaving soon ──
 // Home used to answer "what leaves next" three times in three orders; this is
 // the single merged list behind it.
@@ -2870,6 +2808,51 @@ ok('stale: a stale statement that gets paid leaves openDues',
     swept.transactions.map((t) => t.id));
   ok('decline removal leaves a ledger with nothing to remove untouched',
     acc.removeDeclinedTransactions(swept) === swept);
+}
+
+// PARSER_VERSION 76 re-reads a 1.0.2 row: it only ADDS the logo markers,
+// never a title or a category, and never on a row the person edited.
+{
+  const heal = require('./build/heal');
+  const parser = require('./build/sms-parser');
+  const paypal = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const peer = parser.parseSms('AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', undefined, { sender: 'ADCB' });
+  const shop = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const old = (title, extra = {}) => ({ id: 'v76', type: 'expense', amountFils: 9918, category: 'other', accountId: 'cc',
+    title, date: '2024-06-15', source: 'sms', smsKey: 's1-v76', ...extra });
+  const paypalHealed = heal.applyHealPatch(old('Farhanausma'), heal.healPatch(old('Farhanausma'), paypal));
+  ok('v76 heal: a PayPal payee gains viaProcessor only, keeping title, category, amount and date',
+    paypalHealed.viaProcessor === 'paypal' && paypalHealed.cardPurchase === undefined && paypalHealed.title === 'Farhanausma' &&
+      paypalHealed.category === 'other' && paypalHealed.amountFils === 9918 && paypalHealed.date === '2024-06-15',
+    JSON.stringify(paypalHealed));
+  const peerPatch = heal.healPatch(old('Priyanka Menon'), peer) ?? {};
+  ok('v76 heal: a person-to-person transfer keeps its title and category and is never marked a purchase',
+    peerPatch.title === undefined && peerPatch.category === undefined && peerPatch.cardPurchase === undefined,
+    JSON.stringify(peerPatch));
+  const shopHealed = heal.applyHealPatch(old('Zorvilo Kitchen', { category: 'dining' }),
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining' }), shop));
+  ok('v76 heal: a card purchase gains cardPurchase, keeping title and category',
+    shopHealed.cardPurchase === true && shopHealed.title === 'Zorvilo Kitchen' && shopHealed.category === 'dining',
+    JSON.stringify(shopHealed));
+  ok('v76 heal: a row the person edited is not touched',
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining', userEdited: true, titleEdited: true }), shop) === null);
+  ok('v76 heal: a title the re-read did not produce is not vouched for',
+    heal.healPatch(old('Some Older Name', { category: 'dining' }), shop)?.cardPurchase === undefined);
+  ok('v76 heal: an already-marked row needs no patch', heal.healPatch(shopHealed, shop) === null);
+}
+// A superseding reading carries exactly its own logo markers.
+{
+  const heal = require('./build/heal');
+  const marked = { id: 'm', type: 'expense', amountFils: 500, category: 'dining', accountId: 'cc', title: 'Zorvilo Kitchen',
+    date: '2026-10-05', source: 'sms', cardPurchase: true, viaProcessor: 'paypal' };
+  const cleared = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true });
+  ok('supersede: markers the new reading lacks are dropped', !('cardPurchase' in cleared) && !('viaProcessor' in cleared),
+    JSON.stringify(cleared));
+  const replaced = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true, cardPurchase: true });
+  ok('supersede: a marker the new reading carries is kept', replaced.cardPurchase === true && !('viaProcessor' in replaced),
+    JSON.stringify(replaced));
+  ok('a heal without the flag still never clears a marker',
+    heal.applyHealPatch(marked, { id: 'm', category: 'groceries' }).cardPurchase === true);
 }
 
 // ── a paid card stops saying it is overdue ──
@@ -5265,14 +5248,12 @@ eq('analytics: the category trend follows the split too',
       '96,466.44');
   }
 
-  // ── The declared route union, against the files on disk ──
+  // ── Insight destinations, against the files on disk ──
   //
   // routes.test.js checks the routes the app PUSHES to. This checks the
-  // declared `APP_ROUTES` union that the AppRoute type is built from — nothing
-  // else does, and a union entry with no file behind it type-checks perfectly
-  // and lands on "Unmatched Route" at runtime.
+  // destinations the insights point at: a link with no file behind it
+  // lands on "Unmatched Route" at runtime.
   {
-    const routes = require('./build/routes');
     const APP_DIR = path.join(__dirname, '..', '..', 'src', 'app');
 
     /** Every route expo-router will actually serve, read off the filesystem. */
@@ -5294,9 +5275,6 @@ eq('analytics: the category trend follows the split too',
     };
 
     const onDisk = realRoutes();
-    const missing = routes.APP_ROUTES.filter((r) => !onDisk.has(r));
-    ok('routes: every declared route has a screen', missing.length === 0,
-      `missing ${missing.join(', ')}`);
     ok('routes: the analytics screen exists', onDisk.has('/stats'));
 
     // The exact scenario from the bug: the demo seed, and every chevron on it.
@@ -5902,6 +5880,33 @@ eq('analytics: the category trend follows the split too',
     healPatch(oldBusiness, { ...refund, categoryDeliberate: false })?.category === undefined);
   ok('user-edited refund categories remain untouched',
     healPatch({ ...oldBusiness, userEdited: true }, refund) === null);
+
+  // "SIMBA SUPERMARKET 048812 → Education, also for earlier payments" was said under the name 1.0.8 gave the shop.
+  const simba = { ...prior, title: 'SIMBA SUPERMARKET 048812', category: 'education' };
+  const reread = { ...parsed, merchant: 'SIMBA SUPERMARKET', categoryGuess: 'groceries', categoryPinned: undefined };
+  const rule = { 'expense:simba supermarket 048812': 'education' };
+  ok('an update that cuts the shop\'s name differently leaves the category the person\'s rule gave the row',
+    healPatch(simba, reread, rule)?.category === undefined, healPatch(simba, reread, rule));
+  ok('without a rule of the person the better reading still decides',
+    healPatch(simba, reread, { 'expense:costa': 'education' })?.category === 'groceries' && healPatch(simba, reread)?.category === 'groceries');
+  ok('a rule for the future only, under the row\'s old name, leaves the row as it was',
+    healPatch({ ...simba, category: 'dining' }, reread, rule)?.category === undefined);
+  ok('but a row still under Other was nobody\'s choice: the better reading places it',
+    healPatch({ ...simba, category: 'other' }, reread, rule)?.category === 'groceries' &&
+    healPatch({ ...simba, category: 'other' }, reread, { 'expense:simba supermarket 048812': 'other' })?.category === undefined);
+  ok('a cash withdrawal the person filed elsewhere stays there, whatever the reader calls cash',
+    healPatch({ ...prior, title: 'ATM withdrawal', category: 'groceries' }, { ...reread, merchant: 'ATM withdrawal', categoryGuess: 'cash-withdrawal' },
+      { 'expense:atm withdrawal': 'groceries' })?.category === undefined);
+  ok('a rule for payments says nothing about a row that turns out to be money in',
+    healPatch(simba, { ...reread, type: 'income', categoryGuess: 'other' }, rule)?.category === 'other' &&
+    healPatch({ ...simba, category: 'other' }, { ...reread, type: 'income', categoryGuess: 'business' }, { 'expense:simba supermarket 048812': 'other' })?.category === 'business');
+  ok('nor about one that turns out to pay a card',
+    healPatch(simba, { ...reread, kind: 'cardPayment', type: 'income', categoryGuess: 'other', transferHint: true, cardPaymentSide: 'receipt' }, rule)?.category === 'other');
+  const online = { kind: 'transaction', type: 'expense', merchant: 'Account debit', categoryGuess: 'other', categoryDeliberate: false, amountFils: 4500,
+    transferHint: false, raw: 'AED 45.00 was debited via online banking.' };
+  const debit = { ...prior, title: 'Account debit', category: 'telecom' };
+  ok('"Account debit → Telecom" of the person is not mistaken for the reader\'s own guess of the past',
+    healPatch(debit, online)?.category === 'other' && healPatch(debit, online, { 'expense:account debit': 'telecom' })?.category === undefined);
 }
 
 // ── Subscription detection regressions (audit 2026-10) ──

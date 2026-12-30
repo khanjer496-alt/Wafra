@@ -1,0 +1,44 @@
+# a brand or a place that ends in a digit, right before an amount of three whole digits
+-|CZ|CZK|push|ČSOB|456.00 CZK||Platba O2 456 Kč. Karta *1234
+-|CZ|CZK|push|Air Bank|456.00 CZK||Platba kartou O2 456 Kč
+-|CZ|CZK|push|Česká spořitelna|299.00 CZK||Inkaso O2 299 Kč. Účet *1234
+-|SK|EUR|push|Tatra banka|145.60 EUR||Inkaso O2 145,60 €. Účet *1234
+-|DE|EUR|push|Sparkasse|145.60 EUR||Lastschrift O2 145,60 €. Konto *1234
+-|AT|EUR|push|Erste Bank|145.60 EUR||Lastschrift A1 145,60 €. Konto *1234
+-|HR|EUR|push|PBZ|145.60 EUR||Plaćanje A1 145,60 €. Kartica *1234
+-|SI|EUR|push|NLB|145.60 EUR||Plačilo A1 145,60 €. Kartica *1234
+-|BG|EUR|push|ДСК|145.60 EUR||Плащане A1 145,60 €. Карта *1234
+-|RS|RSD|push|OTP|250.00 RSD||Plaćanje A1 250 RSD. Kartica *1234
+-|BY|BYN|push|Беларусбанк|125.00 BYN||Оплата A1 125 BYN. Карта *1234
+-|SE|SEK|push|SEB|299.00 SEK||Autogiro 3 299 kr. Konto *1234
+-|SE|SEK|push|SEB|299.00 SEK||Kortköp HI3G 299 kr. Kort *1234
+-|SE|SEK|push|Swedbank|250.00 SEK||Kortköp CIRCLE K 7 250 kr. Kort *1234
+-|SE|SEK|push|Swedbank|250.00 SEK||Kortköp PLATS 24 250 kr. Kort *1234
+-|DK|DKK|push|Nordea|250.00 DKK||Dankort-køb 7-ELEVEN K12 250,00 kr. Kort *1234
+-|DK|DKK|push|Nordea|250.00 DKK||Køb CAFE 22 250,00 kr. Kort *1234
+-|NO|NOK|push|DNB|250.00 NOK||Varekjøp PLATOU 5 250,00 kr. Kort *1234
+-|NO|NOK|push|DNB|250.00 NOK||Varekjøp KIWI 505 250,00 kr. Kort *1234
+-|NO|NOK|push|DNB|250.00 NOK||Varekjøp REMA 1000 250,00 kr. Kort *1234
+-|FI|EUR|push|OP|145.60 EUR||Korttiosto R-KIOSKI 24 145,60 €. Kortti *1234
+-|FR|EUR|push|LCL|145.60 EUR||Paiement CARREFOUR PARIS 15 145,60 €. Carte *1234
+-|FR|EUR|push|LCL|250.00 EUR||Paiement HOTEL F1 250,00 €. Carte *1234
+-|FR|EUR|push|BNP Paribas|150.00 EUR||CB LE BISTROT 12 150,00 € 12/10
+-|PL|PLN|push|mBank|145.60 PLN||Karta *1234: ŻABKA Z12 145,60 zł
+-|PL|PLN|push|mBank|145.60 PLN||Karta *1234: ORLEN 27 145,60 zł
+-|PL|PLN|push|PKO BP|145.60 PLN||Płatność kartą *1234 KFC GALERIA 3 145,60 zł
+-|HU|HUF|push|OTP Bank|990.00 HUF||Vásárlás SPAR 21 990 Ft. Kártya *1234
+-|HU|HUF|push|OTP Bank|990.00 HUF||Vásárlás M3 990 Ft. Kártya *1234
+-|RU|RUB|push|Сбер|450.00 RUB||Покупка МАГАЗИН 24 450 ₽. Карта *1234
+-|RU|RUB|push|Сбер|450.00 RUB||Покупка ТЕЛЕ2 450 ₽. Карта *1234
+-|RU|RUB|sms|900|450.00 RUB||MIR-1234 12:15 Покупка TELE2 450р Баланс: 12300р
+-|KZ|KZT|push|Kaspi.kz|450.00 KZT||Оплата TELE2 450 ₸. Карта *1234
+-|UA|UAH|push|monobank|450.00 UAH||АЗС 24 450.00₴. Баланс 1 200.00₴
+-|UA|UAH|push|ПриватБанк|450.00 UAH||Оплата АПТЕКА 9-1-1 450.00 UAH. Картка *1234
+-|BR|BRL|push|Itaú|145.60 BRL||Compra POSTO BR 7 145,60 BRL cartão final 1234
+-|BG|EUR|push|ОББ|145.60 EUR||Покупка БИЛЛА 12 145,60 €. Карта *1234
+-|CH|CHF|push|TWINT|145.60 CHF||Zahlung KIOSK 24 145.60 CHF
+-|ES|EUR|push|CaixaBank|145.60 EUR||Compra CAFE 33 145,60 €. Tarjeta *1234
+-|IT|EUR|push|Intesa Sanpaolo|145.60 EUR||Pagamento BAR 90 145,60 €. Carta *1234
+-|PT|EUR|push|CGD|145.60 EUR||Compra PINGO DOCE 3 145,60 €. Cartão *1234
+-|ES|EUR|push|BBVA|245.60 EUR||Recibo O2 245,60 €. Cuenta *1234
+-|GB|GBP|push|Barclays|145.60 GBP||Direct Debit O2 145.60 GBP. Account 1234

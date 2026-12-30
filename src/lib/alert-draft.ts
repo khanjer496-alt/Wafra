@@ -1,3 +1,4 @@
+import { isCardNumberBeforeAmount, opensADay } from '@/lib/bank-amount-tokens';
 import {
   CURRENCY_SYMBOL_CANDIDATES,
   SUFFIX_ONLY_CURRENCY_TOKENS,
@@ -6,6 +7,7 @@ import {
   currencyMinorUnits,
   type CurrencyCode,
 } from '@/lib/currency-metadata';
+import { codeBehindSign, sharesSign, signOwner } from '@/lib/money-sign';
 
 export const ALERT_DRAFT_VERSION = 1;
 
@@ -61,26 +63,67 @@ export interface AlertDraftContext {
   dotDecimalCurrencies?: readonly CurrencyCode[];
 }
 
-const DIGIT_ZEROES = [0x0660, 0x06f0, 0x0966, 0x09e6, 0x0e50, 0x1040, 0xff10] as const;
+// One message is read once per language pack (14 packs), and most of what is asked of it does not depend on the pack. While
+// a universal reading runs, answers for the texts being read are remembered in tables that exist only for that synchronous
+// call: runWithClauseMemo clears every table on exit, so no message text or result survives the call or reaches another
+// message. Nobody changes an answer they were given.
+const dirtyTables: Map<string, unknown>[] = [];
+let memoDepth = 0;
+export const runWithClauseMemo = <T,>(read: () => T): T => {
+  memoDepth += 1;
+  try { return read(); } finally {
+    memoDepth -= 1;
+    if (memoDepth === 0) { for (const table of dirtyTables) table.clear(); dirtyTables.length = 0; }
+  }
+};
+/** A question about one text, answered once while a universal reading runs. */
+export const oncePerText = <T,>(answer: (text: string) => T): ((text: string) => T) => {
+  const table = new Map<string, T>();
+  return (text) => {
+    if (memoDepth === 0) return answer(text);
+    if (table.has(text)) return table.get(text)!;
+    const result = answer(text);
+    if (table.size === 0) dirtyTables.push(table);
+    table.set(text, result);
+    return result;
+  };
+};
+
+// Decimal digit blocks in the Basic Multilingual Plane (Unicode Nd). Pin the
+// zeroes so the result is identical across Hermes and JavaScriptCore. Folding
+// supplementary digits would shorten the UTF-16 source spans. Never fold
+// superscripts, circled numbers or other numeric-looking characters.
+const DIGIT_ZEROES = [
+  0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66,
+  0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x1090, 0x17e0, 0x1810,
+  0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+  0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+] as const;
+const decimalDigits = new Map<number, string>();
+for (const zero of DIGIT_ZEROES) {
+  for (let digit = 0; digit < 10; digit++) decimalDigits.set(zero + digit, String(digit));
+}
 
 /** Normalize common bank-alert digits/separators without changing string length. */
 export function normalizeAlertText(source: string): string {
   let out = '';
   for (const character of source) {
     const code = character.codePointAt(0) as number;
-    let replaced = character;
-    for (const zero of DIGIT_ZEROES) {
-      if (code >= zero && code <= zero + 9) {
-        replaced = String(code - zero);
-        break;
-      }
-    }
+    if (code < 0xa0) { out += character; continue; }
+    let replaced = decimalDigits.get(code) ?? character;
     // Keep the Arabic decimal separator distinct. Unlike ASCII `.`/`,`, it is
     // explicit decimal evidence for three-minor-unit currencies and must not
     // be downgraded to the ambiguous `1.234` shape.
     if (character === '٬') replaced = ',';
     else if (character === '−') replaced = '-';
-    else if (character === '\u00a0' || character === '\u2007' || character === '\u202f') replaced = ' ';
+    else if (character === '\u00a0' || character === '\u2007' || character === '\u2009' ||
+      character === '\u200a' || character === '\u202f') replaced = ' ';
+    // Full-width ISO letters, signs, masks and separators must fold together.
+    // Reading only the digits of "USD １２．５０" would yield USD 12.
+    else if (code >= 0xff01 && code <= 0xff5e && character !== '，') replaced = String.fromCharCode(code - 0xfee0);
+    else if (character === '￥') replaced = '¥';
+    else if (character === '￡') replaced = '£';
+    else if (character === '￦') replaced = '₩';
     else if ((code >= 0x200e && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
       (code >= 0x2066 && code <= 0x2069)) replaced = ' ';
     // Some bank alerts contain shaped Arabic letters. Fold only one-to-one
@@ -92,7 +135,9 @@ export function normalizeAlertText(source: string): string {
     }
     out += replaced;
   }
-  return out;
+  // Preserve the CJK clause boundary outside a number. Include repeated
+  // separators so malformed groups are refused as a whole, never truncated.
+  return out.includes('，') ? out.replace(/(?<=[\d.,，])，(?=[\d.,，])/gu, ',') : out;
 }
 
 interface ParsedNumber {
@@ -272,8 +317,9 @@ const collectAliasRaw = (normalized: string, aliases: CurrencyAliasMap): RawCand
   return found;
 };
 
-function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCandidate[] {
-  const found: RawCandidate[] = [];
+/** Money by its ISO code or its symbol: the same in every market. */
+const collectShared = oncePerText((normalized: string): { byCode: readonly RawCandidate[]; bySymbol: readonly RawCandidate[] } => {
+  let found: RawCandidate[] = [];
   const scanIso = (re: RegExp, prefix: boolean): void => {
     re.lastIndex = 0;
     for (const match of normalized.matchAll(re)) {
@@ -340,14 +386,46 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   };
   scanIso(ISO_PREFIX, true);
   scanIso(ISO_SUFFIX, false);
-  // A market-scoped alias is stronger evidence than the same token's global
-  // symbol ambiguity (for example Rs in India), but never outranks an ISO code.
-  found.push(...collectAliasRaw(normalized, aliases));
+  const byCode = found;
+  found = [];
   scanSymbol(SYMBOL_PREFIX, true);
   scanSymbol(SYMBOL_SUFFIX, false);
+  return { byCode, bySymbol: found };
+});
+
+function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCandidate[] {
+  const { byCode, bySymbol } = collectShared(normalized);
+  // A market-scoped alias is stronger evidence than the same token's global
+  // symbol ambiguity (for example Rs in India), but never outranks an ISO code.
+  const found: readonly RawCandidate[] = [...byCode, ...collectAliasRaw(normalized, aliases), ...bySymbol];
+  // "USD $45.60": the code says whose dollars these are, whatever the ledger keeps. In "card 1234 USD $45.60" it is the
+  // figure's behind it, not the card's.
+  const spokenFor = new Set<number>();
+  const told: number[] = [];
+  const owned = found.map((item): RawCandidate => {
+    if (item.evidence === 'iso-code') return item;
+    const signFirst = normalized.startsWith(item.token, item.start);
+    // In "USD $45.60 CAD $62.10" the first figure has its code, so the second code is the second figure's.
+    const from = Math.max(0, item.start - 60, ...told.filter((end) => end <= item.start));
+    const owner = signOwner(item.token, signFirst ? normalized.slice(from, item.start) : '', normalized.slice(item.end, item.end + 48));
+    if (!owner || owner.doubt) {
+      // "$45.60 USD" was found by its code already; "45.60 $ NZD" and "kr45.60 SEK" were not.
+      const behind = codeBehindSign(item.token, normalized.slice(item.end, item.end + 14));
+      return behind && !found.some((other) => other.evidence === 'iso-code' && other.start < item.end && item.start < other.end)
+        ? { ...item, end: item.end + behind.tail, currencies: [behind.currency], evidence: 'iso-code' } : item;
+    }
+    told.push(item.end + owner.tail);
+    if (owner.lead) spokenFor.add(item.start - owner.lead);
+    return { ...item, start: item.start - owner.lead, end: item.end + owner.tail, currencies: [owner.currency], evidence: 'iso-code' };
+  }).filter((item, index) => !(found[index].evidence === 'iso-code' && (
+    [...spokenFor].some((at) => item.start < at && item.end === at + 3) ||
+    // "Card 1234 KWD 45.600": the same for a code with no sign.
+    (normalized.startsWith(item.amount, item.start) && isCardNumberBeforeAmount(normalized, item.amount, item.start, item.end)))));
   // A clock is never money: in "38.15 KRW 9:45 HANA STORE" the "KRW 9" reading
   // is the hour of a time, and it was booked in place of the real figure.
+  // Nor is the day in "1500 AED 12/10/2026".
   const clock = (item: RawCandidate): boolean =>
+    (!normalized.startsWith(item.amount, item.start) && opensADay(item.amount, normalized.slice(item.end, item.end + 12))) ||
     (normalized[item.end] === ':' && /\d/.test(normalized[item.end + 1] ?? '')) ||
     (normalized[item.start - 1] === ':' && /\d/.test(normalized[item.start - 2] ?? ''));
   // Malaysian bank SMS open with a zero-charge marker ("RM0 Maybank: ..."):
@@ -358,7 +436,7 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   const leading = normalized.length - normalized.trimStart().length;
   const zeroMarker = (item: RawCandidate): boolean =>
     item.start === leading && /^[+-]?0$/.test(item.amount) && /^\s+\p{L}/u.test(normalized.slice(item.end));
-  const sorted = found
+  const sorted = owned
     .filter((item) => !clock(item) && !zeroMarker(item))
     .sort((a, b) => a.start - b.start || b.end - a.end)
     .filter((item, index, all) => !all.slice(0, index).some((prior) => prior.start === item.start && prior.end === item.end));
@@ -372,7 +450,7 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   return sorted.filter((item) => (item.evidence === 'iso-code' || !sorted.some((other) =>
     other.evidence === 'iso-code' && other.start < item.end && item.start < other.end &&
     digitsOf(other) === digitsOf(item) &&
-    item.currencies.includes(other.currencies[0]))) &&
+    (item.currencies.includes(other.currencies[0]) || sharesSign(item.token, other.currencies[0])))) &&
     !(GENERIC_SUFFIX.has(item.token) && sorted.some((other) =>
       other !== item && other.token !== item.token && other.currencies.length === 1 &&
       other.start < item.end && item.start < other.end && digitsOf(other) === digitsOf(item))));
@@ -389,16 +467,23 @@ const HARD_NEGATIVES: readonly [string, RegExp][] = [
 const MOVEMENT_WORDS = /\b(?:spent|purchase|purchased|paid|charged|debited|credited|received|sent|withdrawn|deposited|refund|reversal|transfer)\b|شراء|خصم|إيداع|تحويل|استرداد/i;
 const BALANCE_ONLY = /\b(?:available balance|current balance|available limit|credit limit|outstanding balance)\b|الرصيد (?:الحالي|المتاح)|الحد (?:المتاح|الائتماني)/i;
 
+const normalizedOnce = oncePerText(normalizeAlertText);
+/** What a text says against being a payment, whatever the market. */
+const refusalsIn = oncePerText((normalizedText: string): readonly string[] => [
+  ...HARD_NEGATIVES.filter(([, pattern]) => pattern.test(normalizedText)).map(([reason]) => reason),
+]);
+const tellsOnlyABalance = oncePerText((normalizedText: string): boolean => BALANCE_ONLY.test(normalizedText) && !MOVEMENT_WORDS.test(normalizedText));
+
 /**
  * Find grounded money candidates in an alert. This API can only review or
  * refuse: it is intentionally impossible for this first worldwide slice to
  * write an unverified amount into the ledger.
  */
 export function inspectAlertDraft(source: string, context: AlertDraftContext = {}): AlertDraft {
-  const normalizedText = normalizeAlertText(source.slice(0, 4096));
-  const reasons = HARD_NEGATIVES.filter(([, pattern]) => pattern.test(normalizedText)).map(([reason]) => reason);
+  const normalizedText = normalizedOnce(source.slice(0, 4096));
+  const reasons = [...refusalsIn(normalizedText)];
   if (source.length > 4096) reasons.push('input-too-long');
-  if (BALANCE_ONLY.test(normalizedText) && !MOVEMENT_WORDS.test(normalizedText)) reasons.push('balance-only');
+  if (tellsOnlyABalance(normalizedText)) reasons.push('balance-only');
 
   const candidates: MoneyCandidate[] = [];
   const rawCandidates = collectRaw(normalizedText, context.currencyAliases);

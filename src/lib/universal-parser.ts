@@ -1,11 +1,19 @@
+import { creditSourceDisposition, informationalCreditReview, mentionsRefund } from '@/lib/credit-settlement-guards';
 import { missingUniversalField, type UniversalBankEvent, type UniversalParseContext } from '@/lib/universal-types';
 import {
-  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, inspectMarketAlert, nonPostingTailVerdict, runWithClauseMemo,
+  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, hasPackUnsettledWording, inspectMarketAlert, nonPostingTailVerdict,
+  paysIntoReaderAccount,
 } from '@/lib/alert-semantics';
+import { runWithClauseMemo } from '@/lib/alert-draft';
 import type { MoneyDirection, PostingStatus, UniversalMarket } from '@/lib/alert-market-pack-types';
 import { extractUniversalFields } from '@/lib/universal-fields';
 import { extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
-import { isHedgedPrincipal, refundPrincipalStatus } from '@/lib/principal-posting-guards';
+import {
+  finalMovementRefusal, hasLocalizedVerificationCode, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus,
+  isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference,
+  hasCompletedPrincipalReturn, hasSelectedRefundPredicate, hasClickLinkPrompt,
+} from '@/lib/principal-posting-guards';
+import { statedOutcome } from '@/lib/stated-outcome';
 import {
   isReviewOnlyLatamInstitution,
   latamTemplateEvent,
@@ -42,115 +50,128 @@ const conservativeStatus = (statuses: PostingStatus[]): PostingStatus => {
   return 'unknown';
 };
 
-// Callers supply only the fixed grammar strings below. Never cache message
-// text, extracted values or parser results across people, messages or scans.
-const phrasePatterns = new Map<string, RegExp>();
-const phrase = (pattern: string): RegExp => {
-  const cached = phrasePatterns.get(pattern);
-  if (cached) return cached;
-  const compiled = new RegExp(
-    `(?:^|[^\\p{L}\\p{M}\\p{N}])(?:${pattern})(?=$|[^\\p{L}\\p{M}\\p{N}])`, 'iu');
-  if (phrasePatterns.size >= 64) phrasePatterns.clear();
-  phrasePatterns.set(pattern, compiled);
-  return compiled;
-};
+// Fixed grammar only, put together once: every message is looked through for all of it.
+// Never cache message text, extracted values or parser results across people, messages or scans.
+const phrase = (pattern: string, flags = 'iu'): RegExp => new RegExp(
+  `(?:^|[^\\p{L}\\p{M}\\p{N}])(?:${pattern})(?=$|[^\\p{L}\\p{M}\\p{N}])`, flags);
+/** A phrase whose every place in the message is judged. */
+const every = (pattern: string): RegExp => phrase(pattern, 'giu');
 
-const MERCHANT_STATE_TAIL = /\s+(?:successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
+const MERCHANT_STATE_TAIL = /\s+(?:неуспешн\p{L}*|невозможн\p{L}*|δεν\s+\p{L}+|не\s+\p{L}+|non\s+\p{L}+|nie\s+\p{L}+|σε\s+αναμον[ήη]|σε\s+εκκρεμ[όο]τητα|в\s+обработке|w\s+trakcie\s+realizacji|oczekuj\p{L}*|απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|отклонен[аоы]?|отменен[аоы]?|odrzucon[aey]|anulowan[aey]|mislukt|denegad[oa]|niet\s+gelukt|successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
 const CASH_MACHINE_WORD = /(?<![\p{L}\p{N}])(?:atm|cash\s?machine|cashpoint|geldautomaat|geldautomat|bancomat|cajero(?:\s+autom[aá]tico)?|caixa\s+eletr[oô]nico)(?![\p{L}\p{N}])/iu;
 
 const REVIEW_ONLY_ISSUER_HINT = /plin|interbank|bbva|scotiabank|santander|banamex/iu;
 
+const DEBITS: readonly RegExp[] = [
+  every(String.raw`spend\s+at|sent\s+to`),
+  every(String.raw`paiement(?:\s+par\s+carte)?\s+(?:effectué|réalisé|exécuté)`),
+  every(String.raw`kartenzahlung\s+(?:erfolgreich|abgeschlossen)`),
+  every(String.raw`compra\s+realizada(?:\s+con\s+tarjeta)?`),
+  every(String.raw`(?:factura[\s\S]{0,100}pagada|pago\s+se\s+ha\s+completado)`),
+  every(String.raw`compra\s+aprovada\s+no\s+cart[ãa]o`),
+  every(String.raw`mensalidade[\s\S]{0,100}paga|pagamento\s+concluído`),
+  every(String.raw`pagamento\s+con\s+carta\s+eseguito`),
+  every(String.raw`acquisto\s+completato`),
+  every(String.raw`kaartbetaling\s+voltooid`),
+  every(String.raw`afgeschreven\s+voor\s+(?:een\s+)?pasbetaling`),
+  every(String.raw`overboeking\s+voltooid[\s\S]{0,100}afgeschreven`),
+  every(String.raw`alışveriş(?:iniz)?\s+(?:gerçekleşmiştir|tamamlandı)`),
+  every(String.raw`تم\s+(?:سداد|خصم)`),
+  /भुगतान\s+सफल\s+हुआ/gu,
+  // Indonesian "transaksi ... berhasil" (transaction ... successful), a
+  // card "charged to card ... at" shop, and Japan's card-usage notice.
+  every(String.raw`transaksi[\s\S]{0,180}berhasil`),
+  // Indian UPI account alerts: "A/C X2211 debited by 640.0 ... trf to BLUE DOOR BOOKS".
+  every(String.raw`debited\s+by[\s\S]{0,80}?\btrf\s+to`),
+  // Spanish/Portuguese/Polish/Peruvian finished card charges, a Ghanaian
+  // mobile-money payment, and the Korean card approval (승인, never 승인취소).
+  every(String.raw`se\s+ha\s+realizado\s+un\s+cargo`),
+  every(String.raw`compra\s+de[\s\S]{0,40}efetuad[ao]`),
+  every(String.raw`transakcja[\s\S]{0,100}zrealizowana`),
+  every(String.raw`realizaste\s+un\s+consumo`),
+  every(String.raw`payment\s+made\s+for`),
+  // Wallet receipts ("Payment Tk 650.00 to SHOP successful"): a finished payee payment.
+  every(String.raw`(?:^|[.\n]\s*)(?:payment|bill\s+pay(?:ment)?|merchant\s+pay(?:ment)?|(?:mobile\s+)?recharge)\b(?:[^.;\n]|\.\d){0,80}?\bsuccessful(?:ly)?`),
+  // A German direct debit that has been charged (a single one is not a
+  // subscription by itself; recurrence is the subscription detector's call).
+  every(String.raw`lastschrift[\s\S]{0,100}\b(?:belastet|abgebucht)`),
+  // Only the approval line itself: "[신한카드] 승인 12,000원 ...". 승인거절,
+  // 승인대기, limit notices and adverts are not purchases.
+  /\[[^\]]{1,12}카드\]\s*(?:해외\s*)?승인\s+[\d,]+원/gu,
+  /डेबिट\s+(?:किया\s+गया|किए\s+गए)/gu,
+  every(String.raw`charged\s+to\s+(?:your\s+)?card[\s\S]{0,60}\bat`),
+  // Chase's authorised-user alert: a header, then the cardholder's name in
+  // capitals: "Prime Visa 1234: ALEX made a $19.99 transaction with CAFE".
+  // Case-sensitive on purpose; "someone/SOMEONE made …" is a fraud prompt.
+  /(?:^|:[ \t]*)(?!(?:SOMEONE|SOMEBODY|ANYONE|ANYBODY|UNKNOWN)\b)[A-Z][A-Z'.-]+(?:[ \t]+[A-Z][A-Z'.-]+){0,3}[ \t]+made[ \t]+an?[ \t]+(?!(?:[^.;\n?]|\.\d){0,40}?\b(?:return|refund|credit)\b)(?:[^.;\n?]|\.\d){0,40}?\btransaction[ \t]+with\b/gu,
+  // Japanese card-usage notices put the fields on later lines of the same message.
+  /(?:カード)?ご?利用のお知らせ[\s\S]{0,300}?ご?利用金額/gu,
+  /(?:カード利用|購入)が完了しました/gu,
+  // A receipt heading line that states completion for the fields below it.
+  /(?:^|[\s。])(?:付款完成|支付完成|付款成功|支付成功|支払い?完了|決済完了|送金完了|송금\s*완료)(?!后|後|时|時|する|され)/gu,
+  /(?:消费|支付|付款)(?:成功|已完成)/gu,
+  // Field-list ledger alerts: "Txn: Debit ... Amt: NGN25,000.00", "Amt: NGN7,850.00 DR",
+  // "Debit Alert! Amt: ...". The labelled fields, not a heading alone, state the movement.
+  every(String.raw`txn\s*(?:type)?\s*:\s*debit\s+(?:[^:]{1,60}:\s*[^:]{1,60}\s+)?(?:amt|amount)\s*:`),
+  every(String.raw`debit\s+alert!?\s+(?:amt|amount)\s*:`),
+  every(String.raw`(?:amt|amount)\s*:\s*(?:[A-Z]{3}\s?)?[\d.,]+\s+dr\b`),
+];
+const REFUNDS: readonly RegExp[] = [
+  // A wallet's refund heading over its signed ledger line: "Refund from Amazon / +£19.99".
+  /^\s*refund\s+from\b[^+\n]{0,60}?\+\s?(?:[£$€]|[A-Z]{3}\s?)\d[\d.,]*(?:\s?[A-Z]{3})?\s*$/giu,
+  every(String.raw`remboursement\s+(?:non\s+)?reçu`),
+  every(String.raw`remboursement\s+de[\s\S]{0,100}reçu\s+de`),
+  every(String.raw`reembolso\s+recibido`),
+  every(String.raw`rimborso\s+accreditato`),
+  /(?:रिफंड|धनवापसी)[\s\S]{0,140}जमा\s+हो\s+(?:गई|गया)\s+है/gu,
+  /退款到账|退款到賬|退款[^。]{0,90}已到账/gu,
+];
+const DEPOSITS: readonly RegExp[] = [
+  every(String.raw`deposit\s*\/\s*transfer\s+to\s+your\s+account|überweisung\s+eingegangen|txn\s*(?:type)?\s*:\s*credit\s+(?:[^:]{1,60}:\s*[^:]{1,60}\s+)?(?:amt|amount)\s*:|credit\s+alert!?\s+(?:amt|amount)\s*:|(?:amt|amount)\s*:\s*(?:[A-Z]{3}\s?)?[\d.,]+\s+cr\b`),
+  /入金のお知らせ|ご入金がありました/gu,
+  /जमा\s+(?:किए|किये)\s+गए|खाते\s+में\s+जमा\s+हुए/gu,
+];
+// A completed transfer stated in Arabic names its source or destination
+// account: "تم تحويل مبلغ ... من حسابك ... إلى أحمد" leaves the account,
+// "... إلى حسابك" arrives in it. Only the possessive account decides.
+// `تم` stands alone: "يتم" (is being) and "سيتم" (will be) are not done.
+// A wallet or InstaPay transfer names the payee (a number, handle or name,
+// never an own account) and closes with بنجاح: "تم تحويل 600 جنيه إلى
+// name@instapay بنجاح", "تم تحويل مبلغ 250 جنيه لرقم 010… بنجاح".
+const ARABIC_TRANSFER_OUT = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك|(?<!\p{L})تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?\d[\d.,]*\s*[^\s\d]{0,12}\s+(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))[^\n]{1,80}?بنجاح/gu;
+const ARABIC_TRANSFER_IN = /(?<!\p{L})تم\s+(?:تحويل|إيداع|ايداع|إضافة|اضافة)[\s\S]{0,80}?(?:إلى|الى|في)\s+حسابك/gu;
+// Completed person-to-person transfers in other languages and wallets. Each
+// is a finished verb, never a heading: "Pix enviado", "Você recebeu um Pix",
+// "Virement reçu", "havale gelmiştir" (has arrived), "You have sent/received".
+const TRANSFER_OUT = /(?<!\p{L})(?:pix\s+enviado|você\s+enviou\s+um\s+pix|you\s+have\s+(?:successfully\s+)?sent|money\s+sent\s+successfully\s+to|^\s*sent\s+(?:rs\.?|inr|₹)|has\s+enviado\s+un\s+bizum|send\s+money\s+successful(?:ly)?)(?!\p{L})/giu;
+const TRANSFER_IN = /(?<!\p{L})(?:virement\s+reçu|você\s+recebeu\s+um\s+pix|pix\s+recebido|havale\s+gelmiştir|eft\s+gelmiştir|you\s+have\s+(?:successfully\s+)?received|has\s+recibido\s+un\s+bizum|bizum\s+recibido)(?!\p{L})/giu;
+const CASH_OUT = every(String.raw`cash\s*out\s+(?!of\b)(?:[^.;\n]|\.\d){0,80}?\bsuccessful(?:ly)?|cash\s+out\s+of[\s\S]{0,140}?is\s+successful|processed\s+(?:a\s+)?debit\s+card\s+withdrawal\s*:|a\s+debit\s+transaction\s+from\s+withdrawal[\s\S]{0,140}?was\s+posted`);
+// What stands around a finished verb, or inside its own words, and takes it back.
+const CONDITION = phrase(String.raw`if|unless|si|se|wenn|falls|als|indien|agar|إذا|اذا|إن|هل`);
+const TO_COME = phrase(String.raw`will|scheduled|upcoming|sera|será|wird`);
+const TO_COME_ITSELF = phrase(String.raw`will|sera|será|wird`);
+const NOT_SO = phrase(String.raw`no|not|never|cannot|(?:have|has|had|did|was|were|is|are|do|does|could|would|should|must|need|ought)n['’]t|can['’]t|won['’]t|pas|aucun|aucune|nessun|nessuna|geen|niet|nicht|kein(?:e[nmrs]?)?|não|nao|لم|لن|ليس|لا`);
+const NOT_SO_ITSELF = phrase(String.raw`non|pas|jamais|niet|nicht|não|geen`);
+const SAYS_DEBIT = phrase(String.raw`debited|charged|débité|belastet|abgebucht|cargado|addebitato|afgeschreven`);
+const SAYS_CREDIT = phrase(String.raw`credited|crédité|gutgeschrieben|abonado|accreditato|bijgeschreven`);
+
 /** Completed movement predicates, independent of issuer/country selection. */
 const completedMovement = (source: string): { status: PostingStatus; direction: 'debit' | 'credit'; family: UniversalBankEvent['family'] } | null => {
   const text = source.normalize('NFKC').replace(/\s+/gu, ' ');
-  const debitPatterns = [
-    phrase(String.raw`spend\s+at|sent\s+to`),
-    phrase(String.raw`paiement(?:\s+par\s+carte)?\s+(?:effectué|réalisé|exécuté)`),
-    phrase(String.raw`kartenzahlung\s+(?:erfolgreich|abgeschlossen)`),
-    phrase(String.raw`compra\s+realizada(?:\s+con\s+tarjeta)?`),
-    phrase(String.raw`(?:factura[\s\S]{0,100}pagada|pago\s+se\s+ha\s+completado)`),
-    phrase(String.raw`compra\s+aprovada\s+no\s+cartão`),
-    phrase(String.raw`mensalidade[\s\S]{0,100}paga|pagamento\s+concluído`),
-    phrase(String.raw`pagamento\s+con\s+carta\s+eseguito`),
-    phrase(String.raw`acquisto\s+completato`),
-    phrase(String.raw`kaartbetaling\s+voltooid`),
-    phrase(String.raw`afgeschreven\s+voor\s+(?:een\s+)?pasbetaling`),
-    phrase(String.raw`overboeking\s+voltooid[\s\S]{0,100}afgeschreven`),
-    phrase(String.raw`alışveriş(?:iniz)?\s+(?:gerçekleşmiştir|tamamlandı)`),
-    phrase(String.raw`تم\s+(?:سداد|خصم)`),
-    /भुगतान\s+सफल\s+हुआ/u,
-    // Indonesian "transaksi ... berhasil" (transaction ... successful), a
-    // card "charged to card ... at" shop, and Japan's card-usage notice.
-    phrase(String.raw`transaksi[\s\S]{0,180}berhasil`),
-    // Indian UPI account alerts: "A/C X1234 debited by 450.0 ... trf to ZOMATO".
-    phrase(String.raw`debited\s+by[\s\S]{0,80}?\btrf\s+to`),
-    // Spanish/Portuguese/Polish/Peruvian finished card charges, a Ghanaian
-    // mobile-money payment, and the Korean card approval (승인, never 승인취소).
-    phrase(String.raw`se\s+ha\s+realizado\s+un\s+cargo`),
-    phrase(String.raw`compra\s+de[\s\S]{0,40}efetuad[ao]`),
-    phrase(String.raw`transakcja[\s\S]{0,100}zrealizowana`),
-    phrase(String.raw`realizaste\s+un\s+consumo`),
-    phrase(String.raw`payment\s+made\s+for`),
-    // Wallet receipts ("Payment Tk 650.00 to SHOP successful"): a finished payee payment.
-    phrase(String.raw`(?:^|[.\n]\s*)(?:payment|bill\s+pay(?:ment)?|merchant\s+pay(?:ment)?|(?:mobile\s+)?recharge)\b(?:[^.;\n]|\.\d){0,80}?\bsuccessful(?:ly)?`),
-    // A German direct debit that has been charged (a single one is not a
-    // subscription by itself; recurrence is the subscription detector's call).
-    phrase(String.raw`lastschrift[\s\S]{0,100}\b(?:belastet|abgebucht)`),
-    // Only the approval line itself: "[신한카드] 승인 12,000원 ...". 승인거절,
-    // 승인대기, limit notices and adverts are not purchases.
-    /\[[^\]]{1,12}카드\]\s*(?:해외\s*)?승인\s+[\d,]+원/u,
-    /डेबिट\s+(?:किया\s+गया|किए\s+गए)/u,
-    phrase(String.raw`charged\s+to\s+(?:your\s+)?card[\s\S]{0,60}\bat`),
-    // Chase's authorised-user alert: a header, then the cardholder's name in
-    // capitals: "Prime Visa 1234: ALEX made a $19.99 transaction with CAFE".
-    // Case-sensitive on purpose; "someone/SOMEONE made …" is a fraud prompt.
-    /(?:^|:[ \t]*)(?!(?:SOMEONE|SOMEBODY|ANYONE|ANYBODY|UNKNOWN)\b)[A-Z][A-Z'.-]+(?:[ \t]+[A-Z][A-Z'.-]+){0,3}[ \t]+made[ \t]+an?[ \t]+(?!(?:[^.;\n?]|\.\d){0,40}?\b(?:return|refund|credit)\b)(?:[^.;\n?]|\.\d){0,40}?\btransaction[ \t]+with\b/u,
-    // Japanese card-usage notices put the fields on later lines of the same message.
-    /(?:カード)?ご?利用のお知らせ[\s\S]{0,300}?ご?利用金額/u,
-    /(?:カード利用|購入)が完了しました/u,
-    // A receipt heading line that states completion for the fields below it.
-    /(?:^|[\s。])(?:付款完成|支付完成|付款成功|支付成功|支払い?完了|決済完了|送金完了|송금\s*완료)(?!后|後|时|時|する|され)/u,
-    /(?:消费|支付|付款)(?:成功|已完成)/u,
-    // Field-list ledger alerts: "Txn: Debit ... Amt: NGN25,000.00", "Amt: NGN7,850.00 DR",
-    // "Debit Alert! Amt: ...". The labelled fields, not a heading alone, state the movement.
-    phrase(String.raw`txn\s*(?:type)?\s*:\s*debit\s+(?:[^:]{1,60}:\s*[^:]{1,60}\s+)?(?:amt|amount)\s*:`),
-    phrase(String.raw`debit\s+alert!?\s+(?:amt|amount)\s*:`),
-    phrase(String.raw`(?:amt|amount)\s*:\s*(?:[A-Z]{3}\s?)?[\d.,]+\s+dr\b`),
-  ];
-  const refundPatterns = [
-    phrase(String.raw`remboursement\s+(?:non\s+)?reçu`),
-    phrase(String.raw`remboursement\s+de[\s\S]{0,100}reçu\s+de`),
-    phrase(String.raw`reembolso\s+recibido`),
-    phrase(String.raw`rimborso\s+accreditato`),
-    /(?:रिफंड|धनवापसी)[\s\S]{0,140}जमा\s+हो\s+(?:गई|गया)\s+है/u,
-    /退款到账|退款到賬|退款[^。]{0,90}已到账/u,
-  ];
-  const depositPattern = phrase(String.raw`deposit\s*\/\s*transfer\s+to\s+your\s+account|überweisung\s+eingegangen|txn\s*(?:type)?\s*:\s*credit\s+(?:[^:]{1,60}:\s*[^:]{1,60}\s+)?(?:amt|amount)\s*:|credit\s+alert!?\s+(?:amt|amount)\s*:|(?:amt|amount)\s*:\s*(?:[A-Z]{3}\s?)?[\d.,]+\s+cr\b`);
-  // A completed transfer stated in Arabic names its source or destination
-  // account: "تم تحويل مبلغ ... من حسابك ... إلى أحمد" leaves the account,
-  // "... إلى حسابك" arrives in it. Only the possessive account decides.
-  // `تم` stands alone: "يتم" (is being) and "سيتم" (will be) are not done.
-  const arabicTransferOut = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك/u;
-  const arabicTransferIn = /(?<!\p{L})تم\s+(?:تحويل|إيداع|ايداع)[\s\S]{0,80}?(?:إلى|الى|في)\s+حسابك/u;
-  // Completed person-to-person transfers in other languages and wallets. Each
-  // is a finished verb, never a heading: "Pix enviado", "Você recebeu um Pix",
-  // "Virement reçu", "havale gelmiştir" (has arrived), "You have sent/received".
-  const transferOutWords = /(?<!\p{L})(?:pix\s+enviado|você\s+enviou\s+um\s+pix|you\s+have\s+(?:successfully\s+)?sent|money\s+sent\s+successfully\s+to|^\s*sent\s+(?:rs\.?|inr|₹)|has\s+enviado\s+un\s+bizum|send\s+money\s+successful(?:ly)?)(?!\p{L})/iu;
-  const transferInWords = /(?<!\p{L})(?:virement\s+reçu|você\s+recebeu\s+um\s+pix|pix\s+recebido|havale\s+gelmiştir|eft\s+gelmiştir|you\s+have\s+(?:successfully\s+)?received|has\s+recibido\s+un\s+bizum|bizum\s+recibido)(?!\p{L})/iu;
   const statuses: PostingStatus[] = [];
   const matches = (pattern: RegExp): boolean => {
     let found = false;
-    for (const match of text.matchAll(new RegExp(pattern.source, pattern.flags + 'g'))) {
+    for (const match of text.matchAll(pattern)) {
       found = true;
       const prefix = text.slice(Math.max(0, match.index! - 100), match.index!)
         .split(/[;!?。।]|\.(?=\s|$)/u).at(-1) ?? '';
       const suffix = text.slice(match.index! + match[0].length, match.index! + match[0].length + 70);
-      const conditional = phrase(String.raw`if|unless|si|se|wenn|falls|als|indien|إذا|اذا|إن|هل`).test(prefix) || /如果|若|अगर|यदि/u.test(prefix) ||
+      const conditional = CONDITION.test(prefix) || /如果|若|अगर|यदि/u.test(prefix) ||
         /^\s*(?:か|吗|嗎|m[ıiuü])(?=\s|[?,，]|$)/u.test(suffix) || /[?؟]/u.test(suffix);
-      const future = phrase(String.raw`will|scheduled|upcoming|sera|será|wird`).test(prefix) ||
-        phrase(String.raw`will|sera|será|wird`).test(match[0]);
-      const negative = phrase(String.raw`no|not|never|cannot|(?:have|has|had|did|was|were|is|are|do|does|could|would|should|must|need|ought)n['’]t|can['’]t|won['’]t|pas|aucun|aucune|nessun|nessuna|geen|niet|nicht|kein(?:e[nmrs]?)?|não|nao|لم|لن|ليس|لا`).test(prefix) ||
-        phrase(String.raw`non|pas|jamais|niet|nicht|não|geen`).test(match[0]) ||
+      const future = TO_COME.test(prefix) ||
+        TO_COME_ITSELF.test(match[0]);
+      const negative = NOT_SO.test(prefix) ||
+        NOT_SO_ITSELF.test(match[0]) ||
         /\bno\s+(?:(?:está|ha\s+sido)\s+)?(?:pagad[oa]|realizad[oa]|completad[oa]|recibid[oa])\b/iu.test(match[0]) ||
         /\bremboursement\s+non\s+reçu\b/iu.test(match[0]) ||
         /^\s*(?:नहीं|नहि|失败|失敗|尚未|未完成)/u.test(suffix);
@@ -158,12 +179,12 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
     }
     return found;
   };
-  const debit = debitPatterns.map(matches).some(Boolean);
-  const refund = refundPatterns.map(matches).some(Boolean);
-  const deposit = [matches(depositPattern), matches(/入金のお知らせ|ご入金がありました/u), matches(/जमा\s+(?:किए|किये)\s+गए|खाते\s+में\s+जमा\s+हुए/u)].some(Boolean);
-  const transferOut = matches(arabicTransferOut) || matches(transferOutWords);
-  const transferIn = matches(arabicTransferIn) || matches(transferInWords);
-  const cashWithdrawal = matches(phrase(String.raw`cash\s*out\s+(?!of\b)(?:[^.;\n]|\.\d){0,80}?\bsuccessful(?:ly)?|cash\s+out\s+of[\s\S]{0,140}?is\s+successful|processed\s+(?:a\s+)?debit\s+card\s+withdrawal\s*:|a\s+debit\s+transaction\s+from\s+withdrawal[\s\S]{0,140}?was\s+posted`));
+  const debit = DEBITS.map(matches).some(Boolean);
+  const refund = REFUNDS.map(matches).some(Boolean);
+  const deposit = DEPOSITS.map(matches).some(Boolean);
+  const transferOut = matches(ARABIC_TRANSFER_OUT) || matches(TRANSFER_OUT);
+  const transferIn = matches(ARABIC_TRANSFER_IN) || matches(TRANSFER_IN);
+  const cashWithdrawal = matches(CASH_OUT);
   if (cashWithdrawal && !refund && !deposit && !transferIn) {
     const status = conservativeStatus(statuses);
     return { status, direction: 'debit', family: status === 'posted' ? 'cash-withdrawal' : 'unknown' };
@@ -241,20 +262,20 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   family?: UniversalBankEvent['family'];
 } | null => {
   const text = source.normalize('NFKC').replace(/\s+/gu, ' ');
-  const unconditional = (pattern: RegExp, excludeAdvice = false): boolean => [...text.matchAll(new RegExp(pattern.source, pattern.flags + 'g'))]
+  const unconditional = (pattern: RegExp, excludeAdvice = false): boolean => [...text.matchAll(pattern)]
     .some((match) => {
       const prefix = text.slice(Math.max(0, match.index! - 160), match.index!)
         .split(/[.!?;](?=\s|$)/u).at(-1) ?? '';
       return !/\b(?:if|unless|wenn|falls|als|indien|si|se|eğer)\b|अगर|यदि/iu.test(prefix) &&
         !(excludeAdvice && /\b(?:never|avoid|do\s+not|don't)\b/iu.test(prefix));
     });
-  if (unconditional(/\b(?:password|passcode)\s*[:=]\s*\d{4,8}\b/iu, true)) {
+  if (unconditional(/\b(?:password|passcode)\s*[:=]\s*\d{4,8}\b/giu, true)) {
     return { status: 'informational', family: 'authentication' };
   }
   if (/\bauthori[sz]ation\s+approved\s*:/iu.test(text) && /\btemporary\s+hold\b/iu.test(text)) {
     return { status: 'informational' };
   }
-  if (includeLifecycle && unconditional(/\b(?:transfer|payment|purchase)\s+request\s+(?:received|approved|accepted)\b/iu)) {
+  if (includeLifecycle && unconditional(/\b(?:transfer|payment|purchase)\s+request\s+(?:received|approved|accepted)\b/giu)) {
     return { status: 'informational' };
   }
   if (/^\s*(?:(?:tu|su)\s+)?estado\s+de\s+cuenta\b/iu.test(text)) {
@@ -263,13 +284,13 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   const declined = [
     // Explicit completed rejection, anchored to a clause so conditional advice
     // such as `إذا تم رفض السحب النقدي` cannot negate an unrelated purchase.
-    /(?:^|[.!?;؟])\s*تم\s+رفض\s+(?:عملية\s+)?السحب\s+النقدي(?=\s|[.!?;؟]|$)/u,
-    /(?:^|[.!?;])\s*(?:your\s+)?(?:card\s+)?(?:payment|transaction|purchase)\s+(?:(?:was|is|has\s+been)\s+)?(?:declined|failed|rejected|not\s+approved)(?=\s*(?:[.!?;]|$))/iu,
-    /\b(?:kartenzahlung|zahlung)\b[^!?]{0,180}\babgelehnt(?=\s*(?:[.!?]|$))/iu,
-    /\b(?:betaling|kaartbetaling)\b[^!?]{0,180}\bgeweigerd(?=\s*(?:op\b|[.!?]|$))/iu,
-    /\b(?:kart\s+)?ödemeniz\s+reddedildi(?=\s*(?:[.!?]|$))/iu,
-    /\bpago\b[^!?]{0,180}\brechazado(?=\s*(?:[.!?]|$))/iu,
-    /(?:^|[。.!?])\s*(?:カード決済|カード支払い|決済|支払い)(?:が|は)?拒否されました/u,
+    /(?:^|[.!?;؟])\s*تم\s+رفض\s+(?:عملية\s+)?السحب\s+النقدي(?=\s|[.!?;؟]|$)/gu,
+    /(?:^|[.!?;])\s*(?:your\s+)?(?:card\s+)?(?:payment|transaction|purchase)\s+(?:(?:was|is|has\s+been)\s+)?(?:declined|failed|rejected|not\s+approved)(?=\s*(?:[.!?;]|$))/giu,
+    /\b(?:kartenzahlung|zahlung)\b[^!?]{0,180}\babgelehnt(?=\s*(?:[.!?]|$))/giu,
+    /\b(?:betaling|kaartbetaling)\b[^!?]{0,180}\bgeweigerd(?=\s*(?:op\b|[.!?]|$))/giu,
+    /\b(?:kart\s+)?ödemeniz\s+reddedildi(?=\s*(?:[.!?]|$))/giu,
+    /\bpago\b[^!?]{0,180}\brechazado(?=\s*(?:[.!?]|$))/giu,
+    /(?:^|[。.!?])\s*(?:カード決済|カード支払い|決済|支払い)(?:が|は)?拒否されました/gu,
   ];
   if (declined.some((pattern) => unconditional(pattern))) return { status: 'failed' };
   if (isExpectedFutureMoneyNotice(text)) {
@@ -277,11 +298,11 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   }
   if (isApplicationPurchaseOffer(text)) return { status: 'informational' };
   if (!includeLifecycle) return null;
-  if (unconditional(/\boverboeking\b[^!?]{0,180}\baangevraagd\b/iu)) return { status: 'informational' };
-  if (unconditional(/\b(?:subscription|membership)\s+will\s+(?:renew|be\s+renewed)\b/iu) ||
-    unconditional(/\bsubscrição\b[^.!?]{0,100}\bserá\s+renovada\b/iu) ||
-    unconditional(/\bassinatura\b[^!?]{0,120}\bserá\s+cobrada\b/iu) ||
-    unconditional(/定期購読[^。]{0,100}更新予定/u)) return { status: 'future' };
+  if (unconditional(/\boverboeking\b[^!?]{0,180}\baangevraagd\b/giu)) return { status: 'informational' };
+  if (unconditional(/\b(?:subscription|membership)\s+will\s+(?:renew|be\s+renewed)\b/giu) ||
+    unconditional(/\bsubscrição\b[^.!?]{0,100}\bserá\s+renovada\b/giu) ||
+    unconditional(/\bassinatura\b[^!?]{0,120}\bserá\s+cobrada\b/giu) ||
+    unconditional(/定期購読[^。]{0,100}更新予定/gu)) return { status: 'future' };
   if (/^\s*(?:votre\s+)?facture\b[^.!?]{0,100}/iu.test(text) &&
     /\b(?:montant\s+à\s+payer|date\s+limite\s+de\s+paiement)\b/iu.test(text)) {
     return { status: 'future', family: 'bill' };
@@ -298,6 +319,55 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   return null;
 };
 
+// A masked number is corroboration for a Review suggestion only. It cannot
+// identify an issuer, an owner or even the type of account on its own.
+const RECEIPT_MASK = /(?:[*•·＊]{1,12}|(?<![\p{L}\p{N}])[xXｘＸ]{2,12})[ \t]?\p{Nd}{4}(?!\p{Nd})/gu;
+export const receiptMaskCount = (text: string): number => text.match(RECEIPT_MASK)?.length ?? 0;
+
+// A heading can describe the other party's payment into this account.
+// A decimal comma inside the amount is not a clause boundary.
+export function ambiguousReceiptSide(source: string, event: UniversalBankEvent): boolean {
+  if (event.issues.includes('direction-conflict')) return true;
+  if (event.issues.includes('booked-heading-only') && receiptMaskCount(source) > 1) return true;
+  if (event.direction !== 'debit' || event.amount.spans.length !== 1) return false;
+  const { start, end } = event.amount.spans[0];
+  return paysIntoReaderAccount(source) || paysIntoReaderAccount(source.slice(0, start) + '0' + source.slice(end));
+}
+
+/**
+ * Some bank apps print a mini ledger, with no posting verb in any language
+ * Wafra knows. A signed amount alongside a masked instrument and a separate
+ * balance or structured line makes a useful direction suggestion. It says
+ * nothing about settlement. Do not feed this hint back into automatic posting.
+ */
+export function signedReceiptSide(
+  normalized: string, event: UniversalBankEvent,
+): 'debit' | 'credit' | null {
+  if (event.decision !== 'review' || event.status !== 'unknown' || event.direction !== 'unknown' ||
+    event.family !== 'unknown' || event.amount.evidence !== 'explicit' || !event.amount.value ||
+    event.amount.spans.length !== 1 || !event.issues.includes('amount-role-unresolved') ||
+    event.issues.includes('direction-conflict') || event.issues.includes('pending-not-posting') ||
+    event.instrument.evidence === 'ambiguous' || receiptMaskCount(normalized) !== 1) return null;
+
+  const { start, end } = event.amount.spans[0];
+  const token = normalized.slice(start, end);
+  // The sign may be before an ISO code outside the money span (-EUR 20),
+  // or part of the value (EUR -20, +20 EUR). A dash between fields, a
+  // range or two competing signs do not determine the side.
+  const prefix = normalized.slice(Math.max(0, start - 2), start);
+  const leading = /(?:^|[\s:|;(])([+-])$/u.exec(prefix)?.[1];
+  const internal = /([+-])(?=\d)/u.exec(token)?.[1];
+  if (!!leading === !!internal || (internal && /[+\d-]$/u.test(prefix))) return null;
+  if (!event.observations.every(({ role, field }) => field.evidence === 'explicit' &&
+    field.spans.length === 1 && field.value?.currency === event.amount.value?.currency &&
+    (role === 'balance' || (role === 'unknown' && field.spans[0].start === start &&
+      field.spans[0].end === end)))) return null;
+  const hasBalance = event.balance.evidence === 'explicit' && event.balance.spans.length === 1;
+  const hasInstrumentLine = !!event.instrument.value?.last4 && /[\n|;]/u.test(normalized);
+  if (!hasBalance && !hasInstrumentLine) return null;
+  return (leading ?? internal) === '-' ? 'debit' : 'credit';
+}
+
 /**
  * Extract reviewable facts for any explicit ISO currency without requiring a
  * registered bank. Reuse the established numerical and semantic engines; this
@@ -307,6 +377,25 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
 export function inspectUniversalBankEvent(source: string, context: UniversalParseContext = {}): UniversalBankEvent {
   if (typeof source !== 'string' || !source.trim()) return emptyEvent('empty-input');
   if (source.length > 4096) return emptyEvent('input-too-long');
+  if (hasLocalizedVerificationCode(source)) return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
+  const verdict = finalMovementRefusal(source);
+  if (!verdict) return readBankEvent(source, context);
+  // A separate "pending approval" line still vetoes posting. Retain the
+  // same informational refund as an inline qualifier, never a debit or a
+  // confirmable movement quoted beside it.
+  if (verdict === 'pending-processing' && mentionsRefund(source) && creditSourceDisposition(source) === 'review' &&
+    !hasClickLinkPrompt(source) && !/https?:\/\/|www\./iu.test(source)) {
+    const event = readBankEvent(source, context);
+    if (event.family === 'refund' && event.direction === 'credit' && event.decision === 'review' &&
+      event.status === 'informational' && !event.issues.includes('failed-not-posting') &&
+      event.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
+      hasSelectedRefundPredicate(source, event.amount.spans[0])) return event;
+  }
+  return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+}
+
+function readBankEvent(source: string, context: UniversalParseContext): UniversalBankEvent {
+  source = withoutUnrelatedPendingTransactionStatus(source);
   // An exact Brazilian, Colombian, Mexican or Peruvian bank template owns its
   // whole message: its money, family, direction and posting decision come from
   // that template alone (src/lib/latam-alert-templates.ts).
@@ -447,6 +536,13 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   if (!challenge && isTransactionVerificationChallenge(wholeContext) && status === 'posted') {
     status = 'unknown';
   }
+  // A money clause that ends in a question ("Hai pagato 3,20 € a Bar
+  // Centrale?") asks; it does not report. Kept reviewable, never postable.
+  // Only a short question that ends on the money itself counts; a footer such
+  // as "… 19:20:15 Not You?" or "Ref 6279.Small txns?" closes a longer clause.
+  const askedAbout = maskedSource.slice(money.amount.spans[0]?.end ?? span.end, span.end);
+  if (questionTail && status === 'posted' && !/\d/u.test(askedAbout) &&
+    askedAbout.trim().split(/\s+/u).filter(Boolean).length <= 6) status = 'unknown';
   if (sourceControl) {
     status = sourceControl.status;
     if (sourceControl.family) family = sourceControl.family;
@@ -540,7 +636,7 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
       /(?:^|\n)\s*(?:amt|amount)\s*:/iu.test(structured)) {
       headingDirection = /^credit/iu.test(heading) ? 'credit' : 'debit';
     } else if (/(?:^|\n)\s*مبلغ\s*:/u.test(structured)) {
-      if (/^حوالة\s+واردة(?=$|[\s:؛])/u.test(heading)) headingDirection = 'credit';
+      if (/^حوالة\s+(?:(?:محلية|داخلية|دولية|سريعة|فورية)\s+)?واردة(?=$|[\s:؛])/u.test(heading)) headingDirection = 'credit';
       else if (/^(?:شراء|سحب\s*:\s*صراف\s+آلي|سداد\s+فاتورة|مدفوعات\s+وزارة\s+الداخلية)(?=$|[\s:؛])/u.test(heading)) headingDirection = 'debit';
     }
   }
@@ -565,12 +661,15 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   const nextMoneyStart = draft.candidates.find((candidate) => candidate.span.start >= span.end)?.span.start ?? source.length;
   const directionEnd = Math.min(span.end + (sentenceTail < 0 ? afterClause.length : sentenceTail), nextMoneyStart);
   const directionText = maskedSource.slice(span.start, directionEnd);
-  const explicitDebit = phrase(String.raw`debited|charged|débité|belastet|abgebucht|cargado|addebitato|afgeschreven`).test(directionText);
-  const explicitCredit = phrase(String.raw`credited|crédité|gutgeschrieben|abonado|accreditato|bijgeschreven`).test(directionText);
+  const explicitDebit = SAYS_DEBIT.test(directionText);
+  const explicitCredit = SAYS_CREDIT.test(directionText);
   const directionConflict = (explicitDebit && (explicitCredit || completion?.direction === 'credit')) ||
     (explicitCredit && completion?.direction === 'debit') ||
     (headingDirection !== 'unknown' && knownDirection !== 'unknown' && headingDirection !== knownDirection) ||
-    new Set(readings.map((reading) => reading.direction).filter((value) => value === 'debit' || value === 'credit')).size > 1;
+    new Set(readings.map((reading) => reading.direction).filter((value) => value === 'debit' || value === 'credit')).size > 1 ||
+    // A printed sign states the ledger side; contradicting words leave it to the person.
+    (money.signedDirection !== null && [knownDirection, completion?.direction ?? 'unknown', headingDirection]
+      .some((value) => (value === 'debit' || value === 'credit') && value !== money.signedDirection));
   // "Your payment to Jane was received by her bank" is the RECIPIENT's
   // receipt: never money arriving here. Without an explicit outgoing verb the
   // direction is left for the person to decide.
@@ -578,7 +677,8 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
     .test(source);
   const readDirection = status === 'posted' || status === 'unknown'
     ? roleUnresolved || directionConflict ? 'unknown' : accountDirection !== null ? accountDirection : knownDirection === 'unknown'
-      ? completion?.direction ?? headingDirection : knownDirection : 'none';
+      ? completion?.direction ?? (headingDirection !== 'unknown' ? headingDirection : money.signedDirection ?? 'unknown')
+      : knownDirection : 'none';
   // "JAMIE ROE has received your bank transfer of €75" (N26) is the named
   // recipient acknowledging money that LEFT this account. Only a personal name
   // in capitals (2-4 words opening the message, no fintech or account noun)
@@ -592,26 +692,61 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   )?.[1] ?? null;
   const personReceivedYourTransfer = personSubject !== null &&
     !/\b(?:revolut|n26|paypal|wise|monzo|starling|bunq|venmo|cash\s*app|zelle|klarna|ltd|limited|inc|gmbh|plc|llc|bank|account|space|pocket|vault|savings|wallet|card)\b/iu.test(personSubject);
-  const direction = counterpartyReceipt && readDirection === 'credit' ? 'unknown'
+  let direction = counterpartyReceipt && readDirection === 'credit' ? 'unknown'
     : receivedYourTransfer && readDirection === 'credit' ? personReceivedYourTransfer ? 'debit' : 'unknown'
       : readDirection;
+  // Reward/fee footers on purchases do not turn their debit into a card credit.
+  // Only refuse a resolved incoming movement, after identifying repayments.
+  if (direction === 'credit' && family !== 'card-payment' && isUnqualifiedCardCredit(source, money.amount.spans[0])) {
+    status = 'informational';
+    direction = 'none';
+  }
   if (family === 'unknown' && families.length === 0 && status === 'posted' && !roleUnresolved && !directionConflict &&
     (direction === 'debit' || direction === 'credit') &&
     // A separate fee line may or may not be inside the charge: leave it to the person.
     !money.observations.some((observation) => observation.role === 'fee')) {
     family = ownAccountMovementFamily(maskedSource, direction) ?? family;
   }
+  // Preserve source-level selected-movement refusals at the generic Review
+  // boundary too. A confirmation cannot manufacture settlement of this source.
+  // Folding these Arabic letters is length-preserving, so money spans stay bound.
+  const statusSource = source.replace(/[أإآٱ]/gu, 'ا').replace(/ة/gu, 'ه').replace(/[ىئ]/gu, 'ي').replace(/ؤ/gu, 'و');
+  // A status word of a language this reader does not know ("Status: Odobrena") is left to the reader that does.
+  const selectedNonPosting = direction !== 'credit' && money.amount.spans.some(span =>
+    isIncompletePrincipal(statusSource, span) || hasIncompletePrincipalReference(statusSource.slice(span.end)));
+  const samePrincipalReturn = money.amount.spans.some(span => hasCompletedPrincipalReturn(source, span));
+  const unresolvedReturnAccount = source.includes('استرداد') && money.amount.spans.some(span =>
+    completedArabicPrincipalReturnTarget(source, span) === 'account');
+  // "Was declined" is already the clearer answer: nothing is left to ask. "At THE CANCELLED" may be the shop.
+  if (selectedNonPosting && !(status === 'failed' && money.amount.spans.some((span) => statedOutcome(source, span) === 'refused'))) status = 'informational';
+  if (samePrincipalReturn) {
+    family = 'refund'; direction = 'credit'; status = 'informational';
+  }
+  const creditReviewOnly = creditSourceDisposition(source) === 'review';
+
   const authentication = challenge || readings.some((reading) => reading.family === 'authentication');
   const promotion = [...readings, ...wholeReadings].some((reading) => reading.draft.reasons.includes('promotion'));
   const reviewable = hasAmount || hasStatement || hasBalance;
-  const decision = reviewable && status !== 'failed' && !authentication && !pending && !promotion ? 'review' : 'ignore';
+  const decision = reviewable && status !== 'failed' && !authentication && (!pending || creditReviewOnly) && !promotion ? 'review' : 'ignore';
   // Banks with synthetic-only evidence (Plin, Interbank, BBVA Perú, Santander
   // México, Citibanamex) are identified for Review but never post. Only with
   // that market's context: "Interbank transfer of $500.00" is a US alert.
   const reviewOnlyIssuer = status === 'posted' && REVIEW_ONLY_ISSUER_HINT.test(`${source} ${context.sender ?? ''}`) &&
     isReviewOnlyLatamInstitution(source, context.sender, context.market);
   if (reviewOnlyIssuer) status = 'unknown';
+  // Posted only on a pack-language booked heading (alert-semantics.ts
+  // HEADING_DEBIT): Review evidence, never posting proof. Beside wording that
+  // it did not complete, or a code, limit or instalment offer, it is not even
+  // a confident Review reading.
+  const postedReadings = readings.filter((reading) => reading.status === 'posted');
+  const headingOnly = status === 'posted' && completion?.status !== 'posted' && postedReadings.length > 0 &&
+    postedReadings.every((reading) => reading.headingOnly === true);
+  if (headingOnly && hasPackUnsettledWording(source)) {
+    status = 'unknown';
+    direction = 'unknown';
+  }
   const issues = [
+    ...(headingOnly ? ['booked-heading-only'] : []),
     ...money.amount.issues,
     ...money.observations.flatMap((observation) => observation.field.issues),
     ...Object.values(fields).flatMap((field) => field.issues),
@@ -626,15 +761,20 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
     ...(family === 'statement' && fields.dueDate.evidence === 'missing' ? ['due-date-unresolved'] : []),
     ...(authentication ? ['authentication-not-posting'] : []),
     ...(pending || pendingAnywhere ? ['pending-not-posting'] : []),
+    ...(selectedNonPosting || samePrincipalReturn ? ['unsettled-credit-not-posting'] : []),
     ...(cardSettlement ? ['settlement-adapter-required'] : []),
     ...(status === 'failed' ? ['failed-not-posting'] : []),
     ...(promotion ? ['promotion-not-posting'] : []),
   ];
-  return {
+
+  const event: UniversalBankEvent = {
     version: 1, decision, family, status, direction,
     amount: family === 'statement' || family === 'balance' ? missingUniversalField() : money.amount,
     statementTotal: money.statementTotal, minimumDue: money.minimumDue,
     balance: money.balance, creditLimit: money.creditLimit,
-    ...fields, observations: money.observations, issues: [...new Set(issues)],
+    ...fields,
+    ...(unresolvedReturnAccount ? { instrument: missingUniversalField<NonNullable<UniversalBankEvent['instrument']['value']>>() } : {}),
+    observations: money.observations, issues: [...new Set(issues)],
   };
+  return creditReviewOnly ? informationalCreditReview(source, event) : event;
 }

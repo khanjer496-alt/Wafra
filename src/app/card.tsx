@@ -62,13 +62,13 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
   // Side by side, each fact fits half the band: the other half and the gap are its inset.
   const factInset = large ? 0 : Math.ceil((width - 40) / 2 + Spacing.three / 2);
   // Card details as label · value rows; money values keep their own formatting.
-  const money = (fils: number, testID?: string) => <View testID={testID}><Money fils={fils} decimals type="smallBold" color={band.text} /></View>;
+  const money = (fils: number, testID?: string, decimals = true) => <View testID={testID}><Money fils={fils} decimals={decimals} type="smallBold" color={band.text} /></View>;
   const details: KeyValueRow[] = [
     ...(account.bankName ? [{ key: 'issuer', label: w.issuer, value: account.bankName }] : []),
     ...(account.last4 ? [{ key: 'ending', label: w.ending, value: `•• ${account.last4}` }] : []),
     ...(activity.figure ? [{ key: 'figure', label: w[activity.figure.label], value: money(activity.figure.fils, 'card-known-figure') }] : []),
     ...(account.cardType === 'credit' && account.creditLimitFils !== undefined
-      ? [{ key: 'limit', label: w.limit, value: money(account.creditLimitFils) }] : []),
+      ? [{ key: 'limit', label: w.limit, value: money(account.creditLimitFils, undefined, false) }] : []),
     ...(account.cardType === 'credit' && account.snapshotKind === 'limit' && account.snapshotFils !== undefined
       ? [{ key: 'available', label: w.available, value: money(account.snapshotFils) }] : []),
     ...(reported ? [{ key: 'reported', label: w.asOf, value: reported }] : []),
@@ -83,12 +83,12 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
         contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
         renderItem={({ item: row }) => <View>
           <ThemedText type="meta" themeColor="textSecondary">{shortDate(row.date)}</ThemedText>
-          <TransactionRow transaction={row} account={account} onPress={setEntry} merchantLinks={false} internal={activity.internal.has(row.id)} />
+          <TransactionRow transaction={row} account={account} onPress={setEntry} internal={activity.internal.has(row.id)} />
         </View>}
         ListEmptyComponent={<ThemedText type="small" themeColor="textSecondary">{w.empty}</ThemedText>} />
     </BandScaffold>
     <PeriodSheet visible={periodOpen} onClose={() => setPeriodOpen(false)} />
-    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} showMerchantLink={false} />
+    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
   </>;
   return <>
     <BandScaffold band="accounts" testID="card-screen" nav={nav} contentStyle={styles.content}
@@ -119,7 +119,7 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
         <ThemedText type="heading" accessibilityRole="header">{w.activity}</ThemedText>
         {activity.rows.length ? activity.rows.slice(0, 12).map(row => <View key={row.id}>
           <ThemedText type="meta" themeColor="textSecondary">{shortDate(row.date)}</ThemedText>
-          <TransactionRow transaction={row} account={account} onPress={setEntry} merchantLinks={false} internal={activity.internal.has(row.id)} />
+          <TransactionRow transaction={row} account={account} onPress={setEntry} internal={activity.internal.has(row.id)} />
         </View>) : <ThemedText type="small" themeColor="textSecondary">{w.empty}</ThemedText>}
         <EButton palette={band} variant="secondary" label={w.all} testID="card-all-transactions"
           onPress={() => router.push(`/card?id=${encodeURIComponent(account.id)}&all=1`)} />
@@ -133,7 +133,7 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
       </View>
     </BandScaffold>
     <PeriodSheet visible={periodOpen} onClose={() => setPeriodOpen(false)} />
-    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} showMerchantLink={false} />
+    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
   </>;
 }
 

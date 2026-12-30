@@ -1,0 +1,15 @@
+# "Not you? Click …": a real alert when the address is the bank's own, a trick when it is anybody else's.
+-|IN|INR|sms|VM-KVBANK|2000.00 INR||Your A/c XX4321 debited INR 2,000.00 on 10-Oct-26 09:12:40 * ATM-GANDHI NAGAR/SALEM * Avl Bal is INR 8,400.00. If not done by you, call 18601234567. Please visit https://www.kvb.co.in -KVB
+-|IN|INR|sms|VM-KVBANK|2000.00 INR||Your A/c XX4321 debited INR 2,000.00 on 10-Oct-26 09:12:40 * ATM-GANDHI NAGAR/SALEM * Avl Bal is INR 8,400.00. If not done by you, click https://www.kvb.co.in -KVB
+-|IN|INR|sms|AD-HDFCBK|550.00 INR|SWIGGY|Rs.550.00 spent on HDFC Bank Card x1234 at SWIGGY on 2026-10-10:12:30:11. Not U? Click https://hdfcbk.io/a/xyz12
+-|IN|INR|sms|AX-AXISBK|550.00 INR|SWIGGY|Spent INR 550.00 Axis Bank Card no. XX1234 10-10-26 12:30:11 SWIGGY Avl Limit: INR 45000. Not you? SMS BLOCK 1234 to 919951860002 or click https://axbk.io/abc
+-|IN|INR|sms|JD-ICICIB|550.00 INR|SWIGGY|INR 550.00 spent using ICICI Bank Card XX1234 on 10-Oct-26 on SWIGGY. Avl Limit: INR 45,000.00. If not you, call 1800 2662/SMS BLOCK 1234 to 9215676766 or click https://icicibank.com/block
+-|PH|PHP|sms|BDO|550.00 PHP|JOLLIBEE|You spent PHP550.00 at JOLLIBEE using BDO card 1234 on 10/10/26. Not you? Click https://www.bdo.com.ph/report
+-|ZA|ZAR|sms|FNB|550.00 ZAR|CHECKERS|FNB :-) R550.00 paid from cheq a/c..1234 @ Checkers. Ref . Avail R1234. 10Oct 12:30. Not you? Click www.fnb.co.za
+-|GB|GBP|sms|HSBC|45.60 GBP|TESCO|HSBC: £45.60 spent at TESCO with card ending 1234. Not you? Click www.hsbc.co.uk/fraud
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON. Not you? Click https://hsbc-help.com/stop
+0|US|USD|sms||||Your card has been charged $499.99 at BEST BUY. If this wasn't you click http://secure-verify.example/dispute
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON. Not you? Click https://atm.co.uk/stop
+0|IN|INR|sms|AD-HDFCBK|||Rs.55000.00 spent on HDFC Bank Card x1234 at AMAZON. Not U? Click https://hdfcbk.io.verify.example/a
+0|DE|EUR|sms|DKB|||DKB: Zahlung über 489,99 EUR an AMAZON. Nicht Sie? dkb-hilfe.de
+-|DE|EUR|sms|DKB|45.60 EUR|REWE|DKB: Kartenzahlung über 45,60 EUR bei REWE mit Karte 1234. Nicht Sie? www.dkb.de/sperren

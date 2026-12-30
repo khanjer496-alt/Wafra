@@ -93,6 +93,14 @@ for (const language of ['en', 'ar']) test(`card route preserves entry, period, a
   assert.ok(h.events.some(e => e[0] === 'state' && e[2] === true));
   assert.ok(text(tree).includes(language === 'ar' ? 'نشاط' : 'activity'));
 });
+test('a payment opened from a card page has the same way to its shop as anywhere else', () => {
+  for (const params of [{ id: 'credit' }, { id: 'credit', all: '1' }]) {
+    const { tree } = screen({ params, state: { accounts: [card], transactions: [tx('Netflix', 4000)] } });
+    const sheet = walk(tree).find(n => n.type === 'Boundary' && n.props.name === 'EntryDetailSheet');
+    assert.ok(sheet);
+    assert.notEqual(sheet.props.showMerchantLink, false, 'rows never open the shop, so the sheet has to');
+  }
+});
 test('card route rejects bank ids and shows empty-period state without losing navigation', () => {
   const missing = screen({ params: { id: 'enbd' } });
   assert.ok(text(missing.tree).includes('no longer available'));

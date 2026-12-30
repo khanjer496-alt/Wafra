@@ -22,6 +22,8 @@ type Instrument = NonNullable<TransferEvidence['counterparty']>;
 type Ownership = 'own' | 'external' | 'unknown' | null;
 type Basis = TransferMatch['basis'];
 const WINDOW_MS = 3 * 86_400_000;
+// How long an unanswered transfer waits: 30 days of bank activity after it (transferAnswerLapsed).
+const TRANSFER_ANSWER_WINDOW_MS = 30 * 86_400_000;
 // Evidence collisions must fail closed, without scanning a repeated-amount
 // bucket quadratically. This bounds *work*, not an arbitrary winning subset.
 const MAX_EVIDENCE_SCAN = 64;
@@ -95,11 +97,12 @@ export function isTransferMatch(value: unknown): value is TransferMatch {
 let passCache: {
   evidence: WeakMap<object, boolean>;
   decision: WeakMap<object, boolean>;
-  candidate: WeakMap<object, boolean>;
+  number: number;
 } | null = null;
+let passes = 0;
 
 function newPassCache(): NonNullable<typeof passCache> {
-  return { evidence: new WeakMap(), decision: new WeakMap(), candidate: new WeakMap() };
+  return { evidence: new WeakMap(), decision: new WeakMap(), number: ++passes };
 }
 
 function withPassCache<T>(work: () => T): T {
@@ -111,6 +114,15 @@ function withPassCache<T>(work: () => T): T {
     passCache = null;
   }
 }
+
+/**
+ * A synchronous READ-ONLY pass over rows that nothing mutates while it runs (the Transactions list's
+ * projection and its transfer-id sweep). Inside it the per-row transfer verdicts are computed once per row
+ * object instead of once per question asked about the row: the list asked up to five questions per row per
+ * pass, 15,000 rows long. The memo is dropped when the pass ends, exactly like the graph build's.
+ * What a row's own fields decide (`transferVerdict`) is remembered beyond the pass as well.
+ */
+export const withTransferRowCache: <T>(work: () => T) => T = withPassCache;
 
 function validatedInPass(cache: WeakMap<object, boolean> | undefined, value: unknown, validate: (value: unknown) => boolean): boolean {
   if (!cache || value === null || typeof value !== 'object') return validate(value);
@@ -166,26 +178,99 @@ const excludedFromTransfers = (tx: Transaction): boolean =>
   NON_TRANSFER_TITLE.test(tx.title) ||
   CARD_SETTLEMENT_TITLE.test(tx.title);
 
-export function isTransferCandidate(tx: Transaction): boolean {
-  const cache = passCache?.candidate;
-  if (!cache || tx === null || typeof tx !== 'object') return transferCandidateUncached(tx);
-  let candidate = cache.get(tx);
-  if (candidate === undefined) {
-    candidate = transferCandidateUncached(tx);
-    cache.set(tx, candidate);
+/**
+ * What one row's own fields say about it as a transfer, with the fields read.
+ *
+ * Every total asks this about every row (`countsInTotals` alone asks five
+ * times), and each screen walks the ledger several times: on a 15k-row ledger
+ * a new period on Home spent most of its half second here, repeating the same
+ * regex and evidence checks.
+ *
+ * Remembered per row object, and answered from memory only while all ten
+ * fields are identical to the ones it was computed from, so a row still being
+ * built (heal.ts edits its fresh copy) is judged again after each edit. The
+ * evidence and decision are compared by content too: comparing a handful of
+ * fields is far cheaper than validating them, and a correction inside one is
+ * never answered from memory. A pass, in which nothing is edited, compares
+ * them once.
+ */
+interface TransferVerdict {
+  type: unknown; title: unknown; category: unknown; source: unknown; smsKey: unknown; isTransfer: unknown;
+  cardPaymentSide: unknown; paymentFlowSide: unknown; evidence: unknown; decision: unknown;
+  evidenceFields: unknown[]; instrumentFields: unknown[]; decisionFields: unknown[];
+  /** The last pass that computed this or found the two still the same. */
+  pass: number;
+  candidate: boolean;
+  declined: boolean;
+  ownership: Ownership;
+  /** An own-account transfer, or one whose ownership nobody has confirmed: in no Spending or Income total. */
+  outsideTotals: boolean;
+}
+const transferVerdicts = new WeakMap<object, TransferVerdict>();
+
+// What the strict readers above look at, and nothing else: an unknown extra field decides nothing.
+const EVIDENCE_FIELDS = ['version', 'currency', 'attribution', 'reference', 'counterparty', 'explicitOwn', 'explicitExternal', 'sourceBank',
+  'sourceAccountKey', 'sourceKindAmbiguous', 'counterpartyName', 'endpointProof', 'postingForm', 'statement'] as const;
+const INSTRUMENT_FIELDS = ['last4', 'kind', 'bankIdentity'] as const;
+const DECISION_FIELDS = ['version', 'ownership', 'decidedAt', 'counterpartId'] as const;
+const NO_FIELDS: unknown[] = [];
+
+const fieldsOf = (value: unknown, names: readonly string[]): unknown[] => record(value) ? names.map((name) => value[name]) : NO_FIELDS;
+/** Only for the very object the fields were read from; anything but an object has none to edit. */
+function sameFields(value: unknown, names: readonly string[], fields: unknown[]): boolean {
+  if (!record(value)) return true;
+  for (let i = 0; i < names.length; i++) if (value[names[i]!] !== fields[i]) return false;
+  return true;
+}
+const instrumentOf = (evidence: unknown): unknown => record(evidence) ? evidence.counterparty : undefined;
+
+function transferVerdict(tx: Transaction): TransferVerdict {
+  const row = tx as TransferRow;
+  const known = transferVerdicts.get(tx);
+  if (known !== undefined && known.type === tx.type && known.title === tx.title && known.category === tx.category &&
+    known.source === tx.source && known.smsKey === tx.smsKey && known.isTransfer === tx.isTransfer &&
+    known.cardPaymentSide === tx.cardPaymentSide && known.paymentFlowSide === tx.paymentFlowSide &&
+    known.evidence === row.transferEvidence && known.decision === row.transferDecision) {
+    const pass = passCache?.number ?? 0;
+    if (pass !== 0 && known.pass === pass) return known;
+    if (sameFields(row.transferEvidence, EVIDENCE_FIELDS, known.evidenceFields) &&
+      sameFields(instrumentOf(row.transferEvidence), INSTRUMENT_FIELDS, known.instrumentFields) &&
+      sameFields(row.transferDecision, DECISION_FIELDS, known.decisionFields)) {
+      known.pass = pass;
+      return known;
+    }
   }
-  return candidate;
+  const candidate = readTransferCandidate(tx);
+  const declined = decisionOf(row)?.ownership === 'none';
+  const ownership = candidate ? readTransferOwnership(tx) : null;
+  const verdict: TransferVerdict = {
+    type: tx.type, title: tx.title, category: tx.category, source: tx.source, smsKey: tx.smsKey, isTransfer: tx.isTransfer,
+    cardPaymentSide: tx.cardPaymentSide, paymentFlowSide: tx.paymentFlowSide,
+    evidence: row.transferEvidence, decision: row.transferDecision,
+    evidenceFields: fieldsOf(row.transferEvidence, EVIDENCE_FIELDS),
+    instrumentFields: fieldsOf(instrumentOf(row.transferEvidence), INSTRUMENT_FIELDS),
+    decisionFields: fieldsOf(row.transferDecision, DECISION_FIELDS),
+    pass: passCache?.number ?? 0,
+    candidate, declined, ownership,
+    outsideTotals: (!declined && (ownership === 'own' || (ownership === null && tx.isTransfer === true))) ||
+      (candidate && ownership === 'unknown'),
+  };
+  transferVerdicts.set(tx, verdict);
+  return verdict;
 }
 
-function transferCandidateUncached(tx: Transaction): boolean {
+export function isTransferCandidate(tx: Transaction): boolean {
+  return transferVerdict(tx).candidate;
+}
+
+function readTransferCandidate(tx: Transaction): boolean {
   const row = tx as TransferRow;
   if ((tx.type !== 'income' && tx.type !== 'expense') || typeof tx.title !== 'string') return false;
   // The person's choice remains authoritative after a parser/category edit,
   // and must stay reachable so they can undo it from the same review surface.
   if (decisionOf(row)) return true;
-  if (excludedFromTransfers(tx)) return false;
-  if (manual(tx)) return tx.isTransfer === true || decisionOf(row) !== undefined;
-  return evidenceOf(row) !== undefined || decisionOf(row) !== undefined || STRUCTURAL.test(tx.title.trim());
+  const possible = manual(tx) ? tx.isTransfer === true : evidenceOf(row) !== undefined || STRUCTURAL.test(tx.title.trim());
+  return possible && !excludedFromTransfers(tx);
 }
 
 /**
@@ -225,12 +310,42 @@ export function isTransferInertTransaction(tx: Transaction): boolean {
 
 /** The person said this row is not a transfer. It stays a candidate only so Undo is reachable. */
 export function transferDeclined(tx: Transaction): boolean {
-  return decisionOf(tx as TransferRow)?.ownership === 'none';
+  return transferVerdict(tx).declined;
+}
+
+/**
+ * An unanswered transfer Wafra stopped asking about: ownership still unknown,
+ * and `normalizeTransferLinks` found it more than 30 days older than the
+ * ledger's newest bank activity. Wafra stops asking about it: it leaves the
+ * review queue and the waiting count. Totals do not change: like any transfer
+ * of unknown ownership it stays out of Spending, Income and Net until the
+ * person answers it from its entry, and an answer counts as always.
+ */
+export function transferAnswerLapsed(tx: Transaction): boolean {
+  return tx.transferAnswerLapsed === true && isTransferCandidate(tx) && transferOwnership(tx) === 'unknown';
+}
+
+/**
+ * A transfer Wafra is still asking about: a candidate whose ownership is
+ * unknown and whose question has not lapsed. Totals do not read this (every
+ * unknown transfer stays out of them until answered); only the question does.
+ */
+export function transferAwaitsAnswer(tx: Transaction): boolean {
+  return isTransferCandidate(tx) && transferOwnership(tx) === 'unknown' && tx.transferAnswerLapsed !== true;
+}
+
+/** `isTransfer(tx) || (isTransferCandidate(tx) && transferOwnership(tx) === 'unknown')`, asked once: every total asks it of every row. */
+export function transferOutsideTotals(tx: Transaction): boolean {
+  return transferVerdict(tx).outsideTotals;
 }
 
 /** Row-local ownership only. Persisted links require the ledger-aware reconciler. */
 export function transferOwnership(tx: Transaction): Ownership {
-  if (!isTransferCandidate(tx)) return null;
+  return transferVerdict(tx).ownership;
+}
+
+/** Of a candidate. */
+function readTransferOwnership(tx: Transaction): Ownership {
   const decision = decisionOf(tx);
   if (decision) return decision.ownership === 'none' ? null : decision.ownership;
   if (evidenceOf(tx)?.explicitExternal === true) return 'external';
@@ -404,6 +519,7 @@ function* knownTransferCounterpartiesSteps(
       sourceTime(tx) === undefined ? undefined : `clock:${sourceTime(tx)}`;
   for (const tx of rows.values()) {
     if (++steps % YIELD_EVERY === 0) yield;
+    if (observations.get(tx.accountId)?.size === 2) continue;
     const account = byId.get(tx.accountId), capture = tx.captureInstrument;
     const evidence = evidenceOf(tx), source = sourceOf(tx);
     if (duplicateIds.has(tx.id) || tx.userEdited || manual(tx) || !source || !account ||
@@ -420,7 +536,7 @@ function* knownTransferCounterpartiesSteps(
           (evidence.sourceBank && bankKey(evidence.sourceBank) !== bankKey(capture.bankIdentity)))) ||
         !minor(tx.amountFils)) continue;
     const sources = observations.get(account.id) ?? new Set<string>();
-    if (sources.size < 2) sources.add(source);
+    sources.add(source);
     observations.set(account.id, sources);
   }
   const result = new Map<string, Account>();
@@ -514,8 +630,9 @@ function* contextSteps(transactions: Transaction[], accounts: Account[]): Genera
     if (duplicateIds.has(tx.id) || tx.userEdited || (tx.source !== 'sms' && !tx.smsKey)) continue;
     const account = accountById.get(tx.accountId);
     const capture = tx.captureInstrument;
+    if (account?.kind !== 'bank' || capture?.kind !== 'account') continue;
     const key = instrumentKey(capture);
-    if (account?.kind === 'bank' && capture?.kind === 'account' && key === accountKeys.get(account.id)) {
+    if (key === accountKeys.get(account.id)) {
       observedBankAccounts.add(key!);
     }
   }
@@ -745,6 +862,7 @@ function uniqueObservedPairs(
 }
 
 function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, secondary: Set<string>): Generator<void, Map<string, string>, void> {
+  if (!pending.size) return new Map();
   let steps = 0;
   const rows: ObservedRow[] = [];
   const receipts: ObservedRow[] = [];
@@ -761,7 +879,8 @@ function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, second
   }
   const pairs = uniqueObservedPairs(rows, 86_400_000, (a, b) => {
     const debit = a.credit ? b : a, receipt = a.credit ? a : b;
-    if (a.credit === b.credit || debit.tx.type !== 'expense' || debit.tx.accountId === receipt.tx.accountId) return false;
+    if (a.credit === b.credit || debit.tx.type !== 'expense' || debit.tx.accountId === receipt.tx.accountId ||
+        (receipt.tx.cashOutAccountId && receipt.tx.cashOutAccountId !== debit.tx.accountId)) return false;
     const cp = evidenceOf(debit.tx)?.counterparty;
     return !!cp && (cp.kind === 'unknown' || cp.kind === 'credit') && cp.last4 === receipt.tx.captureInstrument?.last4 &&
       (!cp.bankIdentity || bankIdentityForName(cp.bankIdentity) === receipt.bank);
@@ -787,7 +906,9 @@ function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, second
   }
   const implicitPairs = uniqueObservedPairs(implicitRows, 5 * 60_000, (a, b) => {
     const debit = a.credit ? b : a, receipt = a.credit ? a : b;
-    return a.credit !== b.credit && debit.tx.type === 'expense' &&
+    // A notification alone never identifies a funding bank by coincidence.
+    return !receipt.tx.cardPaymentNotifications && !receipt.tx.cashOutAccountId &&
+      a.credit !== b.credit && debit.tx.type === 'expense' &&
       debit.tx.accountId !== receipt.tx.accountId && debit.bank !== receipt.bank;
   });
   for (const [id, counterpartId] of implicitPairs) {
@@ -862,6 +983,7 @@ function* observedOwnedTransferPairsSteps(
   secondary: Set<string>,
   cardPairs: Map<string, string>,
 ): Generator<void, Map<string, string>, void> {
+  if (!pending.size) return new Map();
   let steps = 0;
   const pairedReceipts = new Set(cardPairs.values());
   const rows: OwnedTransferObservation[] = [];
@@ -916,6 +1038,22 @@ function* observedOwnedTransferPairsSteps(
 const BALANCE_PAIR_WINDOW_MS = 3 * 60_000;
 const BALANCE_PAIR_DEBIT_TITLE = /^(?:account debit|outgoing transfer|own account transfer)$/i;
 const BALANCE_PAIR_CREDIT_TITLE = /^(?:incoming transfer|account credit|own account transfer)$/i;
+
+// An empty internal-id receipt alone does not rule out external transfers or
+// pending suggestions. Even a non-candidate can pair via its balance trail.
+const possibleActivity = new WeakMap<readonly Transaction[], boolean>();
+export function mayHaveTransferActivity(transactions: readonly Transaction[]): boolean {
+  const cached = possibleActivity.get(transactions);
+  if (cached !== undefined) return cached;
+  const possible = transactions.some(tx => {
+    if (tx.isTransfer || tx.transferEvidence || tx.transferDecision || tx.transferMatch || isTransferCandidate(tx)) return true;
+    if (manual(tx) || (tx.statedBalanceFils === undefined && typeof tx.raw !== 'string')) return false;
+    return (tx.type === 'expense' ? BALANCE_PAIR_DEBIT_TITLE : BALANCE_PAIR_CREDIT_TITLE).test(tx.title.trim());
+  });
+  possibleActivity.set(transactions, possible);
+  return possible;
+}
+
 const STATED_ACCOUNT_BALANCE =
   /\b(?:avl|avail|available)\.?\s+(?:account\s+|a\/c\s+)?bal(?:ance)?\.?\s*(?:is|:)?\s*(?:[A-Z]{3}\.?\s*)?(-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?!\d)/i;
 // "debited from your account" / "credited to your account" are the legs
@@ -939,8 +1077,9 @@ function* balanceProvenOwnPairsSteps(ctx: Context, taken: (id: string) => boolea
     if (ctx.duplicateIds.has(tx.id) || (tx.source !== 'sms' && !tx.smsKey) || !minor(tx.amountFils)) continue;
     const balance = Number.isSafeInteger(tx.statedBalanceFils) ? tx.statedBalanceFils
       : statedAccountBalance((tx as TransferRow & { raw?: unknown }).raw);
+    if (balance === undefined) continue;
     const at = sourceTime(tx);
-    if (balance === undefined || at === undefined) continue;
+    if (at === undefined) continue;
     const list = trail.get(tx.accountId) ?? [];
     list.push({ tx, at, balance });
     trail.set(tx.accountId, list);
@@ -1009,6 +1148,7 @@ function* balanceProvenOwnPairsSteps(ctx: Context, taken: (id: string) => boolea
 
 function* suggestObservedPairsSteps(ctx: Context, pending: Set<string>, internal: Set<string>, secondary: Set<string>,
   cardPairs: Map<string, string>, byId: Map<string, TransferAssessment>): Generator<void, void, void> {
+  if (!pending.size) return;
   let steps = 0;
   const pairedReceipts = new Set(cardPairs.values());
   const rows: ObservedRow[] = [];
@@ -1124,7 +1264,7 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
   // accounts are in the user's ledger, the amount/currency signature matches,
   // and the timestamps must be within five minutes. Ambiguity leaves every row
   // untouched and reviewable by stronger evidence later.
-  {
+  if (internalIds.size && unresolvedIds.size) {
     const ownRows: TransferRow[] = [];
     const unresolvedRows: TransferRow[] = [];
     const movementTime = (tx: Transaction): number | undefined => {
@@ -1141,6 +1281,7 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
     ]);
     for (const tx of ctx.rows.values()) {
       if (++steps % YIELD_EVERY === 0) yield;
+      if (!internalIds.has(tx.id) && !unresolvedIds.has(tx.id)) continue;
       if (!minor(tx.amountFils) || movementTime(tx) === undefined ||
           !eligibleAccount(ctx.accounts.get(tx.accountId))) continue;
       // Only row-local explicit ownership may seed this automatic absorption.
@@ -1431,6 +1572,13 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
     const status = byId.get(txId)?.status;
     if (status === 'likely-own' || status === 'likely-card-repayment') pendingIds.add(txId);
   }
+  // A lapsed question is not asked again: its assessment stays (pairing and
+  // the entry sheet still read it), but it leaves the review queue.
+  for (const txId of pendingIds) {
+    if (++steps % YIELD_EVERY === 0) yield;
+    const tx = ctx.rows.get(txId);
+    if (tx && transferAnswerLapsed(tx)) pendingIds.delete(txId);
+  }
   const groups = new Map<string, TransferReviewGroup>();
   for (const txId of pendingIds) {
     if (++steps % YIELD_EVERY === 0) yield;
@@ -1471,8 +1619,13 @@ function remember(transactions: Transaction[], accounts: Account[], result: Tran
   previous = { transactions, accounts, result };
   previousWrites += 1;
 }
+/** Read a graph already built during normalization without starting a new one. */
+export function cachedTransferGraph(transactions: Transaction[], accounts: Account[]): TransferReconciliationResult | undefined {
+  return previous?.transactions === transactions && previous.accounts === accounts ? previous.result : undefined;
+}
 function memoizedReconcile(transactions: Transaction[], accounts: Account[], ctx?: Context): TransferReconciliationResult {
-  if (previous?.transactions === transactions && previous.accounts === accounts) return previous.result;
+  const cached = cachedTransferGraph(transactions, accounts);
+  if (cached) return cached;
   const result = withPassCache(() => reconcile(ctx ?? context(transactions, accounts)));
   remember(transactions, accounts, result);
   return result;
@@ -1483,7 +1636,7 @@ export function reconcileTransfers(transactions: Transaction[], accounts: Accoun
 }
 
 /** A graph build that runs in slices; see `beginTransferReconciliation`. */
-export interface SlicedTransferReconciliation {
+interface SlicedTransferReconciliation {
   /**
    * Run for about `sliceMs` (at least one step), then stop at the next yield.
    * Returns the result once the build has finished, otherwise undefined.
@@ -1503,8 +1656,7 @@ export interface SlicedTransferReconciliation {
  * throws fails the build: every later step throws the same error.
  */
 export function beginTransferReconciliation(transactions: Transaction[], accounts: Account[]): SlicedTransferReconciliation {
-  const memoised = (): TransferReconciliationResult | undefined =>
-    previous?.transactions === transactions && previous.accounts === accounts ? previous.result : undefined;
+  const memoised = () => cachedTransferGraph(transactions, accounts);
   const known = memoised();
   if (known) return { step: () => known };
   const writesAtStart = previousWrites;
@@ -1564,10 +1716,74 @@ export function reconciliationInternalIds(result: TransferReconciliationResult):
  * Durable receipt for persisted ledgers already normalized by the current
  * transfer-link semantics. Increment when matching/link semantics or the
  * persisted derived receipt changes and existing saved ledgers need one pass.
+ * 3: unanswered transfers older than the answer window lapse
+ * (`transferAnswerLapsed`), so a saved ledger gets that pass once on upgrade.
  */
-export const TRANSFER_NORMALIZATION_VERSION = 2;
+export const TRANSFER_NORMALIZATION_VERSION = 3;
 
-/** Never changes amounts, routing, type, IDs or legacy transfer flags. */
+/**
+ * Statuses whose ownership nothing has settled, so the row can lapse. Unlike
+ * transfer-activity's UNCONFIRMED_STATUSES it includes a likely card
+ * repayment (queued, though Transfers does not list it) and leaves out
+ * counterpart-missing (an explicit own transfer, already settled).
+ */
+const UNSETTLED_STATUSES: ReadonlySet<TransferAssessment['status']> =
+  new Set(['ownership-unknown', 'ambiguous', 'likely-own', 'likely-card-repayment']);
+
+/**
+ * The day before which an unanswered transfer lapses: 30 days before the
+ * newest bank activity in the ledger. The clock is when the newest bank or
+ * statement row was received (its source time), never a row's editable date
+ * or the device clock now, so an edited or misread date cannot close every
+ * question and the same ledger always gives the same answer. A receipt clock
+ * more than two days after the row's own date (a phone set to a wrong year,
+ * a restored backup from one) is held to that date plus two days, so one bad
+ * clock cannot close every question either.
+ */
+function transferAnswerCutoff(transactions: readonly Transaction[]): string | undefined {
+  let newest: number | undefined;
+  for (const tx of transactions) {
+    if (manual(tx)) continue;
+    const received = sourceTime(tx);
+    // Clamping can only lower this clock. A later row can still be newer,
+    // even if its posting date is earlier, so keep checking every clock.
+    if (received === undefined || (newest !== undefined && received <= newest)) continue;
+    const date = tx.date;
+    const day = typeof date === 'string' ? Date.parse(`${date}T00:00:00Z`) : NaN;
+    const at = Number.isFinite(day) ? Math.min(received, day + 2 * 86_400_000) : received;
+    if (newest === undefined || at > newest) newest = at;
+  }
+  return newest === undefined ? undefined : new Date(newest - TRANSFER_ANSWER_WINDOW_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Whether adding `added` to `transactions` moves the answer window past a
+ * transfer that still waits, so the import must take the canonical path that
+ * marks it (the incremental capture fast path skips normalizeTransferLinks).
+ * The cutoff moves a day at a time, and every row before the old cutoff was
+ * already settled by an earlier pass, so only the rows of the days it moved
+ * over are read.
+ */
+export function transferAnswersLapseWith(transactions: readonly Transaction[], added: readonly Transaction[]): boolean {
+  const before = transferAnswerCutoff(transactions);
+  const moved = transferAnswerCutoff(added);
+  if (moved === undefined || (before !== undefined && moved <= before)) return false;
+  return transactions.some(tx => typeof tx.date === 'string' && tx.date < moved &&
+    (before === undefined || tx.date >= before) && transferAwaitsAnswer(tx));
+}
+
+/**
+ * Never changes amounts, routing, type, IDs or legacy transfer flags.
+ *
+ * Also closes stale questions: an unanswered transfer (ownership unknown, no
+ * decision, nothing settling it, a unique id) dated before
+ * `transferAnswerCutoff` gets `transferAnswerLapsed`. A history import of
+ * years of alerts therefore asks only about its last month, and a live
+ * transfer is asked about for a month. A row the person answered is never
+ * marked; an answer outranks a mark, and Undo returns the row to it. The mark
+ * is removed once evidence settles the row (its other leg arrives, say) or
+ * its id stops being unique, so it never outlives the question it closed.
+ */
 export function normalizeTransferLinks(transactions: Transaction[], accounts: Account[]): Transaction[] {
   return withPassCache(() => normalizeTransferLinksInPass(transactions, accounts));
 }
@@ -1575,10 +1791,15 @@ export function normalizeTransferLinks(transactions: Transaction[], accounts: Ac
 function normalizeTransferLinksInPass(transactions: Transaction[], accounts: Account[]): Transaction[] {
   const ctx = context(transactions, accounts);
   const result = memoizedReconcile(transactions, accounts, ctx);
+  const answerCutoff = transferAnswerCutoff(transactions);
   let changed = false;
   const next = transactions.map((transaction): Transaction => {
     const tx = transaction as TransferRow;
     const assessment = result.byId.get(tx.id);
+    const unsettled = !!assessment && UNSETTLED_STATUSES.has(assessment.status) && !ctx.duplicateIds.has(tx.id);
+    const lapses = answerCutoff !== undefined && unsettled && typeof tx.date === 'string' && tx.date < answerCutoff &&
+      transferAwaitsAnswer(tx);
+    const unlapses = tx.transferAnswerLapsed === true && !decisionOf(tx) && !unsettled;
     const counterpart = assessment?.counterpartId ? ctx.rows.get(assessment.counterpartId) : undefined;
     const decision = decisionOf(tx);
     let nextDecision = decision;
@@ -1598,10 +1819,13 @@ function normalizeTransferLinksInPass(transactions: Transaction[], accounts: Acc
     const sameMatch = match === tx.transferMatch || (isTransferMatch(tx.transferMatch) && !!match &&
       match.counterpartId === tx.transferMatch.counterpartId && match.basis === tx.transferMatch.basis &&
       match.signature === tx.transferMatch.signature && match.counterpartSignature === tx.transferMatch.counterpartSignature);
-    if (sameDecision && sameMatch) return transaction;
+    if (sameDecision && sameMatch && !lapses && !unlapses) return transaction;
     changed = true;
-    const { transferMatch: _oldMatch, transferDecision: _oldDecision, ...kept } = tx;
-    return { ...kept, ...(nextDecision ? { transferDecision: nextDecision } : {}), ...(match ? { transferMatch: match } : {}) };
+    const { transferMatch: _oldMatch, transferDecision: _oldDecision, ...rest } = tx;
+    const { transferAnswerLapsed: _oldMark, ...unmarked } = rest;
+    const kept = unlapses ? unmarked : rest;
+    return { ...kept, ...(nextDecision ? { transferDecision: nextDecision } : {}), ...(match ? { transferMatch: match } : {}),
+      ...(lapses ? { transferAnswerLapsed: true as const } : {}) };
   });
   return changed ? next : transactions;
 }

@@ -80,9 +80,18 @@ for(const language of ['en','ar']) {
 }
 test('centralized reference translations have equal, nonempty EN/AR keys',()=>{
  const h=createHarness();const tables=h.deps['@/lib/reference-copy'];
- assert.equal(Object.keys(tables).length,7);
+ assert.deepEqual(Object.keys(tables).sort(), [
+  'accountGroupsCopy', 'entryDetailCopy', 'homeSummaryCopy', 'limitSheetCopy',
+  'paymentAgendaCopy', 'periodSheetCopy', 'spendingCopy', 'spendingTrendsCopy',
+ ]);
  for(const[name,table]of Object.entries(tables)){
   assert.deepEqual(Object.keys(table.en).sort(),Object.keys(table.ar).sort(),name);
-  for(const value of Object.values(table.ar))assert.match(typeof value==='function'?value(2):value,/[\u0600-\u06ff]/);
+  assert.ok(Object.keys(table.en).length > 0, name);
+  for (const [key, en] of Object.entries(table.en)) {
+   const ar = table.ar[key];
+   assert.equal(typeof en, typeof ar, `${name}.${key}`);
+   assert.match(typeof en === 'function' ? en(2, 3) : en, /\S/, `${name}.en.${key}`);
+   assert.match(typeof ar === 'function' ? ar(2, 3) : ar, /[\u0600-\u06ff]/, `${name}.ar.${key}`);
+  }
  }
 });

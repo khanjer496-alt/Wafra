@@ -39,12 +39,14 @@ test('a credit card row leads with the bank figure and puts the open statement o
   const tree = h.render('wallet');
   const row = text(byId(tree, 'wallet-card-credit'));
   assert.match(row, /2,800\.00/);
-  assert.match(row, /owed/);
-  assert.match(text(byId(tree, 'wallet-status-credit')), /Statement left AED 2,800(\.00)? · due 10 Sept?/);
+  // The group heading says what the figure is; the row still speaks it whole.
+  assert.match(text(byId(tree, 'account-group-credit')), /Credit cards · owed/);
+  assert.match(byId(tree, 'wallet-account-credit')?.props.accessibilityLabel
+    ?? walk(byId(tree, 'wallet-card-credit')).map((n) => n.props?.accessibilityLabel).filter(Boolean).join(' '), /2,800\.00[\s\S]*owed|owed[\s\S]*2,800\.00/);
+  assert.match(text(byId(tree, 'wallet-status-credit')), /AED 2,800\.00 due 10 Sept?/);
   assert.equal(byId(tree, 'wallet-mark-paid-credit'), undefined);
   assert.doesNotMatch(text(tree), /Pay in full|Pay minimum|Mark paid/);
-  // One "owed" figure, never a second one for the statement.
-  assert.equal((row.match(/owed/g) ?? []).length, 1);
+  assert.doesNotMatch(row, /owed/, 'said once, in the heading');
 });
 
 test('a settled statement says paid beside the bank figure, never "AED 0.00 owed"', () => {
@@ -63,8 +65,15 @@ test('with a limit the user entered, quoted headroom becomes the used figure', (
   const tree = h.render('wallet');
   const row = text(byId(tree, 'wallet-card-credit'));
   assert.match(row, /2,800\.00/);
-  assert.match(row, /used/);
   assert.doesNotMatch(row, /owed/);
+  assert.match(text(byId(tree, 'account-group-credit')), /Credit cards · used/);
+  // Two cards whose figures mean different things: each row says which.
+  h.state.accounts = [...h.state.accounts,
+    { id: 'other', name: 'Other card', kind: 'card', cardType: 'credit', bankName: 'ADCB', last4: '2222', openingFils: 0, snapshotKind: 'outstanding', snapshotFils: 50000, snapshotTs: Date.parse('2026-09-05T12:00:00Z') }];
+  const mixed = h.render('wallet');
+  assert.doesNotMatch(text(byId(mixed, 'account-group-credit')), /Credit cards ·/);
+  assert.match(text(byId(mixed, 'wallet-status-credit')), /used/);
+  assert.match(text(byId(mixed, 'wallet-status-other')), /owed/);
 });
 
 test('a quiet account offers Update balance and Hide inline', () => {
@@ -98,8 +107,12 @@ test('a debit card is a card with no balance, and balances count only accounts t
   assert.match(row, /Debit card · uses ADCB/);
   assert.doesNotMatch(row, /no balance|—/i);
   assert.ok(byId(tree, 'account-group-debit'));
-  assert.match(text(byId(tree, 'wallet-coverage-chip')), /3 of 3 balances recorded/);
-  assert.match(text(byId(tree, 'wallet-cards-apart-chip')), /1 credit card, shown on its own/);
+  // Coverage is said only when the figure leaves an account out.
+  assert.equal(byId(tree, 'wallet-coverage'), undefined, 'every balance is in the figure');
+  const { BalanceOverview } = h.deps['@/components/wallet/balance-overview'];
+  const partial = BalanceOverview({ balanceCoverageText: '3 of 4 balances recorded', balanceFils: 100, knownBalanceCount: 3,
+    activeSourceCount: 4, sourceNote: '', language: 'en', palette: h.deps['@/hooks/use-band'].useBand('accounts'), onAddAccount() {} });
+  assert.match(text(byId(partial, 'wallet-coverage')), /3 of 4 balances recorded/);
 });
 
 test('Add activity lists statement import, add by hand and paste, each to an existing screen', () => {

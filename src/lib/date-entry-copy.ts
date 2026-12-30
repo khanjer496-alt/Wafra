@@ -1,0 +1,31 @@
+/** The words around entering a date, the same in every form. */
+export const dateEntryCopy = {
+  en: {
+    any: 'Any date',
+    choose: 'Choose a date',
+    none: 'No date',
+    remove: 'Remove date',
+    another: 'Another date',
+    done: 'Done',
+    calendarHint: 'Shows the calendar.',
+    impossible: 'This date does not exist. Check the day, month and year.',
+    unfinished: 'Write the year, month and day, like 2026-09-30.',
+    tooLate: 'Choose today or an earlier day.',
+    reversed: 'The end date is before the start date.',
+    dayOfMonth: 'Enter a day from 1 to 31.',
+  },
+  ar: {
+    any: 'أي تاريخ',
+    choose: 'اختر تاريخًا',
+    none: 'بلا تاريخ',
+    remove: 'إزالة التاريخ',
+    another: 'تاريخ آخر',
+    done: 'تم',
+    calendarHint: 'يعرض التقويم.',
+    impossible: 'هذا التاريخ غير موجود. راجع اليوم والشهر والسنة.',
+    unfinished: 'اكتب السنة ثم الشهر ثم اليوم، مثل 2026-09-30.',
+    tooLate: 'اختر اليوم أو يومًا قبله.',
+    reversed: 'تاريخ النهاية قبل تاريخ البداية.',
+    dayOfMonth: 'أدخل يومًا من 1 إلى 31.',
+  },
+} as const;

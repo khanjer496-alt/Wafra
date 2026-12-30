@@ -1,5 +1,5 @@
 'use strict';
-// "Auto-add alerts from unverified bank formats" is one setting on both
+// "Add new kinds of bank alerts automatically" is one setting on both
 // platforms. iPhone live capture used to build its parser session with the
 // policy hard-disabled, so on iOS the switch did nothing. It now runs the SAME
 // unproven-format path Android's SMS scan runs (LaunchAlertSession
@@ -16,7 +16,7 @@ const local = load('@/lib/local-message-record');
 const { createLaunchAlertSession } = load('@/lib/launch-alert-parser');
 const { createIosLocalCaptureCoordinator } = load('@/lib/ios-local-capture');
 const { materializeImportBatch, applyMaterializedImportBatch } = load('@/lib/ledger-import');
-const { admitPreparedReviewAlerts, emptyAlertReviewTray } = load('@/lib/alert-review-tray');
+const { admitPreparedReviewAlerts, emptyAlertReviewTray, reviewRetentionReceipts } = load('@/lib/alert-review-tray');
 
 const NOW = Date.parse('2026-10-14T12:00:00.000Z');
 const OBSERVED = '2026-10-14T11:00:00.000Z';
@@ -89,8 +89,8 @@ for (const [name, body, sender] of NEVER) {
 test('a record with no sender is decided exactly as Android decides a blank sender', () => {
   policy.setBestEffortAutoPostEnabled(true);
   const session = () => createLaunchAlertSession({ overrides: {}, bestEffort: { enabled: true, country: 'US' } });
-  const credit = 'USD 500.00 has been credited to your account. Thank you for banking with us.';
-  for (const body of [PURCHASE, credit]) {
+  const credit = 'USD 500.00 has been credited to your account.';
+  for (const body of [PURCHASE, credit, `${credit} Thank you for banking with us.`]) {
     const s = session();
     const blank = s.parseUnproven(body, '', s.inspect(body, ''), Date.parse(OBSERVED));
     const outcome = decide(body, 'Wafra Automation', true).outcome;
@@ -117,10 +117,10 @@ test('an AED ledger is unchanged: UAE formats stay proven, never best-effort', (
 
 // ── the drain reads the persisted setting ──────────────────────────────────
 
-async function drain(text, sender, enabled) {
+async function drain(text, sender, enabled, merchantOverrides = {}) {
   policy.setBestEffortAutoPostEnabled(enabled);
   let state = { hydrated: true, onboarded: true, accounts: [], transactions: [], budgets: [], bills: [], goals: [],
-    cardDues: [], accountHints: {}, merchantOverrides: {}, reviewTray: emptyAlertReviewTray(), lastScanTs: 0,
+    cardDues: [], accountHints: {}, merchantOverrides, reviewTray: emptyAlertReviewTray(), lastScanTs: 0,
     parserVersion: 0, marketId: 'ZZ', monthStartDay: 1, privateMode: false, captureOptOut: false,
     ledgerMoney: { schemaVersion: 2, currency: 'USD', exponent: 2 }, localCaptureQualifications: [], notSubscriptions: [] };
   let queue = [{ id: uuid(9), serialized: record(text, sender, uuid(9)) }];
@@ -145,11 +145,11 @@ async function drain(text, sender, enabled) {
         state = applyMaterializedImportBatch(state, m);
         return { ids: m.transactions.map((t) => t.id), qualificationIds: [], durable: Promise.resolve() };
       },
-      stageReviewAlerts: (items) => {
-        const batch = admitPreparedReviewAlerts(emptyAlertReviewTray(), items, NOW);
+      stageReviewAlerts: (items, _qualifications, _bindings, mode) => {
+        const batch = admitPreparedReviewAlerts(emptyAlertReviewTray(), items, NOW, mode);
         const admitted = batch.outcomes.filter((o) => o === 'admitted').length;
         reviews += admitted;
-        return { admitted, qualificationIds: [], durable: Promise.resolve() };
+        return { admitted, qualificationIds: [], durable: Promise.resolve(), retention: () => reviewRetentionReceipts(batch.state, items, NOW) };
       },
     },
     now: () => NOW,
@@ -176,10 +176,18 @@ test('the iPhone drain honours the Settings switch both ways', async () => {
   policy.setBestEffortAutoPostEnabled(true);
 });
 
+test('a category rule made under the shop\'s old name reaches the row, though the planner never gets the text', async () => {
+  const text = 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET 048812.';
+  const [plain] = (await drain(text, 'CHASE', true)).state.transactions;
+  assert.deepEqual([plain.title, plain.category], ['NORTH STAR MARKET', 'groceries']);
+  const [ruled] = (await drain(text, 'CHASE', true, { 'expense:north star market 048812': 'education' })).state.transactions;
+  assert.deepEqual([ruled.title, ruled.category, !!ruled.bestEffort, ruled.raw], ['NORTH STAR MARKET', 'education', true, undefined]);
+});
+
 // The iPhone Messages automation fires on EVERY text, including iMessages
 // and contacts, which an Android SMS scan never shows the policy. So on
-// iPhone an unverified format auto-adds only from a bank-style sender ID (a
-// known institution sender, or a carrier short code) and never from a
+// iPhone an unverified format auto-adds only from a name a bank or a wallet
+// writes under, or a carrier short code (text-sender.ts), and never from a
 // person, a phone number or an e-mail address; and never a forwarded body or
 // a call-this-number lure. They wait in Review instead.
 const PLAIN = 'Your card ending 4421 was charged USD 240.86 at BEST BUY.';

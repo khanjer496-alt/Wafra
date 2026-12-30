@@ -65,13 +65,13 @@ test('E copy: every Arabic line is Arabic and every English line is not', () => 
   walk(ONBOARDING_E_COPY.en, ONBOARDING_E_COPY.ar, 'copy');
 });
 
-test('E copy: Arabic counts agree with their nouns', () => {
+test('E copy: the free path never restarts the clock and Arabic counts agree with their nouns', () => {
   const { ar, en } = ONBOARDING_E_COPY;
-  assert.equal(en.startFree(3), 'Start the free 3 days');
-  assert.equal(en.startFree(1), 'Start the free day');
+  assert.equal(en.keepFree, 'Continue for free');
+  assert.equal(en.continueFree, 'Continue without Pro');
   assert.equal(en.trialEnd(3), 'Within 3 days', 'trialDaysLeft rounds up, so never an exact count');
-  assert.equal(ar.startFree(3), 'ابدأ 3 أيام مجانية');
-  assert.equal(ar.startFree(2), 'ابدأ اليومين المجانيين');
+  assert.equal(ar.keepFree, 'المتابعة مجاناً');
+  assert.equal(ar.continueFree, 'المتابعة دون Pro');
   assert.equal(ar.trialEnd(2), 'خلال يومين');
   assert.equal(ar.trialEnd(3), 'خلال 3 أيام');
   assert.equal(ar.trialEnd(11), 'خلال 11 يوماً');
@@ -92,8 +92,8 @@ test('trial copy promises no reminder and states what happens when it ends', () 
   for (const lang of ['en', 'ar']) {
     const copy = ONBOARDING_E_COPY[lang];
     // The paywall body may name the person's own reminders; the trial lines may not promise one.
-    const trial = [copy.trialToday, copy.trialTodayBody, copy.trialTodayBodyOff, copy.trialEnd(3), copy.trialEndBody, copy.startFree(3),
-      copy.startFree(1), copy.continueFree, copy.trialTimelineLabel, copy.paywallTitle].join(' ');
+    const trial = [copy.trialToday, copy.trialTodayBody, copy.trialTodayBodyOff, copy.trialEnd(3), copy.trialEndBody, copy.keepFree,
+      copy.continueFree, copy.trialTimelineLabel, copy.paywallTitle].join(' ');
     assert.doesNotMatch(trial, /remind|تذكير|نذكّر|سنذكر/i, `${lang}: no trial-ending reminder is claimed`);
   }
   assert.match(ONBOARDING_E_COPY.en.trialEndBody, /pauses/);
@@ -308,11 +308,14 @@ test('each capture path records its answer before the stage it saves', () => {
   const body = (name, end) => gate.slice(gate.indexOf(`const ${name} = `), gate.indexOf(end, gate.indexOf(`const ${name} = `)));
   assert.match(body('startScan', 'const enableAndroidNotificationAdmission'), /recordCaptureChoice\('sms'\);\s*saveJourney\('capture'\);\s*await ensureDurable\(\)/);
   assert.match(body('connectAndroidNotifications', 'const finishAndroidCapture'), /if \(!androidSmsReady\) \{\s*recordCaptureChoice\('notifications'\);\s*saveJourney\('capture'\);/);
-  assert.match(body('finishAndroidCapture', 'const beginCapture'), /recordCaptureChoice\(androidSmsReady \? 'sms' : 'notifications'\);\s*saveJourney\('complete'\)/);
+  assert.match(body('finishAndroidCapture', 'const beginCapture'), /await setAndroidCaptureSources\(\{ sms, notifications \}\);\s*await setCaptureOptOut\(false\);\s*recordCaptureChoice\(sms \? 'sms' : 'notifications'\);\s*saveJourney\('complete'\)/);
   // iPhone: Shortcuts setup chooses the source, so launching it guesses nothing;
   // the answer is recorded from what setup saved when it returns.
   assert.doesNotMatch(body('beginCapture', 'const openStatementImport'), /recordCaptureChoice/);
-  assert.match(gate, /alertsAnswerForIosSetup\(optedOut, progress\?\.futureCaptureSource\)/);
+  // Saved setup with no recorded source is the Messages automation (the
+  // default source is never written), so a bank that texts is stored as 'sms'.
+  // Reading the absent field as "no source" used to overwrite that with 'unsure'.
+  assert.match(gate, /alertsAnswerForIosSetup\(optedOut, progress \? progress\.futureCaptureSource \?\? 'message' : undefined\)/);
   assert.match(body('openStatementImport', '// The iPhone checklist'), /recordCaptureChoice\('statements'\)/);
   assert.match(body('continueManually', 'const goBack'), /await setCaptureOptOut\(true\)[\s\S]*recordCaptureChoice\('manual'\);\s*setCompletionOutcome\('manual'\);\s*saveJourney\('complete'\)/);
   // The saved profile carries the latest answer, not a stale render's.
@@ -379,7 +382,7 @@ test('the trial timeline follows the days actually left', () => {
   assert.deepEqual(e.trialTimeline(0), []);
   assert.deepEqual(e.trialTimeline(Number.NaN), []);
   const paywall = read('src/components/onboarding/e-paywall.tsx');
-  assert.match(paywall, /trialDays > 0 \? words\.startFree\(trialDays\) : words\.continueFree/);
+  assert.match(paywall, /timeline\.length > 0 \? words\.keepFree : words\.continueFree/);
   const gate = read('src/components/onboarding-gate.tsx');
   assert.match(gate, /trialDays=\{trialDaysLeft\(state\)\}/, 'the paywall counts what is left, not a constant');
 });
@@ -388,18 +391,25 @@ test('the paywall sells through the real billing layer and never writes a price'
   const paywall = read('src/components/onboarding/e-paywall.tsx');
   assert.match(paywall, /useWafraBilling\(\)/);
   assert.match(paywall, /fetchProOffers\(\)/);
-  assert.match(paywall, /billing\.purchasePro\(selected\.productId\)/);
+  assert.match(paywall, /billing\.purchasePro\(selected\.productId, selected\)/);
   assert.match(paywall, /billing\.restorePro\(\)/);
   assert.match(paywall, /offer\.priceString/);
   assert.doesNotMatch(paywall, /PRO_REFERENCE_PRICE_STRINGS|PRO_PRICES|(?:US\$|\$|€|£|AED|SAR)\s?\d/);
   assert.match(paywall, /configuredPublicUrl\('privacyPolicyUrl'\)[\s\S]{0,120}configuredPublicUrl\('termsOfUseUrl'\)/);
   assert.match(paywall, /if \(!legalReady\) \{ setNotice\(\{ title: t\('purchaseUnavailable'\), body: t\('purchaseLegalMissingBody'\) \}\)/);
-  assert.match(paywall, /if \(outcome === 'cancelled'\) return;/);
+  // A cancel (the store's, or an SDK answer with no reason) is one calm neutral line under the Pro button, never the
+  // titled alert box and never the purchaseFailed notice.
+  assert.match(paywall, /if \(outcome === 'cancelled'\) \{ setNotice\(\{ title: '', body: t\('purchaseNotCompleted'\), tone: 'neutral' \}\); return; \}/);
+  assert.match(paywall, /checkout\.notice && checkout\.notice\.tone !== 'neutral' \? <View accessibilityRole="alert"/);
+  assert.match(paywall, /proShown && checkout\.notice\?\.tone === 'neutral' \? <ThemedText type="meta" testID="onboarding-paywall-purchase-note"/);
+  assert.ok(paywall.indexOf('testID="onboarding-paywall-pro"') < paywall.indexOf('testID="onboarding-paywall-purchase-note"'),
+    'the line sits after the Pro button');
+  assert.doesNotMatch(paywall, /outcome === 'cancelled'[^\n]*purchaseFailed/);
   assert.match(paywall, /if \(outcome === 'pending'\)/);
   // The free way on is always there and needs no store.
   assert.match(paywall, /testID="onboarding-paywall-free"/);
   // An entitled person never sees it.
-  assert.match(read('src/components/onboarding-gate.tsx'), /const showPaywall = previewMode \|\| !entitled/);
+  assert.match(read('src/components/onboarding-gate.tsx'), /const showPaywall = previewMode \|\| \(!entitled && proUsableOnThisDevice\(\)\);/);
 });
 
 /* ── repair for Homes saved by the earlier Goals step ─────────────────── */

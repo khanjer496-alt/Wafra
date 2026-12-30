@@ -20,6 +20,10 @@ const en = {
   // The list's empty states: nothing recorded at all, nothing in this period,
   // and only then "nothing matches" (when a search or filter is narrowing it).
   emptyTitle: 'No transactions yet',
+  loadFailed: 'Couldn’t load transactions.',
+  searchAll: 'Search all transactions',
+  searchHint: 'Name, amount, date',
+  searchLabel: 'Search transactions by name, amount, date, account, category or transfer',
   emptyBody: 'They appear here when Wafra reads a bank message, or when you import a statement or add one by hand.',
   emptyImport: 'Import a statement',
   emptyAdd: 'Add by hand',
@@ -28,7 +32,7 @@ const en = {
 };
 
 const ar: typeof en = {
-  all: 'الكل', spending: 'الإنفاق', income: 'الدخل', transfers: 'التحويلات', review: 'بحاجة لمراجعة', types: 'نوع المعاملة',
+  all: 'الكل', spending: 'الإنفاق', income: 'الدخل', transfers: 'التحويلات', review: 'بحاجة لمراجعة', types: 'نوع العملية',
   source: { 'bank-text': 'رسالة البنك', notification: 'تنبيه تطبيق البنك', 'apple-pay': 'Apple Pay', statement: 'كشف حساب', email: 'بريد البنك', manual: 'يدوياً' },
   sourceTitle: { 'bank-text': 'رسالة البنك', notification: 'تنبيه تطبيق البنك', 'apple-pay': 'Apple Pay', statement: 'كشف حساب', email: 'بريد البنك', manual: 'يدوياً' },
   sourceFilter: 'المصدر', maxAmount: 'الحد الأقصى للمبلغ', noMax: 'أي مبلغ',
@@ -36,6 +40,10 @@ const ar: typeof en = {
   category: 'الفئة', transfer: 'تحويل', delete: 'حذف', transferTag: 'تحويل',
   accountFilter: (name: string) => `الحساب: ${name}`,
   emptyTitle: 'لا توجد عمليات بعد',
+  loadFailed: 'تعذّر تحميل العمليات.',
+  searchAll: 'البحث في كل العمليات',
+  searchHint: 'اسم، مبلغ، تاريخ',
+  searchLabel: 'ابحث في العمليات بالاسم أو المبلغ أو التاريخ أو الحساب أو الفئة أو التحويل',
   emptyBody: 'تظهر هنا عندما تقرأ وفرة رسالة من البنك، أو عندما تستورد كشف حساب أو تضيف عملية يدوياً.',
   emptyImport: 'استيراد كشف حساب',
   emptyAdd: 'إضافة يدوياً',

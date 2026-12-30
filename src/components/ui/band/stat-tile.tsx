@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import type { BandPalette } from '@/constants/theme';
 
-export type StatTileTone = 'band' | 'accent';
+type StatTileTone = 'band' | 'accent';
 
 /** Background and text colours of a stat tile, for figures set inside it. */
 export function statTileColors(palette: BandPalette, tone: StatTileTone): { bg: string; fg: string; fgSecondary: string } {
@@ -45,11 +46,11 @@ export function StatTile({ label, meta, metaTone = 'normal', children, tone = 'b
     {meta ? <ThemedText type={metaTone === 'strong' ? 'smallBold' : 'meta'} style={{ color: colors.fgSecondary }}>{meta}</ThemedText> : null}
   </>;
   if (onPress) {
-    return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+    return <SpringPressable animatedFeedback testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint} onPress={onPress}
-      style={({ pressed }) => [styles.tile, { backgroundColor: colors.bg, opacity: pressed ? 0.85 : 1 }, style]}>
+      style={[styles.tile, { backgroundColor: colors.bg }, style]}>
       {body}
-    </Pressable>;
+    </SpringPressable>;
   }
   return <View testID={testID} accessible={accessibilityLabel !== undefined} accessibilityRole={accessibilityLabel !== undefined ? 'text' : undefined}
     accessibilityLabel={accessibilityLabel} style={[styles.tile, { backgroundColor: colors.bg }, style]}>

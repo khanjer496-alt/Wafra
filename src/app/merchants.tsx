@@ -1,28 +1,27 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { PeriodSheet } from '@/components/period-sheet';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { BAND_GUTTER, BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
 import { BandSegmented } from '@/components/ui/band/band-segmented';
 import { EButton } from '@/components/ui/band/e-button';
-import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { Money } from '@/components/ui/money';
+import { SearchField } from '@/components/ui/search-field';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { SkeletonRows } from '@/components/ui/states';
-import { Fonts, Spacing, type BandPalette } from '@/constants/theme';
+import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { topMerchants } from '@/lib/analytics';
 
 import { detailsWords } from '@/lib/details-copy';
-import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED } from '@/lib/format';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { newMerchantKeys, rankMerchants, type MerchantSort, type RankedMerchant } from '@/lib/merchant-insights';
@@ -30,6 +29,7 @@ import { merchantSpendingHref, merchantSpendingKey } from '@/lib/merchant-spendi
 import { merchantSpendingCopy } from '@/lib/merchant-spending-copy';
 import { periodLabel, periodRange } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
+import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import { useStore } from '@/lib/store';
 
 const rowKey = (row: RankedMerchant) => merchantSpendingKey(row.title);
@@ -39,13 +39,21 @@ type DirectoryView = MerchantSort | 'new';
  * One ranked merchant on the sheet: its rank, the logo tile (category glyph
  * only as the fallback), name, "category · N payments" and the amount.
  */
-const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, onOpen, palette, first }: {
-  item: RankedMerchant; meta: string; rankLabel: string; onOpen: (title: string) => void; palette: BandPalette; first: boolean;
+const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, share, onOpen, palette, first }: {
+  item: RankedMerchant; meta: string; rankLabel: string; share: string; onOpen: (title: string) => void; palette: BandPalette; first: boolean;
 }) {
+  const { say } = useMoneyFormat();
   // At the accessibility sizes the logo sits above the name (as iOS Settings
   // stacks its icons), so a long name gets the full width.
   const largeText = useLargeTextLayout();
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${formatAED(item.totalFils)}. ${meta}`}
+  // Before that, on a small phone, the amount goes under the name: beside it
+  // the name would be left a few letters wide.
+  const under = useLargeTextLayout(310) && !largeText;
+  const amount = <View style={[styles.amount, (largeText || under) && styles.amountStacked]}>
+    <Money fils={item.totalFils} type="smallBold" color={palette.text} />
+    <ThemedText type="meta" tabular testID="merchant-period-share" style={{ color: palette.textSecondary }}>{share}</ThemedText>
+  </View>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${say.formatAED(item.totalFils)}. ${share}. ${meta}`}
     testID="merchant-spending-row" onPress={() => onOpen(item.title)}
     style={({ pressed }) => [styles.row, largeText && styles.rowStacked, {
       borderTopColor: palette.rule, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
@@ -53,17 +61,18 @@ const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, onO
     <ThemedText type="smallBold" tabular style={[styles.rank, { color: palette.textSecondary }]} testID="merchant-rank">
       {String(item.rank)}
     </ThemedText>
-    <MerchantAvatar title={item.title} category={item.category} size={40} />
+    <MerchantAvatar title={item.title} category={item.category} lookup={item.logoScope} size={40} />
     <View style={[styles.words, largeText && styles.wordsStacked]}>
       <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 2} style={{ color: palette.text }}>{item.title}</ThemedText>
-      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText></View>
-    <Money fils={item.totalFils} type="smallBold" color={palette.text} />
+      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText>
+      {under ? amount : null}</View>
+    {under ? null : amount}
   </Pressable>;
 });
 
 /**
  * The merchants directory in design language E, a Spending detail on the clay
- * band: the title, the period and how many merchants it holds, and the sort
+ * band: the period and how many merchants it holds, and the sort
  * (by amount, by visits, and New only when the ledger's history predates the
  * period). The sheet holds the total, search and the ranked rows. At the
  * accessibility sizes the line and the sort move onto the sheet and scroll
@@ -101,13 +110,16 @@ export default function MerchantsScreen() {
     const scoped = activeView === 'new' ? ranked.filter(row => fresh.keys.has(rowKey(row))) : ranked;
     return needle ? scoped.filter(row => rowKey(row).includes(needle)) : scoped;
   }, [ranked, activeView, fresh, needle]);
-  const totalFils = useMemo(() => checkedMinorSum(rows.map(row => row.totalFils)), [rows]);
+  // Search and New narrow the subtotal, never the base for each merchant's share.
+  const periodFils = useMemo(() => checkedMinorSum(merchants.map(row => row.totalFils)), [merchants]);
+  const totalFils = useMemo(() => rows === ranked ? periodFils : checkedMinorSum(rows.map(row => row.totalFils)), [ranked, rows, periodFils]);
   const openMerchant = useCallback((title: string) => router.push(merchantSpendingHref(title)), [router]);
   // The filtered list is a new array per deferred keystroke; a memoized row
   // lets the list skip every cell whose merchant did not change.
   const renderRow = useCallback(({ item, index }: { item: RankedMerchant; index: number }) =>
     <MerchantRow item={item} meta={d.merchants.meta(categoryLabel(item.category, language === 'ar' ? 'ar' : 'en'), item.count)}
-      rankLabel={d.merchants.rank(item.rank)} onOpen={openMerchant} palette={band} first={index === 0} />, [openMerchant, d, language, band, categoryLabel]);
+      share={`${spendingShareLabel(spendingShare(item.totalFils, periodFils), language)} ${language === 'ar' ? 'من الإنفاق' : 'of spending'}`}
+      rankLabel={d.merchants.rank(item.rank)} onOpen={openMerchant} palette={band} first={index === 0} />, [openMerchant, d, language, band, categoryLabel, periodFils]);
   const segments = [
     { value: 'amount' as const, label: d.merchants.byAmount },
     { value: 'visits' as const, label: d.merchants.byVisits },
@@ -122,7 +134,6 @@ export default function MerchantsScreen() {
   const onBand = !largeText;
 
   const bandContent = <View style={styles.band}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.headline, { color: band.onBand }]}>{w.merchants}</ThemedText>
     {onBand ? <ThemedText type="small" testID="merchant-directory-line" style={{ color: band.onBandSecondary }}>{directoryLine}</ThemedText> : null}
     {onBand && state.hydrated && merchants.length > 0 ? <BandSegmented<DirectoryView> palette={band} testID="merchant-sort"
       label={d.merchants.sortLabel} value={activeView} onChange={setView} segments={segments} /> : null}
@@ -132,6 +143,7 @@ export default function MerchantsScreen() {
     <BandScaffold band="spending" scroll={false} keyboardAware testID="merchant-directory" contentStyle={styles.sheetContent}
       nav={{
         back: () => router.canGoBack() ? router.back() : router.replace('/flow'),
+        title: w.merchants,
         actions: [{ icon: 'calendar', label: everydayBandCopy(language).choosePeriod(periodLabel(period)),
           onPress: () => setPeriodOpen(true), testID: 'merchant-period' }],
       }}
@@ -147,16 +159,7 @@ export default function MerchantsScreen() {
           {!onBand && merchants.length > 0 ? <View testID="merchant-sort">
             <SegmentedControl<DirectoryView> label={d.merchants.sortLabel} value={activeView} onChange={setView} segments={segments} />
           </View> : null}
-          {/* A compact 44pt search pill; its name is spoken, the placeholder says what it matches. */}
-          <View style={[styles.search, { backgroundColor: band.card, borderColor: band.rule }]}>
-            <Icon name="search" size={17} color={band.textSecondary} />
-            <TextInput accessibilityLabel={w.search} value={query} onChangeText={setQuery} autoCorrect={false}
-              inputMode="search" returnKeyType="search" placeholder={w.searchHint} placeholderTextColor={band.textSecondary}
-              selectionColor={band.text}
-              style={scaleTextStyleForE2E([styles.searchInput, { color: band.text,
-                fontFamily: language === 'ar' ? Fonts.arabic : Fonts.sans, textAlign: language === 'ar' ? 'right' : 'left' }], true, undefined)} />
-            {query ? <ActionIconButton icon="close" label={w.clear} variant="plain" onPress={() => setQuery('')} /> : null}
-          </View>
+          <SearchField palette={band} label={w.search} placeholder={w.searchHint} value={query} onChangeText={setQuery} />
           <View style={styles.summary}>
             <View style={styles.total}>
               <ThemedText type="meta" style={{ color: band.textSecondary }}>{needle ? w.matching : w.total}{range ? ` · ${range}` : ''}</ThemedText>
@@ -178,20 +181,18 @@ export default function MerchantsScreen() {
 
 const styles = StyleSheet.create({
   band: { gap: 10 },
-  headline: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
   // The sheet holds the list edge to edge; header and rows carry the gutter.
   sheetContent: { paddingHorizontal: 0, paddingTop: Spacing.two },
-  listContent: { paddingHorizontal: BAND_GUTTER },
+  listContent: { paddingHorizontal: BAND_GUTTER, paddingTop: Spacing.two },
   header: { gap: 10, paddingBottom: 4 },
-  search: { minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center',
-    gap: 8, paddingStart: 14, paddingEnd: 4 },
-  searchInput: { flex: 1, minWidth: 0, fontSize: 16, minHeight: 44, paddingVertical: 8 },
   summary: { gap: 2 },
   // "Total spent · 1–31 Oct" and its amount share a line, wrapping when either is long.
   total: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12 },
   row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   rank: { minWidth: 22 },
   words: { flex: 1, minWidth: 0, gap: 3 },
+  amount: { alignItems: 'flex-end', maxWidth: '100%', gap: 3 },
+  amountStacked: { alignItems: 'flex-start' },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   wordsStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' }, empty: { gap: 16, paddingVertical: 24 },
   footer: { paddingVertical: 24 },

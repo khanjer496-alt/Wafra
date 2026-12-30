@@ -1,0 +1,66 @@
+# private people and shops writing by text: Android knows the sender, an iPhone does not
+0|GB|GBP|sms|Dad|||I paid £450.00 for the car today
+0|GB|GBP|sms|Kate|||Paid you £20 for the taxi x
+0|GB|GBP|sms|Tom|||You paid £45.00 for dinner so I owe you half
+0|GB|GBP|sms|Sam|||I've just sent you £50.00
+0|GB|GBP|sms|Landlord|||Rent of £850.00 received, thanks
+0|US|USD|sms|Mike|||I sent you $40 on venmo
+0|US|USD|sms|Jenny|||You spent $120.00 at Target?? lol
+0|US|USD|sms|+12025550188|||Hi this is Joe's Auto. Your repair total is $345.00 and we received your payment. Thanks!
+0|US|USD|sms|22395|||Your CVS prescription is ready. You paid $12.50 last time.
+0|DE|EUR|sms|Anna|||Hab dir gerade 50,00 € überwiesen
+0|DE|EUR|sms|Papa|||Ich habe 450,00 € für das Auto bezahlt
+0|DE|EUR|sms|Lisa|||Du hast 45,00 € für das Essen bezahlt, ich geb dir die Hälfte
+0|FR|EUR|sms|Léa|||Je t'ai envoyé 50,00 € par virement
+0|FR|EUR|sms|Paul|||J'ai payé 45,00 € pour le resto
+0|FR|EUR|sms|Garage|||Votre voiture est prete. Montant regle : 345,00 EUR. Merci
+0|ES|EUR|sms|Lucia|||Te he enviado 25,00 € por bizum
+0|ES|EUR|sms|Mama|||He pagado 45,00 € de la luz
+0|ES|EUR|sms|Taller|||Hemos recibido su pago de 345,00 EUR. Gracias
+0|IT|EUR|sms|Marco|||Ti ho mandato 25,00 € per la cena
+0|IT|EUR|sms|Mamma|||Ho pagato 45,00 € la bolletta
+0|PT|EUR|sms|Joana|||Enviei-te 15,00 € por MB WAY
+0|BR|BRL|sms|Pedro|||Te fiz um pix de R$ 50,00
+0|BR|BRL|sms|Mae|||Paguei R$ 120,00 da luz
+0|MX|MXN|sms|Jorge|||Ya te deposite $500.00 en tu cuenta
+0|MX|MXN|sms|Ana|||Pague $450.00 de la luz
+0|NL|EUR|sms|Jan|||Ik heb je € 25,00 overgemaakt
+0|PL|PLN|sms|Kasia|||Przelałam ci 100,00 zł na konto
+0|PL|PLN|sms|Mama|||Zapłaciłam 145,00 zł za prąd
+0|CZ|CZK|sms|Honza|||Poslal jsem ti 500 Kč
+0|HU|HUF|sms|Anya|||Átutaltam neked 15 000 Ft-ot
+0|RO|RON|sms|Andrei|||Ti-am trimis 100 RON
+0|GR|EUR|sms|Μαρία|||Σου έστειλα 30,00 €
+0|TR|TRY|sms|Ayşe|||Sana 200,00 TL gönderdim
+0|TR|TRY|sms|Anne|||Elektrik faturasını ödedim 450,00 TL
+0|RU|RUB|sms|Мама|||Перевела тебе 1500 рублей на карту
+0|RU|RUB|sms|Саша|||Я заплатил 450 руб за такси
+0|UA|UAH|sms|Оля|||Я переказала тобі 500 грн
+0|IL|ILS|sms|דנה|||העברתי לך 50 ₪ בביט
+0|EG|EGP|sms|أحمد|||حولتلك 500 جنيه على انستاباي
+0|JO|JOD|sms|سارة|||دفعت 25 دينار فاتورة الكهرباء
+0|IN|INR|sms|+919812345678|||Bro I sent you Rs.500 on gpay check
+0|IN|INR|sms|+919812345679|||Paid Rs.1200 to electrician today
+0|IN|INR|sms|+919812345670|||मैंने आपको ₹500 भेजे हैं
+0|PK|PKR|sms|+923001234567|||Bhai Rs.5000 aap ke account mein bhej diye hain
+0|BD|BDT|sms|+8801712345678|||ভাই আপনাকে ৫০০ টাকা পাঠিয়েছি
+0|ID|IDR|sms|+628123456789|||Bro udah gue transfer Rp50.000 ya
+0|MY|MYR|sms|+60123456789|||I dah transfer RM50.00 to you ya
+0|PH|PHP|sms|+639171234567|||Ate nagpadala ako ng PHP 500 sa gcash mo
+0|TH|THB|sms|+66812345678|||โอนให้แล้วนะ 500 บาท
+0|VN|VND|sms|+84912345678|||Em chuyển khoản cho chị 500.000đ rồi nhé
+0|JP|JPY|sms|+819012345678|||昨日の飲み会代3,000円払っておいたよ
+0|KR|KRW|sms|01012345678|||어제 밥값 15,000원 보냈어
+0|CN|CNY|sms|13812345678|||我给你转了200元，收到了吗
+0|KE|KES|sms|+254712345678|||I have sent you Ksh500 for lunch
+0|NG|NGN|sms|+2348031234567|||I don send you N5,000 check am
+0|ZA|ZAR|sms|+27821234567|||I paid R250.00 for petrol yesterday
+0|SE|SEK|sms|Erik|||Jag swishade dig 200 kr
+0|NO|NOK|sms|Kari|||Jeg har vippset deg 300 kr
+0|DK|DKK|sms|Lars|||Jeg har lige sendt dig 75 kr på MobilePay
+0|FI|EUR|sms|Matti|||Lähetin sulle 20 € MobilePayllä
+0|IR|IRR|sms|علی|||۵۰۰ هزار تومان برات واریز کردم
+0|AU|AUD|sms|Jack|||Paid $45.00 for the pizza mate
+0|CA|CAD|sms|Chloe|||I e-transferred you $60.00
+0|AR|ARS|sms|Sofi|||Te transferi $5.000 recien
+0|CO|COP|sms|Camila|||Te mande $20.000 por Nequi

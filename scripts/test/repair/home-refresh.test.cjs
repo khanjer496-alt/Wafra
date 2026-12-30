@@ -148,7 +148,10 @@ test('switching from all-time to an empty month retains one pending refresh and 
   // month must genuinely hold no records (the fixture ledger spans Apr-Sep).
   h.setPeriod({ mode: 'month', key: '2026-03' });
   const month = h.render();
-  assert.ok(walk(month.tree).some(node => node.type === 'EmptyMonth'));
+  const emptyMonth = walk(month.tree).find(node => node.type === 'EmptyMonth');
+  assert.equal(emptyMonth.props.dateFilter.label, 'Change dates');
+  assert.equal(typeof emptyMonth.props.onReadInbox, 'function');
+  assert.equal(typeof emptyMonth.props.onAddManually, 'function');
   assert.equal(month.refresh.refreshing, true, 'a period change does not falsely mark the in-flight scan complete');
   await month.refresh.onRefresh();
   assert.deepEqual(h.calls.scans, [true], 'already-refreshing guard is shared across the selected periods');

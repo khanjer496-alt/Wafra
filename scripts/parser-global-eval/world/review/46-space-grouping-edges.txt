@@ -1,0 +1,37 @@
+# (a) the thousands are joined by a non-breaking space, as bank apps print them: no doubt what belongs together
+-|FR|EUR|push|Boursorama|1250.00 EUR|DARTY|Paiement carte *1234 1 250,00 € DARTY
+-|FR|EUR|push|BNP Paribas|2499.00 EUR|FNAC|Carte *1234 2 499,00 € chez FNAC
+-|SE|SEK|push|Swedbank|1249.00 SEK|ELGIGANTEN|Kort *1234 1 249,00 kr ELGIGANTEN köp
+-|NO|NOK|push|DNB|1249.00 NOK|ELKJØP|Kort *1234 1 249,00 kr ELKJØP varekjøp
+-|FI|EUR|push|OP|1250.00 EUR|GIGANTTI|Korttiosto *1234 1 250,00 € GIGANTTI
+-|PL|PLN|push|mBank|1250.00 PLN|IKEA|Karta *1234 1 250,00 zł IKEA
+-|CZ|CZK|push|Air Bank|12990.00 CZK|ALZA|Platba kartou *1234 12 990 Kč ALZA
+-|RU|RUB|push|Т-Банк|12500.00 RUB|DNS|Покупка, карта *1234 12 500 ₽ DNS
+-|UA|UAH|push|monobank|12500.00 UAH|COMFY|Оплата карткою *1234 12 500.00₴ COMFY
+-|HU|HUF|push|OTP Bank|129990.00 HUF|MEDIA MARKT|Kártya *1234 129 990 Ft MEDIA MARKT vásárlás
+# (b) the unit in front, and a day, a clock or the card's digits right behind the amount
+-|PL|PLN|sms|PKO BP|1250.00 PLN|IKEA|Karta *1234 PLN 1 250,00 12.10.2026 IKEA
+-|CZ|CZK|sms|CSOB|12990.00 CZK|ALZA|Platba kartou CZK 12 990 12.10.2026 ALZA karta *1234
+-|CZ|CZK|sms|KB|1250.00 CZK||KB: odchozi platba CZK 1 250,00 12.10.2026 z uctu *1234
+-|AT|EUR|sms|Erste Bank|1250.00 EUR|XXXLUTZ|Zahlung EUR 1 250,00 12.10.2026 XXXLUTZ Karte *1234
+-|CH|CHF|sms|PostFinance|1250.00 CHF|DIGITEC|Zahlung CHF 1 250.00 12.10.2026 DIGITEC Karte *1234
+-|SE|SEK|sms|SEB|1249.00 SEK|IKEA|Kortköp SEK 1 249,00 2026-10-12 IKEA kort *1234
+-|NO|NOK|sms|DNB|1249.00 NOK|ELKJØP|Varekjøp NOK 1 249,00 12.10.2026 ELKJØP kort *1234
+-|DK|DKK|sms|Nordea|1249.00 DKK|IKEA|Kortkøb DKK 1 249,00 12.10.2026 IKEA kort *1234
+-|HU|HUF|sms|OTP|12500.00 HUF|TESCO|OTP: vasarlas HUF 12 500 2026.10.12 TESCO kartya *1234
+-|RU|RUB|sms|VTB|12500.00 RUB|DNS|Покупка RUB 12 500 12.10.26 DNS карта *1234
+-|KZ|KZT|sms|Halyk|12500.00 KZT|MAGNUM|Pokupka KZT 12 500 12.10.26 14:30 MAGNUM karta *1234
+-|UZ|UZS|sms|Humo|125000.00 UZS|MAKRO|HUMOCARD *1234: oplata UZS 125 000 12.10.26 14:30 MAKRO
+-|SN|XOF|sms|SGBS|12500.00 XOF|AUCHAN|Achat XOF 12 500 12/10/2026 AUCHAN carte *1234
+-|MA|MAD|sms|CIH|1250.00 MAD|MARJANE|Achat MAD 1 250,00 12/10/2026 MARJANE carte *1234
+-|FR|EUR|push|Hello bank|1250.00 EUR|DARTY|Achat EUR 1 250,00 12/10 DARTY carte *1234
+-|ZA|ZAR|sms|Capitec|1250.00 ZAR|GAME|Capitec: Purchase R1 250.00 12/10/2026 GAME Card *1234
+-|ZA|ZAR|sms|ABSA|1250.00 ZAR|GAME|Absa: CHEQ1234, Pur, R1 250.00 12/10/2026 GAME
+-|BR|BRL|push|Itaú|1250.00 BRL|MAGALU|Compra R$ 1 250,00 12/10 MAGALU cartão final 1234
+# (c) the unit in front, a plain card number before it: control, no digits touch
+-|PL|PLN|sms|PKO BP|1250.00 PLN|IKEA|Karta *1234 PLN 1 250,00 IKEA
+-|CZ|CZK|sms|CSOB|12990.00 CZK|ALZA|Karta *1234: CZK 12 990, ALZA
+-|NO|NOK|sms|DNB|1249.00 NOK|ELKJØP|Kort *1234: NOK 1 249,00 ELKJØP
+-|RU|RUB|sms|VTB|12500.00 RUB|DNS|Карта *1234: покупка 12 500 RUB, DNS
+-|FR|EUR|push|Boursorama|1250.00 EUR|DARTY|Paiement carte *1234 : 1 250,00 € DARTY
+-|SE|SEK|push|Swedbank|1249.00 SEK|IKEA|Kort *1234, 1 249,00 kr, IKEA

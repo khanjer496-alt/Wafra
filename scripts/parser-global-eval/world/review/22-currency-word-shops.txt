@@ -1,0 +1,41 @@
+# a shop whose name ends in (or is) a word for money, followed by its branch number
+-|US|USD|push|Chase|12.50 USD|Family Dollar|You made a $12.50 transaction with FAMILY DOLLAR #1234. Card ending 5678
+-|US|USD|push|Bank of America|12.50 USD|Family Dollar|Purchase at FAMILY DOLLAR #1234 $12.50 on card 5678
+-|US|USD|push|Bank of America|12.50 USD|Family Dollar|FAMILY DOLLAR 1234 $12.50 card 5678
+-|US|USD|push|Capital One|12.50 USD|Family Dollar|[FAMILY DOLLAR 1234] $12.50 charged to card 5678
+-|US|USD|push|Google Wallet|12.50 USD|Family Dollar|[FAMILY DOLLAR 1234] $12.50 with Visa •••• 5678
+-|US|USD|sms|73981|12.50 USD|Family Dollar|BofA: Purchase at FAMILY DOLLAR 1234 for $12.50 on card 5678 10/12/26
+-|US|USD|push|Citi|12.50 USD|Family Dollar|A $12.50 transaction was made at FAMILY DOLLAR 1234 on card 5678
+-|US|USD|push|Wells Fargo|12.50 USD|Family Dollar|Card 5678 used at FAMILY DOLLAR 1234 for $12.50
+-|US|USD|push|US Bank|12.50 USD|Silver Dollar|Debit card purchase SILVER DOLLAR 21 $12.50 card 5678
+-|CA|CAD|push|TD|12.50 CAD|Dollar|Purchase at EVERYTHING DOLLAR 1234 $12.50 card 5678
+-|AU|AUD|push|NAB|12.50 AUD|Dollar|Card purchase GOLDEN DOLLAR 1234 $12.50 card 5678
+-|GB|GBP|push|Barclays|3.00 GBP|Pound|Card purchase 99P POUND 1234 £3.00 card ending 5678
+-|GB|GBP|push|HSBC UK|3.00 GBP|Pound Stretcher|£3.00 at POUND STRETCHER 1234 card ending 5678
+-|DE|EUR|push|Sparkasse|3.00 EUR|Euro|Kartenzahlung 1 EURO SHOP 1234 3,00 € Karte *5678
+-|DE|EUR|push|Sparkasse|3.00 EUR|Mäc-Geiz|Kartenzahlung MAEC GEIZ 1234 3,00 € Karte *5678
+-|IT|EUR|push|Intesa Sanpaolo|3.00 EUR|Euro|Pagamento TUTTO A 1 EURO 3,00 € carta *1234
+-|FR|EUR|push|BNP Paribas|3.00 EUR|Euro|Paiement CB TOUT A 2 EURO 3,00 € carte *1234
+-|ES|EUR|push|BBVA|3.00 EUR|Euro|Compra en TODO A 1 EURO de 3,00 € con tu tarjeta *1234
+-|PT|EUR|push|Millennium bcp|3.00 EUR||Compra LOJA 300 3,00 € cartão *1234
+-|MX|MXN|push|BBVA México|45.60 MXN|Pesos|Compra en TODO A 10 PESOS por $45.60 con tu tarjeta *1234
+-|SE|SEK|push|Swedbank|99.00 SEK|Dollarstore|Kortköp DOLLARSTORE 1234 99,00 kr kort *5678
+-|JP|JPY|push|PayPay|330 JPY|100円|[100円ローソン] 330円 支払い完了
+-|JP|JPY|push|楽天カード|330 JPY|3COINS|3COINS 330円 カード*1234 ご利用
+-|KR|KRW|push|신한카드|5000 KRW|다이소|신한카드(1234)승인 5,000원 10/12 11:50 다이소1000원샵
+-|CN|CNY|push|招商银行|10.00 CNY|元|您尾号1234的信用卡在10元店消费10.00元
+-|TW|TWD|push|國泰世華|390 TWD||您卡號末四碼1234於39元商店消費390元
+-|TH|THB|push|K PLUS|60.00 THB|20|ชำระเงิน 60.00 บาท ร้านทุกอย่าง 20 บาท บัตร *1234
+-|IN|INR|push|HDFC Bank|99.00 INR|Rs 99|Rs.99.00 spent on card XX1234 at RS 99 STORE on 12-10-26
+-|PK|PKR|sms|HBL|500.00 PKR|Dollar|PKR 500.00 spent at ONE DOLLAR SHOP 1234 with card *5678 on 12-10-26
+-|US|USD|push|Chase|5.00 USD|Five Below|You made a $5.00 transaction with 5 DOLLAR STORE. Card ending 1234
+-|US|USD|push|Discover|12.50 USD|Dollar Tree|$12.50 at DOLLAR TREE 4567 on card 1234
+-|US|USD|push|Bank of America|12.50 USD|Dollar Tree|Purchase at DOLLAR TREE 4567 $12.50 on card 1234
+-|US|USD|push|Bank of America|12.50 USD|Dollar General|Purchase at DOLLAR GENERAL 12345 $12.50 on card 1234
+-|DK|DKK|push|Danske Bank|49.00 DKK|Normal|Dankort-køb NORMAL 214 49,00 kr. kort *1234
+-|NO|NOK|push|DNB|99.00 NOK|Kr|Varekjøp 20 KR BUTIKKEN 99,00 kr kort *1234
+-|ZA|ZAR|push|FNB|45.60 ZAR|Rand|R45.60 paid @ R5 STORE RANDBURG 1234 using card..5678
+-|CH|CHF|push|UBS|12.50 CHF|Franken|Kartenzahlung FRANKEN APOTHEKE CHF 12.50 Karte *1234
+-|RU|RUB|push|СберБанк|45.00 RUB|Fix Price|Покупка 45 ₽ FIX PRICE 1234 карта *5678
+-|TR|TRY|push|Garanti BBVA|45.00 TRY|Lira|*1234 kartınızla BİR LİRA MARKET 45,00 TL harcama yapıldı
+-|IL|ILS|push|בנק לאומי|10.00 ILS|שקל|עסקה בכרטיס *1234 בסך 10.00 ש"ח בהכל בשקל 1234

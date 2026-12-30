@@ -21,9 +21,12 @@ import {
   androidNotificationCaptureEnabled,
   androidSmsCaptureEnabled,
 } from '@/lib/android-capture-sources';
-import { scanInbox } from '@/lib/auto-import';
+import { androidPlayConfirmation, queryAndroidPlaySubscriptions, type AndroidPlaySubscriptionSnapshot } from '@/lib/android-play-billing';
+import { hasSmsPermission, scanInbox } from '@/lib/auto-import';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
+import { androidUsagePath, applyUsageDelta, countingCaptureLedger, normalizeUsageCountsStore } from '@/lib/usage-counts';
 import type { CaptureResult } from '@/lib/capture';
+import { setMonthStartDay } from '@/lib/format';
 import { setLanguage, t, tf } from '@/lib/i18n';
 import {
   applyMaterializedImportBatch,
@@ -42,10 +45,18 @@ import { isProActive } from '@/lib/purchases';
 import { syncDailySummary, syncPaymentReminders } from '@/lib/notifications';
 import { reminderScheduleInputsChanged } from '@/lib/reminders';
 import { activatePrivateAlertFormats, invalidatePrivateAlertFormats } from '@/lib/private-alert-format-runtime';
+import { activateFormatLibrary } from '@/lib/format-library-runtime';
+import {
+  activateTemplateInduction,
+  applyTemplateInductionUpdate,
+  invalidateTemplateInduction,
+  setTemplateInductionPersister,
+} from '@/lib/template-induction-runtime';
 import { migrateLegacyState, stateStorage } from '@/lib/state-storage';
-import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
+import { bankNotificationAdmissionExpiresAt, captureWindowRenewalDue } from '@/lib/trusted-bank-notification-packages';
+import type { AppState, ImportBatchInput, ProConfirmation, Transaction } from '@/lib/types';
 
-export const ANDROID_LIVE_CAPTURE_TASK = 'WafraLiveCapture';
+const ANDROID_LIVE_CAPTURE_TASK = 'WafraLiveCapture';
 const STORAGE_KEY = 'wafra/state/v1';
 const TX_CHUNK_SIZE = 400;
 const TX_CHUNK_ORDER = 'oldest-first' as const;
@@ -53,6 +64,8 @@ const SMS_EVENT_LOOKBACK_MS = 2 * 60 * 1000;
 const SMS_EVENT_PAGE_SIZE = 16;
 const PUSH_ROWS_PER_WAKE = 12;
 const SMS_PROVIDER_SETTLE_MS = 220;
+/** How long a wake waits for Google Play. Android ends the whole wake after 20 seconds. */
+const PLAY_ANSWER_TIMEOUT_MS = 6_000;
 
 type BackgroundSource = 'sms' | 'push';
 
@@ -65,8 +78,19 @@ interface MutableLedger {
   current: AppState;
 }
 
+/** Either owner can also remember what Google Play just confirmed. */
+interface WakeLedger extends CaptureLedgerAdapter {
+  setPro?: (pro: boolean, confirmation?: ProConfirmation) => void;
+}
+
 let liveLedgerAdapter: CaptureLedgerAdapter | null = null;
 let backgroundTail: Promise<void> = Promise.resolve();
+/** An opening app and later alerts that are waiting for the running wake. */
+let waitingForWake = 0;
+/** Ends the running wake's question to Google Play; set only while it is asking. */
+let stopAskingPlay: (() => void) | null = null;
+/** The last wake's widget refresh: its own task waits for it, an opening app does not. */
+let widgetRefresh: Promise<void> = Promise.resolve();
 let idCounter = 0;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -137,13 +161,16 @@ function applyLedgerContext(state: AppState): boolean {
     setBestEffortAutoPostEnabled(state.bestEffortAutoPost);
     setGlobalLedgerCurrency(state.ledgerMoney!.currency, state.ledgerMoney!.exponent);
     setLanguage(state.language === 'ar' ? 'ar' : 'en');
+    // For a month that starts on salary day: a new process would otherwise
+    // count calendar months in the widgets and tonight's summary.
+    setMonthStartDay(state.monthStartDay || 1);
     return true;
   } catch {
     return false;
   }
 }
 
-function diskLedgerAdapter(holder: MutableLedger): CaptureLedgerAdapter {
+function diskLedgerAdapter(holder: MutableLedger): WakeLedger {
   return {
     getState: () => holder.current,
     getStateGeneration: () => 0,
@@ -171,6 +198,10 @@ function diskLedgerAdapter(holder: MutableLedger): CaptureLedgerAdapter {
       if (holder.current.marketId === id) return true;
       return false;
     },
+    setPro: (pro, confirmation) => {
+      holder.current = { ...holder.current, pro,
+        ...(confirmation ? { proProductId: confirmation.productId, proConfirmedAt: confirmation.confirmedAt } : {}) };
+    },
   };
 }
 
@@ -197,7 +228,10 @@ async function boundedCollector(
     undefined,
     {
       notificationOnly: source === 'push',
+      repaymentAccounts: state.accounts,
+      repaymentHistory: state.transactions,
       learnedNotificationPackages: state.trustedNotificationPackages,
+      headless: !liveLedgerAdapter,
       ...(source === 'sms' ? {
         maxInboxPages: 1,
         pageSize: SMS_EVENT_PAGE_SIZE,
@@ -208,14 +242,14 @@ async function boundedCollector(
     },
   );
 
-  const holdPushAcknowledgement = result.reviewCandidates.length > 0;
+  const heldForReview = result.reviewCandidates.map((candidate) => candidate.sourceKey);
 
   return {
     parsed: result.parsed,
     // Review is intentionally foreground-owned. It can require a user-confirmed
     // package/account/category choice, so a killed-process task never invents
-    // one. If a push page contains a review row, keep that native page
-    // unacknowledged; any auto-parsed siblings dedupe safely on foreground retry.
+    // one. An alert that needs it stays in the native queue for the next
+    // foreground open; the settled ones around it leave the queue (commit below).
     reviewCandidates: [],
     declined: result.declined,
     // A killed-process task does not persist Review rows. Keep the SMS cursor
@@ -234,8 +268,10 @@ async function boundedCollector(
     historicalReread: false,
     detectedLaunchMarket: result.detectedLaunchMarket,
     source: source === 'push' ? 'push' : 'sms',
-    commit: holdPushAcknowledgement ? async () => {} : result.commit,
-    requiresDurableCommit: !holdPushAcknowledgement && result.requiresDurableCommit,
+    // Holding the whole page for one such alert filled every later wake with
+    // the same old rows, and the payments behind them waited for the app.
+    commit: (deferred = []) => result.commit([...deferred, ...heldForReview]),
+    requiresDurableCommit: result.requiresDurableCommit,
     needsSetup: false,
   };
 }
@@ -269,7 +305,88 @@ function postImportedPushNotice(
   }
 }
 
+/**
+ * The open app redraws the home-screen widgets once its own screens are drawn,
+ * which never happens while it is closed. Same figures and same rules (hidden
+ * amounts, Private Mode, an unfinished import) through the same single writer.
+ * Widgets are presentation: nothing here can fail the capture.
+ */
+async function refreshWidgets(state: AppState): Promise<void> {
+  if (!state.ledgerMoney) return;
+  try {
+    const { requestWidgetSnapshotSync } = await import('@/lib/widget-sync');
+    // Once Wafra is in front, its own refresh takes over.
+    await requestWidgetSnapshotSync({
+      state, now: new Date(), moneySpec: state.ledgerMoney, language: state.language === 'ar' ? 'ar' : 'en',
+    }, () => RNAppState.currentState !== 'active').done;
+  } catch {
+    // The next payment or the next opening refreshes them.
+  }
+}
+
+/**
+ * Android can drop the bank-app listener and leave it unbound. A bank text is a
+ * chance to ask for it back; once bound, it reads what is still in the shade.
+ */
+function reconnectBankAlerts(): void {
+  try {
+    void NotificationReader?.ensureListenerConnected?.().catch(() => {});
+  } catch {
+    // The text itself needs no listener.
+  }
+}
+
+/** Play's answer, or null when Play is slow or something is waiting for this wake. */
+async function askPlay(): Promise<AndroidPlaySubscriptionSnapshot | null> {
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const givenUp = new Promise<null>((resolve) => {
+    stopAskingPlay = () => resolve(null);
+    limit = setTimeout(() => resolve(null), PLAY_ANSWER_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([queryAndroidPlaySubscriptions(), givenUp]);
+  } finally {
+    stopAskingPlay = null;
+    clearTimeout(limit);
+  }
+}
+
+/**
+ * Someone who does not open Wafra for weeks still gets alerts, and every alert
+ * starts a wake. Once less than half of the plan's window is left, the wake asks
+ * Play itself. Only a confirmed "active" moves the end; any other answer, or
+ * none, changes nothing: the window ends on its own and the open app decides.
+ */
+async function extendCaptureWindow(ledger: WakeLedger, isOwner: () => boolean): Promise<void> {
+  const reader = NotificationReader;
+  // Older native builds cannot say when their window ends.
+  if (!reader?.getAdmissionExpiresAt || !reader.setSourceConfigurationWithGrant) return;
+  const due = (): boolean => {
+    const state = ledger.getState();
+    return isOwner() && state.hydrated && state.onboarded && !state.captureOptOut &&
+      captureWindowRenewalDue(state, reader.getAdmissionExpiresAt!());
+  };
+  if (waitingForWake > 0 || !due()) return;
+  const answer = await askPlay();
+  const confirmation = answer ? androidPlayConfirmation(answer) : undefined;
+  // Checked again: Wafra may have been opened, or capture turned off, meanwhile.
+  if (!confirmation || !due()) return;
+  const state = ledger.getState();
+  const endsAt = bankNotificationAdmissionExpiresAt({
+    ...state, proProductId: confirmation.productId, proConfirmedAt: confirmation.confirmedAt,
+  });
+  // Before anything else can happen: an answer the open app gets later must win.
+  ledger.setPro?.(true, confirmation);
+  // A move to a shorter plan never cuts short what is already open.
+  if (endsAt > reader.getAdmissionExpiresAt()) {
+    await reader.setSourceConfigurationWithGrant(androidNotificationCaptureEnabled(state), endsAt, 0);
+  }
+  await ledger.ensureDurable();
+}
+
 async function processBackgroundCapture(source: BackgroundSource, observedAt: number): Promise<void> {
+  // An upgraded OS grant is not this installation's disclosure acceptance.
+  if (source === 'sms' && !await hasSmsPermission().catch(() => false)) return;
   // SMS_RECEIVED is independent of Notification access, but background
   // automatic capture is the same Pro feature. Reuse the native bounded lease
   // so a stale persisted `pro=true` cannot authorize killed-process imports
@@ -280,9 +397,12 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     } catch {
       return;
     }
+    reconnectBankAlerts();
   }
-  let adapter = liveLedgerAdapter;
+  const mounted = liveLedgerAdapter;
+  let adapter: WakeLedger | null = mounted;
   let ownsPrivateFormats = false;
+  let releaseInduction: (() => void) | null = null;
   if (!adapter) {
     const loaded = usablePersistedState(await diskPersistence.load());
     // A mounted owner may appear while encrypted IO is pending. It owns its
@@ -294,9 +414,24 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     // reads an existing device key and can never create one from this wake.
     activatePrivateAlertFormats(loaded.privateAlertFormats);
     activateSharedAlertFormats(loaded.sharedAlertFormats?.formats);
+    activateFormatLibrary(loaded.formatLibrary, loaded.shareMessagePatterns !== false && loaded.privateMode !== true);
     ownsPrivateFormats = true;
     const holder: MutableLedger = { current: loaded };
-    adapter = diskLedgerAdapter(holder);
+    // Anonymous usage counts of this wake. Posted rows travel in the batch write; the
+    // ignored alerts are noted after it, so they are written on their own (best effort).
+    adapter = countingCaptureLedger(diskLedgerAdapter(holder), androidUsagePath, (delta) => {
+      holder.current = { ...holder.current,
+        usageCounts: applyUsageDelta(normalizeUsageCountsStore(holder.current.usageCounts), delta) };
+      void diskPersistence.save(holder.current).catch(() => false);
+    });
+    // Balance-proven evidence from this wake joins the same encrypted write.
+    activateTemplateInduction(loaded.templateInduction);
+    releaseInduction = setTemplateInductionPersister(async (update) => {
+      const next = { ...holder.current, ...applyTemplateInductionUpdate(holder.current, update) };
+      holder.current = next;
+      if (next.privateAlertFormats !== loaded.privateAlertFormats) activatePrivateAlertFormats(next.privateAlertFormats);
+      await diskPersistence.save(next);
+    });
   } else {
     const state = adapter.getState();
     if (!state.hydrated || !state.onboarded || state.captureOptOut || !isProActive(state) ||
@@ -319,7 +454,8 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     // Refresh the dated summary too: otherwise a closed-app spending day has no
     // 9 pm notification, or still reports the snapshot from the last app open.
     const after = adapter.getState();
-    if (reminderScheduleInputsChanged(before, after)) {
+    const ledgerChanged = reminderScheduleInputsChanged(before, after);
+    if (ledgerChanged) {
       try {
         await syncPaymentReminders(after, new Date(), { obligationsOnly: true });
       } catch {
@@ -336,18 +472,28 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     if (source === 'push' && outcome.kind === 'imported') {
       postImportedPushNotice(adapter, outcome.transactionIds);
     }
+    if (ledgerChanged) widgetRefresh = refreshWidgets(after);
   } finally {
     // Normal foreground hydration waits for backgroundTail. The extra mounted
     // owner check also protects an adapter installed during a native await.
-    if (ownsPrivateFormats && !liveLedgerAdapter) invalidatePrivateAlertFormats();
+    if (ownsPrivateFormats && !liveLedgerAdapter) { invalidatePrivateAlertFormats(); invalidateTemplateInduction(); }
+    releaseInduction?.();
+  }
+  try {
+    await extendCaptureWindow(adapter, () => liveLedgerAdapter === mounted && RNAppState.currentState !== 'active');
+  } catch {
+    // The alert is already recorded; the next wake or the open app asks again.
   }
 }
 
 function enqueueBackgroundCapture(source: BackgroundSource, observedAt: number): Promise<void> {
-  const operation = backgroundTail.then(
-    () => processBackgroundCapture(source, observedAt),
-    () => processBackgroundCapture(source, observedAt),
-  );
+  waitingForWake += 1;
+  stopAskingPlay?.();
+  const run = (): Promise<void> => {
+    waitingForWake -= 1;
+    return processBackgroundCapture(source, observedAt);
+  };
+  const operation = backgroundTail.then(run, run);
   backgroundTail = operation.then(() => undefined, () => undefined);
   return operation;
 }
@@ -364,7 +510,14 @@ export function installAndroidLiveCaptureLedger(adapter: CaptureLedgerAdapter): 
 /** Foreground hydration waits only for an already-running event-driven task. */
 export async function waitForAndroidBackgroundCaptureIdle(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await backgroundTail.catch(() => {});
+  // The open app asks Google Play itself, so it never waits for a wake's question.
+  waitingForWake += 1;
+  stopAskingPlay?.();
+  try {
+    await backgroundTail.catch(() => {});
+  } finally {
+    waitingForWake -= 1;
+  }
 }
 
 if (Platform.OS === 'android') {
@@ -380,5 +533,6 @@ if (Platform.OS === 'android') {
       ? Math.max(0, input.observedAt)
       : Date.now();
     await enqueueBackgroundCapture(source, observedAt);
+    await widgetRefresh;
   });
 }

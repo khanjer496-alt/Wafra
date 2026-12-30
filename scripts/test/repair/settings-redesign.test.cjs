@@ -36,15 +36,16 @@ test('settings copy has identical keys and value kinds in English and Arabic', (
 test('backup, trusted-devices and lock copy stay truthful', () => {
   for (const lang of ['en', 'ar']) {
     const copy = copyModule.settingsCopy(lang);
-    // The backup is a plain JSON file: it may say so, but never "encrypted backup".
+    // The backup without a password is readable by anyone: its row says both, in
+    // plain words, and never calls it an encrypted backup.
     assert.doesNotMatch(copy.backupDetail, /encrypted backup|نسخة احتياطية مشفّرة/i);
-    assert.match(copy.backupDetail, /JSON/);
+    assert.match(copy.backupTitle, lang === 'ar' ? /بلا كلمة مرور/ : /without a password/);
+    assert.match(copy.backupDetail, lang === 'ar' ? /يمكن لأي شخص لديه الملف قراءته/ : /Anyone who has the file can read it/);
     // The lock hides the ledger; it never claims the ledger stays encrypted.
     assert.doesNotMatch(copy.lockedBody, /encrypt|مشفّر|تشفير/i);
-    // Trusted devices share new relayed items only.
+    // Trusted devices share new imports only.
     assert.doesNotMatch(copy.trustedDetail, /one ledger|ledger/i);
   }
-  assert.match(copyModule.settingsCopy('en').backupDetail, /not encrypted/);
 });
 
 test('Arabic counts use singular, dual and plural forms', () => {
@@ -60,12 +61,9 @@ test('Arabic counts use singular, dual and plural forms', () => {
   assert.equal(ar.merchantsToPlace(103), '103 عناصر بانتظار التصنيف');
   assert.equal(ar.merchantsToPlace(111), '111 عنصرًا بانتظار التصنيف');
   assert.equal(ar.merchantsToPlace(200), '200 عنصر بانتظار التصنيف');
-  assert.equal(ar.proTrialBody(1), 'الالتقاط التلقائي متاح ليوم واحد إضافي.');
-  assert.equal(ar.proTrialBody(2), 'الالتقاط التلقائي متاح ليومين إضافيين.');
-  assert.equal(ar.proTrialBody(9), 'الالتقاط التلقائي متاح لمدة 9 أيام إضافية.');
-  assert.equal(ar.proTrialBody(14), 'الالتقاط التلقائي متاح لمدة 14 يومًا إضافيًا.');
   const en = copyModule.settingsCopy('en');
-  assert.equal(en.proTrialBody(1), 'Automatic capture is included for 1 more day.');
+  assert.equal(ar.proTrialTitle, 'الالتقاط التلقائي المجاني');
+  assert.equal(en.proTrialTitle, 'Free automatic capture');
   assert.equal(en.unreadFormats(3), '3 formats Wafra couldn’t read');
   assert.equal(en.smsAllowed(0), 'Allowed · no SMS entries this month yet');
   assert.equal(en.smsAllowed(1), 'Allowed · 1 SMS entry this month');

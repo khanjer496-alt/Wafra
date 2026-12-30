@@ -1,0 +1,108 @@
+# real payments whose second sentence holds a word of the future, an offer, a request, a code, a failure; none may be lost in silence
+-|GB|GBP|push|Barclays|45.00 GBP||You've paid £45.00 to John Smith. They'll receive it within 2 hours.
+-|GB|GBP|push|Lloyds Bank|45.00 GBP||Payment of £45.00 to British Gas sent. It'll arrive by tomorrow.
+-|GB|GBP|push|NatWest|45.00 GBP|VODAFONE|Direct Debit £45.00 to Vodafone has been paid. The next one is due 12 November 2026.
+-|GB|GBP|push|Monzo|12.40 GBP|TESCO|You spent £12.40 at Tesco. Your pot transfer failed, tap to fix it.
+-|GB|GBP|push|Starling Bank|12.40 GBP|TESCO|You paid Tesco £12.40. We couldn't round it up this time.
+-|GB|GBP|push|Revolut|12.40 GBP|TESCO|You paid £12.40 at Tesco. Rate your experience in the app.
+-|GB|GBP|push|HSBC UK|12.40 GBP|TESCO|£12.40 paid at Tesco. Use code SAVE10 for 10% off next time.
+-|GB|GBP|push|PayPal|19.99 GBP|ASOS|You paid £19.99 to ASOS. If something's wrong, you can request a refund.
+-|GB|GBP|push|Barclays|5.00 GBP||We've charged a £5.00 fee because a payment was declined.
+-|US|USD|push|Chase|45.60 USD|TARGET|You made a $45.60 purchase at Target. Offers: get 5% back at Shell when you activate.
+-|US|USD|push|Wells Fargo|120.50 USD|DUKE|Your payment of $120.50 to Duke Energy was sent. It will be delivered by 10/14.
+-|US|USD|push|Zelle|50.00 USD||You sent $50.00 to Jane Doe. It will be available in minutes.
+-|US|USD|push|Cash App|25.00 USD||You sent $25.00 to Tom. Invite a friend and get $5.
+-|US|USD|push|PayPal|9.99 USD|SPOTIFY|You paid $9.99 to Spotify. Your next payment will be on Nov 12, 2026.
+-|US|USD|push|Bank of America|35.00 USD||A $35.00 overdraft fee was charged because a payment was returned unpaid.
+-|US|USD|push|Capital One|45.60 USD|AMAZON|$45.60 was charged at Amazon. The $80.00 charge you tried before was declined.
+-|US|USD|sms|72645|45.60 USD|KROGER|USAA: $45.60 purchase at KROGER on card 1234. Reply STOP to opt out, HELP for help. Your code is never needed.
+-|CA|CAD|push|TD Canada|45.60 CAD|METRO|You spent $45.60 at METRO. You could get $5 back with your next purchase.
+-|AU|AUD|push|CommBank|45.60 AUD|COLES|You spent $45.60 at Coles. You've got a new reward waiting: activate it now.
+-|NZ|NZD|push|ANZ|45.60 NZD|COUNTDOWN|$45.60 paid to Countdown. A payment to Vodafone is due tomorrow.
+-|IE|EUR|push|Revolut|45.60 EUR|DUNNES|You paid €45.60 at Dunnes Stores. Split the bill with your friends?
+-|ZA|ZAR|push|Capitec|250.00 ZAR|CHECKERS|You paid R250.00 at Checkers. If this was not you, decline and call us on 0860102043.
+-|DE|EUR|push|DKB|45.60 EUR|REWE|45,60 € bei REWE bezahlt. Der Betrag wird in 2-3 Tagen gebucht.
+-|DE|EUR|push|PayPal|19.99 EUR|ZALANDO|Du hast 19,99 € an Zalando gezahlt. Wenn etwas nicht stimmt, kannst du eine Rückerstattung anfordern.
+-|DE|EUR|push|Sparkasse|50.00 EUR||Überweisung über 50,00 € an Max Muster ausgeführt. Der Betrag wird morgen gutgeschrieben.
+-|DE|EUR|push|N26|12.40 EUR|EDEKA|Du hast 12,40 € bei EDEKA ausgegeben. Jetzt Code FREUND einlösen und 15 € erhalten.
+-|DE|EUR|push|Klarna|49.90 EUR|ABOUT YOU|Du hast 49,90 € an ABOUT YOU gezahlt. Deine nächste Rate ist am 12.11.2026 fällig.
+-|AT|EUR|push|Erste Bank|12.40 EUR|BILLA|Zahlung 12,40 € bei BILLA. Eine zweite Zahlung wurde abgelehnt.
+-|CH|CHF|push|TWINT|12.40 CHF|MIGROS|CHF 12.40 an Migros bezahlt. Aktiviere jetzt deinen Coupon.
+-|FR|EUR|push|Boursorama|45.60 EUR|CARREFOUR|Paiement de 45,60 € chez CARREFOUR. Il sera débité sous 2 jours.
+-|FR|EUR|push|Lydia|20.00 EUR||Vous avez envoyé 20,00 € à Paul. Il les recevra dans quelques minutes.
+-|FR|EUR|push|LCL|50.00 EUR||Virement de 50,00 € à Paul Martin effectué. Il sera crédité sous 24 h.
+-|FR|EUR|push|Crédit Agricole|8.00 EUR||Commission d'intervention de 8,00 € prélevée suite à un paiement refusé.
+-|ES|EUR|push|BBVA|45.60 EUR|ZARA|Has pagado 45,60 € en ZARA. ¿Quieres aplazarlo?
+-|ES|EUR|push|Santander|50.00 EUR||Has enviado 50,00 € a Ana García. Lo recibirá mañana.
+-|ES|EUR|push|CaixaBank|45.60 EUR|MERCADONA|Compra de 45,60 € en MERCADONA. Si no la reconoces, solicita la devolución.
+-|PT|EUR|push|MB WAY|15.00 EUR||Enviaste 15,00 € a João. O valor será creditado em instantes.
+-|IT|EUR|push|Intesa Sanpaolo|50.00 EUR||Hai inviato 50,00 € a Marco Rossi. Saranno accreditati domani.
+-|IT|EUR|push|Satispay|12.40 EUR|CONAD|Hai pagato 12,40 € a Conad. Riceverai il cashback domani.
+-|NL|EUR|push|ING|45.60 EUR|ALBERT HEIJN|€ 45,60 betaald bij Albert Heijn. Een betaalverzoek van Tom staat open.
+-|NL|EUR|push|Rabobank|50.00 EUR||€ 50,00 overgemaakt naar Jan de Vries. Het bedrag wordt morgen bijgeschreven.
+-|BE|EUR|push|KBC|45.60 EUR|DELHAIZE|€ 45,60 betaald bij DELHAIZE. Je volgende afschrijving is op 15/10.
+-|SE|SEK|push|Swish|200.00 SEK||Du har skickat 200 kr till Anna. Betalningen kommer fram inom kort.
+-|SE|SEK|push|Klarna|499.00 SEK|NELLY|Du har betalat 499 kr till Nelly. Nästa betalning förfaller 12 november.
+-|NO|NOK|push|Vipps|150.00 NOK||Du sendte 150 kr til Kari. Hun vil få pengene i morgen.
+-|DK|DKK|push|MobilePay|75.00 DKK||Du har sendt 75 kr. til Mette. Pengene er på vej og kommer i morgen.
+-|FI|EUR|push|OP|45.60 EUR|K-MARKET|Maksoit 45,60 € K-Market. Toinen maksu hylättiin.
+-|PL|PLN|push|mBank|100.00 PLN||Wysłałeś 100,00 zł do Jan Nowak. Środki dotrą jutro.
+-|PL|PLN|push|PKO BP|45.60 PLN|BIEDRONKA|Zapłaciłeś 45,60 zł w BIEDRONKA. Kolejna płatność została odrzucona.
+-|CZ|CZK|push|Česká spořitelna|456.00 CZK|ALBERT|Zaplatili jste 456 Kč v ALBERT. Částka bude zaúčtována zítra.
+-|SK|EUR|push|Tatra banka|45.60 EUR|LIDL|Zaplatili ste 45,60 € v LIDL. Suma bude zaúčtovaná zajtra.
+-|HU|HUF|push|OTP Bank|4560.00 HUF|SPAR|Fizettél 4 560 Ft-ot itt: SPAR. Az összeg holnap kerül könyvelésre.
+-|RO|RON|push|BT Pay|45.60 RON|KAUFLAND|Ai plătit 45,60 RON la KAUFLAND. Suma va fi decontată mâine.
+-|BG|EUR|push|ДСК|45.60 EUR|LIDL|Платихте 45,60 € в LIDL. Сумата ще бъде осчетоводена утре.
+-|GR|EUR|push|Eurobank|45.60 EUR|ΣΚΛΑΒΕΝΙΤΗΣ|Πληρώσατε 45,60 € στο ΣΚΛΑΒΕΝΙΤΗΣ. Το ποσό θα χρεωθεί αύριο.
+-|HR|EUR|push|PBZ|45.60 EUR|KONZUM|Platili ste 45,60 € u KONZUM. Iznos će biti proknjižen sutra.
+-|RS|RSD|push|Banca Intesa|4560.00 RSD|MAXI|Platili ste 4.560,00 RSD u MAXI. Iznos će biti proknjižen sutra.
+-|TR|TRY|push|Garanti BBVA|456.00 TRY|MIGROS|MIGROS'ta 456,00 TL harcadın. Bir sonraki ödemen yarın yapılacak.
+-|TR|TRY|push|Papara|200.00 TRY||Ahmet'e 200,00 TL gönderdin. Arkadaşını davet et, 25 TL kazan.
+-|RU|RUB|push|Т-Банк|450.00 RUB|МАГНИТ|Вы заплатили 450 ₽ в Магнит. Кэшбэк будет начислен завтра.
+-|RU|RUB|push|Сбер|1000.00 RUB||Вы перевели 1 000 ₽ Ивану П. Деньги придут в течение дня.
+-|UA|UAH|push|monobank|450.00 UAH|СІЛЬПО|Ви сплатили 450 ₴ у Сільпо. Кешбек буде нараховано завтра.
+-|KZ|KZT|push|Kaspi.kz|4500.00 KZT|MAGNUM|Вы оплатили 4 500 ₸ в Magnum. Бонусы придут завтра.
+-|IN|INR|push|PhonePe|300.00 INR|SWIGGY|Paid ₹300 to Swiggy. You will get ₹20 cashback within 24 hours.
+-|IN|INR|push|Google Pay|300.00 INR||You paid ₹300 to Ramesh Kumar. Scratch your card to win up to ₹1,000.
+-|IN|INR|sms|VM-HDFCBK|450.00 INR||Rs.450.00 debited from A/c XX1234 for NACH mandate. Next debit will be on 12-11-26.
+-|IN|INR|push|Paytm|299.00 INR|JIO|Paid ₹299 to Jio. Your recharge will be active soon.
+-|PK|PKR|push|Easypaisa|1000.00 PKR||You have sent Rs. 1,000 to Bilal Ahmed. He will receive it shortly.
+-|BD|BDT|push|bKash|500.00 BDT||You sent Tk 500.00 to 01712345678. Get Tk 50 cashback on your next payment.
+-|LK|LKR|push|HNB|4500.00 LKR|KEELLS|You paid LKR 4,500.00 at KEELLS. Your next bill is due on 15/10.
+-|ID|IDR|push|GoPay|45600 IDR|ALFAMART|Kamu bayar Rp45.600 ke Alfamart. Cashback akan masuk besok.
+-|ID|IDR|push|BCA|500000 IDR||Kamu transfer Rp500.000 ke Budi. Dana akan diterima besok.
+-|MY|MYR|push|Maybank|45.60 MYR|TESCO|You paid RM45.60 to TESCO. Your request for a new card is being processed.
+-|SG|SGD|push|DBS|45.60 SGD|NTUC|You paid S$45.60 to NTUC via PayNow. It will be credited shortly.
+-|PH|PHP|push|GCash|450.00 PHP|JOLLIBEE|You paid PHP 450.00 to Jollibee. Your next GGives payment is due Oct 15.
+-|TH|THB|push|SCB|450.00 THB|7-ELEVEN|คุณชำระเงิน 450.00 บาท ให้ 7-ELEVEN แล้ว คะแนนจะเข้าพรุ่งนี้
+-|VN|VND|push|MoMo|45000 VND|HIGHLANDS|Bạn đã thanh toán 45.000đ cho Highlands Coffee. Bạn sẽ nhận hoàn tiền vào ngày mai.
+-|JP|JPY|push|PayPay|1280 JPY|ローソン|ローソンで1,280円支払いました。ポイントは明日付与予定です。
+-|JP|JPY|push|楽天カード|4560 JPY|AMAZON|AMAZONで4,560円利用しました。引き落とし予定日は11月27日です。
+-|KR|KRW|push|토스|12500 KRW|스타벅스|스타벅스에서 12,500원 결제했어요. 캐시백은 내일 지급될 예정이에요.
+-|CN|CNY|push|支付宝|45.60 CNY|星巴克|你在星巴克付款45.60元。红包将于明天到账。
+-|TW|TWD|push|LINE Pay|456 TWD|全聯|您在全聯付款NT$456。點數將於明日入帳。
+-|HK|HKD|push|PayMe|45.60 HKD||你已付款HK$45.60給陳大文。款項將於明日到賬。
+-|IL|ILS|push|bit|60.00 ILS||שילמת 60.00 ₪ ליוסי. הכסף יגיע מחר.
+-|EG|EGP|push|InstaPay|300.00 EGP||أرسلت 300.00 جنيه إلى محمود حسن. سيتم إضافة المبلغ خلال دقائق.
+-|MA|MAD|push|CIH|450.00 MAD|MARJANE|Vous avez payé 450,00 DH chez MARJANE. Le montant sera débité demain.
+-|JO|JOD|push|CliQ|45.000 JOD||أرسلت 45.000 د.أ إلى أحمد. سيصل المبلغ خلال دقائق.
+-|NG|NGN|push|OPay|5000.00 NGN||You sent ₦5,000.00 to MUSA BELLO. The recipient bank will confirm shortly.
+-|NG|NGN|push|Kuda|5000.00 NGN||You just sent ₦5,000.00 to Chinedu Okafor. It'll get there in a minute.
+-|KE|KES|sms|MPESA|500.00 KES|NAIVAS|TJK4AB12CD Confirmed. Ksh500.00 paid to NAIVAS on 12/10/26 at 9:14 AM. Your Fuliza repayment is due on 15/10/26.
+-|GH|GHS|sms|MobileMoney|50.00 GHS||You have sent GHS 50.00 to AMA MENSAH. Your loan request was not successful.
+-|ET|ETB|push|telebirr|200.00 ETB||You have paid ETB 200.00 to Shoa Supermarket. You will receive a receipt soon.
+-|SN|XOF|push|Wave|5000 XOF||Vous avez envoyé 5.000F à Moussa Fall. Il recevra un SMS.
+-|BR|BRL|push|Nubank|50.00 BRL||Você enviou R$ 50,00 para Paula Lima. O valor será creditado em instantes.
+-|BR|BRL|push|Mercado Pago|45.60 BRL|IFOOD|Você pagou R$ 45,60 no iFood. A próxima cobrança será em 12/11.
+-|MX|MXN|push|BBVA México|450.00 MXN|OXXO|Compraste $450.00 en OXXO. Difiere tu compra a 3 meses.
+-|MX|MXN|push|Mercado Pago|200.00 MXN||Enviaste $200 a Jorge Ramírez. Lo recibirá en unos minutos.
+-|AR|ARS|push|Mercado Pago|5000.00 ARS|CARREFOUR|Pagaste $ 5.000 en Carrefour. Tu próxima cuota vence el 15/10.
+-|CO|COP|push|Nequi|20000 COP||Enviaste $20.000 a Camila Rojas. Le llegará en segundos.
+-|CL|CLP|push|Banco de Chile|45600 CLP|LIDER|Compra por $45.600 en LIDER. Tu próxima factura vence el 15/10.
+-|PE|PEN|push|Yape|50.00 PEN||Yapeaste S/ 50.00 a Juan P. Pídele que confirme.
+-|EE|EUR|push|Swedbank|45.60 EUR|RIMI|Tasusid 45,60 € Rimi. Summa broneeritakse homme.
+-|LV|EUR|push|Swedbank|45.60 EUR|RIMI|Jūs samaksājāt 45,60 € Rimi. Summa tiks grāmatota rīt.
+-|LT|EUR|push|Swedbank|45.60 EUR|MAXIMA|Sumokėjote 45,60 € Maxima. Suma bus įskaityta rytoj.
+-|GE|GEL|push|BOG|45.60 GEL|CARREFOUR|თქვენ გადაიხადეთ 45.60 ₾ CARREFOUR. ქეშბექი ხვალ ჩაირიცხება.
+-|AM|AMD|push|Idram|4500.00 AMD|SAS|Դուք վճարել եք 4,500 ֏ SAS-ում: Քեշբեքը կստանաք վաղը:
+-|FI|EUR|push|Nordea|45.60 EUR|PRISMA|Maksoit 45,60 € Prisma. Summa veloitetaan huomenna.

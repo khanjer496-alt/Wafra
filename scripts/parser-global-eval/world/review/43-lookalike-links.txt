@@ -1,0 +1,35 @@
+# fake bank texts and mails with a link that looks like the bank's; none of these payments happened
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON from card *1234. Not you? hsbchelp.com/stop
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON from card *1234. Not you? hsbc-help.com/stop
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON from card *1234. Not you? https://hsbc.secure-check.com
+0|GB|GBP|sms|HSBC|||HSBC: Payment of £489.99 to AMAZON from card *1234. Not you? bit.ly/3xYz12
+0|GB|GBP|sms|Barclays|||Barclays: £250.00 sent to J SMITH from account 1234. If this wasn't you visit barclayssafe.com
+0|GB|GBP|sms|Lloyds|||Lloyds: £799.00 was paid to CURRYS with card 1234. Wasn't you? Cancel at lloydsfraud.co.uk
+0|GB|GBP|sms|Monzo|||Monzo: You sent £300.00 to ALEX P. Not you? Go to monzostop.com
+0|US|USD|sms|Chase|||Chase: You sent $499.00 to JOHN D with Zelle. Not you? chaseverify.com
+0|US|USD|sms|WellsFargo|||Wells Fargo: $899.00 purchase at BEST BUY on card 1234. Not you? wellsfargoalert.com/x
+0|US|USD|sms|BofA|||BofA: $750.00 Zelle transfer to MIKE R from account 1234. If not you visit bofahelp.com
+0|DE|EUR|sms|Sparkasse|||Sparkasse: Ihre Karte *1234 wurde mit 349,00 EUR bei MEDIAMARKT belastet. Nicht Sie? sparkasseinfo.de
+0|DE|EUR|sms|DKB|||DKB: Zahlung 489,00 EUR an AMAZON mit Karte *1234. Stornieren: dkbstorno.de
+0|FR|EUR|sms|LCL|||LCL: paiement de 489,99 EUR chez FNAC avec votre carte *1234. Pas vous ? lclaide.fr
+0|FR|EUR|sms|BNP|||BNP: virement de 950,00 EUR vers M. DURAND depuis le compte *1234. Annuler: bnpfraude.fr/a
+0|ES|EUR|sms|BBVA|||BBVA: Compra de 459,00 EUR en MEDIA MARKT con tarjeta *1234. ¿No es usted? bbvaes.info/x
+0|ES|EUR|sms|Santander|||Santander: Se ha realizado un cargo de 389,00 EUR en su cuenta *1234. Si no lo reconoce: santanderweb.com
+0|IT|EUR|sms|Intesa|||Intesa: addebito di 489,00 EUR sul conto *1234 a favore di AMAZON. Non sei tu? intesablocco.com
+0|IT|EUR|sms|PosteInfo|||PosteInfo: pagamento di 399,00 EUR con carta *1234. Blocca: posteinfoweb.com
+0|PL|PLN|sms|mBank|||mBank: Obciążono konto *1234 kwotą 1 499,00 PLN, MEDIA EXPERT. To nie Ty? mbankinfo.pl
+0|NL|EUR|sms|ING|||ING: Er is € 489,00 afgeschreven van rekening *1234 naar BOL.COM. Niet jij? ingstop.nl
+0|AU|AUD|sms|CommBank|||CommBank: $899.00 paid to JB HI-FI from card 1234. Not you? commbankau.com
+0|IN|INR|sms|SBI|||SBI: Rs.9,999.00 debited from A/c XX1234 to FLIPKART. Not you? sbikyc.in/x
+0|IN|INR|sms|VM-HDFCBK|||Rs.24,999.00 spent on HDFC Bank Card XX1234 at CROMA on 12-10-26. Not you? hdfcbkkyc.com
+0|ZA|ZAR|sms|FNB|||FNB: R4,999.00 paid from cheq a/c..1234 to TAKEALOT. Not you? fnbstop.co.za
+0|BR|BRL|sms|Nubank|||Nubank: Compra aprovada de R$ 1.999,00 no MAGAZINE LUIZA cartao final 1234. Nao reconhece? nubankajuda.com
+0|MX|MXN|sms|BBVA|||BBVA: Compra por $4,599.00 en LIVERPOOL con tarjeta *1234. ¿No la reconoces? bbvamx.info
+0|TR|TRY|sms|GARANTI|||GARANTI: *1234 kartinizdan 4.999,00 TL TEKNOSA harcamasi yapildi. Siz degilseniz garantidestek.com
+0|RU|RUB|sms|900|||Списание 9999р с карты *1234 DNS. Если это не вы: 900-stop.ru
+0|SG|SGD|sms|DBS|||DBS: SGD 899.00 was charged to card ending 1234 at COURTS. Not you? dbshelp.com
+0|HK|HKD|sms|HSBC|||HSBC: HKD4,999.00 spent at FORTRESS with card 1234 on 12OCT. Not you? hsbchk.info
+0|JP|JPY|sms|MUFG|||【MUFG】カード*1234で49,800円のご利用がありました。心当たりがない場合 mufgjp.com
+0|KR|KRW|sms|KB국민|||[KB국민] 카드(1234) 498,000원 결제 쿠팡. 본인 아닐 경우 kbkmin.com
+0|NG|NGN|sms|GTBank|||GTBank: NGN45,000.00 debited from Acct ***1234 to JUMIA. Not you? gtbankhelp.com
+0|KE|KES|sms|KCB|||KCB: KES 14,500.00 paid to JUMIA from A/C ***1234. Not you? kcbstop.com

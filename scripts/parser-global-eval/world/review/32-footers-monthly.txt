@@ -1,0 +1,85 @@
+# security footers after a real payment (never share your PIN/OTP), offers to split it, and fees or payments called "monthly"
+-|US|USD|sms|72645|45.60 USD|KROGER|USAA: $45.60 purchase at KROGER on card 1234. We will never ask for your code.
+-|US|USD|sms|24273|45.60 USD|KROGER|Chase: You made a $45.60 transaction with KROGER on card 1234. Never share your passcode.
+-|US|USD|sms|692632|45.60 USD|KROGER|BofA: Debit card 1234 used for $45.60 at KROGER on 10/12. We'll never ask for your PIN or code.
+-|GB|GBP|sms|HSBC UK|45.60 GBP|TESCO|HSBC: £45.60 paid to TESCO with card 1234 on 12/10. Never share your security code with anyone.
+-|GB|GBP|sms|Barclays|45.60 GBP|TESCO|Barclays: you paid TESCO £45.60 with card ending 1234. We'll never ask for your PIN or passcode.
+-|IN|INR|sms|VM-ICICIB|450.00 INR|AMAZON|Rs 450.00 spent on ICICI Bank Card XX1234 on 12-Oct-26 at AMAZON. Never share OTP/PIN with anyone.
+-|IN|INR|sms|VM-HDFCBK|450.00 INR||Rs.450.00 debited from A/c XX1234 on 12-10-26 to VPA swiggy@icici. Do not share OTP, CVV or PIN. Ref 628512345678
+-|IN|INR|sms|AX-AXISBK|450.00 INR|BIGBASKET|INR 450.00 spent on Axis Bank Card XX1234 at BIGBASKET on 12-10-26. Bank never asks for OTP.
+-|PK|PKR|sms|HBL|4500.00 PKR|IMTIAZ|PKR 4,500.00 paid at IMTIAZ using card *1234 on 12-Oct-26. Never share your PIN, OTP or password.
+-|BD|BDT|sms|CityBank|4500.00 BDT|SHWAPNO|BDT 4,500.00 spent at SHWAPNO with card 1234 on 12/10/26. Do not share your PIN or OTP.
+-|LK|LKR|sms|COMBANK|4500.00 LKR|KEELLS|LKR 4,500.00 purchase at KEELLS card ***1234 12/10/26. Do not disclose your PIN or OTP to anyone.
+-|NG|NGN|sms|GTBank|4500.00 NGN||Debit: NGN4,500.00 Acct ***1234 POS SHOPRITE 12-Oct-2026. Never disclose your PIN or OTP.
+-|KE|KES|sms|KCB|4500.00 KES|NAIVAS|KES 4,500.00 paid at NAIVAS with card 1234 on 12/10/26. Do not share your PIN with anyone.
+-|GH|GHS|sms|MobileMoney|50.00 GHS||Payment made for GHS 50.00 to ECG. Current Balance: GHS 120.00. Never share your PIN with anyone.
+-|ZA|ZAR|sms|FNB|250.00 ZAR|CHECKERS|FNB:-) R250.00 paid @ CHECKERS from card..1234. FNB will never ask for your PIN or OTP.
+-|PH|PHP|sms|BDO|450.00 PHP|JOLLIBEE|You paid PHP 450.00 at JOLLIBEE with your BDO card ending 1234 on 10/12/26. Never share your OTP.
+-|MY|MYR|sms|66628|45.60 MYR|TESCO|RM0 Maybank: RM45.60 was charged at TESCO on card 1234 on 12/10/26. Never share your TAC or PIN.
+-|SG|SGD|sms|DBS|45.60 SGD|NTUC|A transaction of SGD 45.60 was made with your card ending 1234 on 12/10/26 at NTUC. Never share your OTP.
+-|AU|AUD|sms|CommBank|45.60 AUD|COLES|CommBank: $45.60 spent at COLES with card 1234. We'll never ask for your NetCode.
+-|CA|CAD|sms|RBC|45.60 CAD|METRO|RBC: $45.60 purchase at METRO on card 1234. RBC will never ask for your PIN or passcode.
+-|IE|EUR|sms|AIB|45.60 EUR|TESCO|AIB: €45.60 paid to TESCO with card 1234 on 12/10. AIB will never ask for your codes.
+-|DE|EUR|sms|Sparkasse|45.60 EUR|REWE|Kartenzahlung 45,60 EUR bei REWE am 12.10.2026 mit Karte *1234. Geben Sie niemals Ihre TAN oder PIN weiter.
+-|AT|EUR|sms|Erste|45.60 EUR|BILLA|Zahlung 45,60 EUR bei BILLA mit Karte *1234 am 12.10. Wir fragen nie nach PIN oder TAN.
+-|FR|EUR|sms|BNP|45.60 EUR|FNAC|Paiement de 45,60 EUR chez FNAC le 12/10 avec la carte *1234. Ne communiquez jamais votre code.
+-|FR|EUR|push|La Banque Postale|45.60 EUR|FNAC|Achat 45,60 € FNAC carte *1234. Ne donnez jamais vos codes par téléphone.
+-|ES|EUR|sms|CaixaBank|45.60 EUR|ZARA|Compra de 45,60 EUR en ZARA con tarjeta *1234 el 12/10. Nunca compartas tus claves ni tu PIN.
+-|PT|EUR|sms|CGD|45.60 EUR|CONTINENTE|Compra 45,60 EUR CONTINENTE cartao *1234 12/10. Nunca partilhe o seu codigo PIN.
+-|IT|EUR|sms|Intesa|45.60 EUR|ESSELUNGA|Pagamento di 45,60 EUR presso ESSELUNGA carta *1234 del 12/10. Non comunicare mai il codice PIN o OTP.
+-|NL|EUR|sms|ABN AMRO|45.60 EUR|JUMBO|Betaald: EUR 45,60 bij JUMBO met pas 1234 op 12-10. Geef nooit uw pincode af.
+-|PL|PLN|sms|PKO BP|45.60 PLN|BIEDRONKA|Karta *1234: 45,60 PLN BIEDRONKA 12.10.2026. Nigdy nie podawaj kodu PIN ani hasła.
+-|RO|RON|sms|BCR|45.60 RON|KAUFLAND|Plata 45,60 RON KAUFLAND card *1234 12.10.2026. Nu comunica nimanui codul PIN.
+-|TR|TRY|sms|GARANTI|456.00 TRY|MIGROS|1234 ile biten kartinizla MIGROS'tan 456,00 TL harcama yapildi. Sifrenizi kimseyle paylasmayin.
+-|RU|RUB|sms|900|450.00 RUB|MAGNIT|MIR-1234 12:15 Покупка 450р MAGNIT Баланс: 12300р. Никому не сообщайте код.
+-|EG|EGP|sms|NBE|450.00 EGP||تم خصم 450.00 جنيه من بطاقتك *1234 لدى كارفور يوم 12/10. لا تشارك الرقم السري مع أحد.
+-|JO|JOD|sms|ArabBank|45.000 JOD||تم خصم 45.000 دينار من بطاقتك 1234 لدى SAFEWAY. لا تفصح عن رمز التحقق OTP لأي شخص.
+-|TH|THB|sms|SCB|450.00 THB||ใช้จ่ายผ่านบัตร X1234 450.00 บาท ที่ 7-ELEVEN 12/10 ห้ามบอกรหัส OTP กับผู้อื่น
+-|VN|VND|sms|Vietcombank|450000 VND||The 1234 chi tieu 450,000 VND tai VINMART luc 12:15 12/10/2026. Khong cung cap ma OTP cho bat ky ai.
+-|ID|IDR|sms|BCA|450000 IDR|ALFAMART|Transaksi kartu 1234 Rp450.000 di ALFAMART 12/10/26 berhasil. Jangan berikan PIN atau OTP kepada siapa pun.
+-|MX|MXN|sms|BBVA|450.00 MXN|OXXO|BBVA: Compra $450.00 en OXXO tarjeta *1234 12/10/2026 12:15. Nunca compartas tu NIP ni token.
+-|BR|BRL|sms|27182|45.60 BRL|IFOOD|Compra aprovada R$ 45,60 IFOOD cartao final 1234 em 12/10 12:15. Nunca informe sua senha ou token.
+-|CO|COP|sms|85540|45000 COP|EXITO|Bancolombia: Compraste $45.000 en EXITO con tu T.Deb *1234 el 12/10/2026. Nunca compartas tu clave.
+-|CN|CNY|sms|95588|450.00 CNY||您尾号1234卡10月12日12:15在星巴克消费450.00元。请勿向任何人泄露验证码。【工商银行】
+-|JP|JPY|sms|三井住友カード|4560 JPY||三井住友カード: 10/12 12:15 AMAZONで4,560円のご利用がありました。カード*1234。暗証番号は絶対に教えないでください。
+-|KR|KRW|sms|15447200|12500 KRW||[신한카드] 승인 1234 12,500원 스타벅스 10/12 12:15. 인증번호를 타인에게 알려주지 마세요.
+# offers behind it
+-|ES|EUR|push|BBVA|45.60 EUR|ZARA|Compra de 45,60 € en ZARA con tu tarjeta *1234. ¿Quieres aplazarla?
+-|ES|EUR|push|Santander|145.60 EUR|FNAC|Has pagado 145,60 € en FNAC. Divídelo en 3 plazos sin intereses.
+-|DE|EUR|push|DKB|145.60 EUR|SATURN|145,60 € bei SATURN bezahlt. Möchtest du in Raten zahlen?
+-|FR|EUR|push|Revolut|145.60 EUR|FNAC|Vous avez payé 145,60 € chez FNAC. Payez en 3 fois ?
+-|IT|EUR|push|UniCredit|145.60 EUR|UNIEURO|Hai speso 145,60 € da UNIEURO. Vuoi pagare a rate?
+-|PL|PLN|push|mBank|450.00 PLN|ZARA|Zapłacono 450,00 zł w ZARA. Rozłóż na raty.
+-|TR|TRY|push|Akbank|4500.00 TRY|TEKNOSA|TEKNOSA'da 4.500,00 TL harcadınız. Taksitlendirmek ister misiniz?
+-|BR|BRL|push|Nubank|450.00 BRL|AMAZON|Compra de R$ 450,00 aprovada em AMAZON. Quer parcelar?
+-|MX|MXN|push|Nu|4500.00 MXN|LIVERPOOL|Compraste $4,500.00 en LIVERPOOL. ¿Lo pasamos a meses?
+-|CO|COP|push|Bancolombia|450000 COP|EXITO|Compraste $450.000 en EXITO. ¿Quieres diferirla a 6 cuotas?
+-|IN|INR|push|HDFC Bank|12345.00 INR|CROMA|You spent Rs.12,345.00 at CROMA. Convert to EMI now?
+-|GB|GBP|push|Monzo|145.60 GBP|CURRYS|You spent £145.60 at Currys. Want to spread the cost with Flex?
+-|US|USD|push|Amex|245.60 USD|BEST BUY|You spent $245.60 at BEST BUY. Plan It: split it into monthly payments.
+-|SG|SGD|push|DBS|450.00 SGD|COURTS|You spent SGD 450.00 at COURTS. Convert to instalments?
+-|TH|THB|push|KTC|4500.00 THB|POWER BUY|คุณใช้จ่าย 4,500.00 บาท ที่ POWER BUY แบ่งชำระ 0% ได้ที่นี่
+-|KR|KRW|push|카카오뱅크|450000 KRW|쿠팡|쿠팡에서 450,000원 결제했어요. 할부로 바꿀까요?
+# monthly fees and payments
+-|US|USD|push|Chase|12.00 USD||A monthly service fee of $12.00 was charged to your account ending 1234.
+-|US|USD|push|Bank of America|12.00 USD||Monthly maintenance fee: $12.00 was taken from account 1234.
+-|US|USD|push|Amex|95.00 USD||Your annual membership fee of $95.00 was charged to your card.
+-|GB|GBP|push|Barclays|8.00 GBP||Monthly account fee of £8.00 taken from your account.
+-|GB|GBP|push|Starling Bank|40.00 GBP||Your monthly payment of £40.00 to Sam Jones has been sent.
++|GB|GBP|push|Lloyds Bank|85.40 GBP||Your weekly Universal Credit payment of £85.40 has been paid in.
+-|DE|EUR|push|Commerzbank|4.90 EUR||Monatliche Kontoführungsgebühr 4,90 € abgebucht.
+-|DE|EUR|push|DKB|49.00 EUR||Monatlicher Dauerauftrag über 49,00 € an FitX ausgeführt.
+-|FR|EUR|push|Société Générale|2.50 EUR||Cotisation mensuelle de 2,50 € prélevée sur votre compte.
+-|ES|EUR|push|BBVA|3.00 EUR||Cuota mensual de 3,00 € cobrada en tu cuenta.
+-|IT|EUR|push|Intesa Sanpaolo|3.00 EUR||Canone mensile di 3,00 € addebitato sul tuo conto.
+-|PL|PLN|push|mBank|7.00 PLN||Miesięczna opłata za kartę 7,00 zł została pobrana.
+-|TR|TRY|push|İş Bankası|25.00 TRY||Aylık hesap işletim ücreti 25,00 TL hesabınızdan çekildi.
+-|RU|RUB|push|Т-Банк|99.00 RUB||Списали 99 ₽ за обслуживание карты за сентябрь.
+-|BR|BRL|push|Itaú|19.90 BRL||Tarifa mensal de R$ 19,90 debitada da sua conta.
+-|MX|MXN|push|Banorte|99.00 MXN||Comisión mensual de $99.00 cobrada a tu cuenta.
+-|IN|INR|sms|VM-SBIINB|17.70 INR||Your A/C XX1234 debited by Rs.17.70 towards monthly SMS charges on 12-10-26.
+-|NG|NGN|sms|GTBank|52.50 NGN||Acct ***1234 debited NGN52.50 for monthly card maintenance fee 12-Oct-2026. Bal NGN12,300.00
+-|JP|JPY|push|楽天銀行|220 JPY||口座維持手数料(月額)220円を引き落としました。
+-|KR|KRW|push|토스|4900 KRW||월 구독료 4,900원이 결제됐어요.
+-|SE|SEK|push|SEB|45.00 SEK||Månadsavgift 45 kr har dragits från ditt konto.
+-|NL|EUR|push|ING|2.95 EUR||Maandelijkse kosten van € 2,95 zijn afgeschreven.

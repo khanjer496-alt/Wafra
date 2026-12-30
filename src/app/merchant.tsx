@@ -97,7 +97,7 @@ function MerchantScreen({ merchant, activityType }: { merchant: string; activity
 
   const bandContent = state.hydrated ? <View style={styles.band}>
     <View style={[styles.identity, large && styles.stack]}>
-      <MerchantAvatar title={merchant} category={summary.activity[0]?.category ?? 'other'} size={48} plate />
+      <MerchantAvatar title={merchant} category={summary.activity[0]?.category ?? 'other'} lookup={summary.logoScope} size={48} plate />
       <View style={styles.identityCopy}>
         <ThemedText type="heading" accessibilityRole="header" numberOfLines={large ? undefined : 2}
           style={[styles.name, { color: band.onBand }]}>{displayName || pickLabel}</ThemedText>
@@ -116,7 +116,7 @@ function MerchantScreen({ merchant, activityType }: { merchant: string; activity
       </StatTile>
       {average !== null && <StatTile palette={band} label={averageLabel} style={large ? styles.tileFull : undefined}>
         <BandFigure palette={band} size="medium" fils={average} color={tileText.fg} secondaryColor={tileText.fgSecondary}
-          fitInset={tileInset} />
+          inlineCurrency fitInset={tileInset} />
       </StatTile>}
     </View>
     {merchant ? <MerchantMonthBars transactions={state.transactions} merchant={merchant} period={period}
@@ -166,7 +166,7 @@ function MerchantScreen({ merchant, activityType }: { merchant: string; activity
             style={[styles.transaction, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>{friendlyDate(item.date, todayISO)}</ThemedText>
             <TransactionRow transaction={item} account={accountById.get(item.accountId)} internal={internal.has(item.id)}
-              onPress={openEntry} merchantLinks={false} />
+              onPress={openEntry} />
             {!countsInTotals(item, live, internal) && <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {income ? w.excludedIncomeRow : w.excludedRow}</ThemedText>}
           </View>)}

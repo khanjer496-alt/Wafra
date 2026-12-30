@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { validateUpdateGroup } from './lib/update-group.mjs';
 
 const value = (name) => {
@@ -7,8 +8,12 @@ const value = (name) => {
 };
 const expectedGroup = value('--group');
 const expectedBranch = value('--branch');
+// Asked for when a candidate is promoted. Taking an update back never waits for a record.
+const storeBuilds = process.argv.includes('--store-builds')
+  ? JSON.parse(readFileSync(new URL('../docs/store-runtimes.json', import.meta.url), 'utf8'))
+  : undefined;
 if (!expectedGroup || !expectedBranch) {
-  console.error('Usage: eas update:view GROUP --json | node scripts/check-update-group.mjs --group GROUP --branch BRANCH');
+  console.error('Usage: eas update:view GROUP --json | node scripts/check-update-group.mjs --group GROUP --branch BRANCH [--store-builds]');
   process.exit(2);
 }
 
@@ -26,6 +31,7 @@ const failures = validateUpdateGroup({
   updates,
   expectedGroup,
   expectedBranch,
+  storeBuilds,
   isCommitMerged: (hash) => spawnSync(
     'git', ['merge-base', '--is-ancestor', hash, 'HEAD'], { stdio: 'ignore' },
   ).status === 0,

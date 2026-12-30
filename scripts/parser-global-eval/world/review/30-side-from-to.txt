@@ -1,0 +1,51 @@
+# money that left (−) or came (+), told with two accounts, or with the other side named; shop column "#1234" own digits, "#" none
+-|RU|RUB|push|СберБанк|1000.00 RUB|#1234|Перевод 1 000 ₽ на карту *9876. Счёт *1234
+-|RU|RUB|push|СберБанк|1000.00 RUB|#1234|Перевод с карты *1234 на карту *9876: 1 000 ₽
+-|RU|RUB|push|СберБанк|1000.00 RUB|#1234|Вы перевели 1 000 ₽ с карты *1234 на карту *9876
+-|RU|RUB|push|ВТБ|1000.00 RUB|#1234|Перевод 1 000 ₽ Ивану И. с карты *1234
+-|RU|RUB|push|ВТБ|1000.00 RUB|#1234|Перевод по СБП 1 000 ₽ со счёта *1234 на номер +7 916 123-45-67
+-|RU|RUB|push|Альфа-Банк|1000.00 RUB|#1234|Перевод между счетами 1 000 ₽ со счёта *1234 на счёт *5678
+-|RU|RUB|sms|900|1000.00 RUB|#1234|MIR-1234 12:15 перевод 1000р Баланс: 12300р
+-|RU|RUB|sms|900|1000.00 RUB|#1234|MIR-1234 12:15 Перевод 1000р ИВАНУ И. Баланс: 12300р
++|RU|RUB|sms|900|1000.00 RUB|#1234|MIR-1234 12:15 зачисление 1000р от ИВАН И. Баланс: 13300р
++|RU|RUB|push|Т-Банк|1000.00 RUB|#|Пополнение на 1 000 ₽ от Ивана И.
++|RU|RUB|push|СберБанк|1000.00 RUB|#1234|Перевод от Ивана И. 1 000 ₽ на карту *1234
+-|UA|UAH|push|ПриватБанк|500.00 UAH|#1234|Переказ 500.00 UAH з картки *1234 на картку *9876 виконано
+-|UA|UAH|push|monobank|500.00 UAH|#|Переказ на картку *9876 500.00₴
+-|UA|UAH|push|ПриватБанк|500.00 UAH|#1234|Ви переказали 500.00 UAH на картку *9876 з картки *1234
++|UA|UAH|push|ПриватБанк|500.00 UAH|#1234|Зарахування переказу 500.00 UAH на картку *1234 від Іван П.
+-|BY|BYN|push|Беларусбанк|50.00 BYN|#1234|Перевод 50.00 BYN с карты *1234 на карту *9876 выполнен
+-|KZ|KZT|push|Kaspi.kz|5000 KZT|#1234|Перевод 5 000 ₸ на карту *9876 Айгуль К. Со счёта *1234
+-|KG|KGS|push|MBank|500.00 KGS|#1234|Перевод 500 сом с карты *1234 на карту *9876 выполнен
+-|UZ|UZS|push|Payme|50000 UZS|#1234|*1234 kartadan *9876 kartaga 50 000 so'm o'tkazildi
+-|BG|EUR|push|ДСК|50.00 EUR|#1234|Превод на 50,00 € по сметка *9876 от сметка *1234
+-|RS|RSD|push|Banca Intesa|5000.00 RSD|#1234|Prenos 5.000,00 RSD sa računa *1234 na račun *9876
+-|HR|EUR|push|PBZ|50.00 EUR|#1234|Prijenos 50,00 € s računa *1234 na račun *9876
+-|SK|EUR|push|Tatra banka|50.00 EUR|#1234|Prevod 50,00 € z účtu *1234 na účet *9876
+-|PL|PLN|push|Santander|100.00 PLN|#1234|Przelew z konta *1234 na konto *9876: 100,00 zł
+-|MK|MKD|push|Стопанска банка|1500 MKD|#1234|Трансфер 1.500 ден од сметка *1234 на сметка *9876
++|NG|NGN|sms|ACCESS|5000.00 NGN|#1234|Credit\nAmt:NGN5,000.00\nAcc:***1234\nDesc:TRF FROM MUSA BELLO\nTime:12/10/2026 11:50AM\nAvail Bal:NGN12,300.00
++|NG|NGN|sms|ACCESS|5000.00 NGN|#1234|Credit\nAmt:NGN5,000.00\nAcc:***1234\nDesc:FROM MUSA BELLO/9876543210\nTime:12/10/2026 11:50AM\nAvail Bal:NGN12,300.00
++|NG|NGN|sms|UBA|5000.00 NGN|#1234|Txn: Credit Ac:***1234 Amt:NGN 5,000.00 Des:FROM MUSA BELLO Date:12-Oct-2026 11:50 Bal:NGN 12,300.00
++|NG|NGN|sms|FirstBank|5000.00 NGN|#1234|Your Acct ***1234 Has Been Credited with NGN5,000.00 On 12-OCT-2026 By MUSA BELLO. Bal: NGN12,300.00CR
++|NG|NGN|sms|ZENITH|5000.00 NGN|#1234|Acct:***1234 DT:12/10/2026:11:50 NIP/UBA/MUSA BELLO CR Amt:NGN5,000.00 Bal:NGN12,300.00
+-|NG|NGN|sms|ACCESS|5000.00 NGN|#1234|Debit\nAmt:NGN5,000.00\nAcc:***1234\nDesc:TRF TO MUSA BELLO\nTime:12/10/2026 11:50AM\nAvail Bal:NGN12,300.00
+-|NG|NGN|sms|UBA|5000.00 NGN|#1234|Txn: Debit Ac:***1234 Amt:NGN 5,000.00 Des:TO MUSA BELLO Date:12-Oct-2026 11:50 Bal:NGN 12,300.00
++|NG|NGN|sms|Opay|5000.00 NGN|#|Credit Alert! NGN5,000.00 from MUSA BELLO. Bal: NGN12,300.00
++|GH|GHS|sms|GCB|500.00 GHS|#1234|Credit Alert: GHS 500.00 A/C *1234 Desc: FROM AMA MENSAH. Bal GHS 1,450.00
++|ZM|ZMW|sms|ZANACO|500.00 ZMW|#1234|Credit: ZMW500.00 A/C ***1234 Ref: FROM JOHN BANDA Bal: ZMW1,450.00
++|TR|TRY|push|Garanti BBVA|500.00 TRY|#1234|*9876 nolu hesaptan *1234 nolu hesabınıza 500,00 TL aktarıldı
++|TR|TRY|sms|ZIRAAT|500.00 TRY|#1234|AHMET YILMAZ'dan *1234 hesabiniza 500,00 TL FAST gelmistir
++|TR|TRY|push|Akbank|500.00 TRY|#1234|Ahmet Yılmaz *1234 hesabınıza 500,00 TL gönderdi
+-|TR|TRY|push|Akbank|500.00 TRY|#1234|*1234 hesabınızdan Ahmet Yılmaz'a 500,00 TL gönderildi
++|DE|EUR|push|Sparkasse|50.00 EUR|#1234|Überweisung 50,00 € von Konto *9876 auf Ihr Konto *1234
++|FR|EUR|push|BNP Paribas|50.00 EUR|#1234|Virement de 50,00 € du compte *9876 vers votre compte *1234
++|ES|EUR|push|BBVA|50.00 EUR|#1234|Transferencia de 50,00 € de la cuenta *9876 a tu cuenta *1234
++|IT|EUR|push|UniCredit|50.00 EUR|#1234|Bonifico di 50,00 € dal conto *9876 sul tuo conto *1234
++|PT|EUR|push|CGD|50.00 EUR|#1234|Transferência de 50,00 € da conta *9876 para a sua conta *1234
++|ID|IDR|push|Mandiri|500000 IDR|#1234|Transfer Rp500.000 dari BUDI SANTOSO ke rekening Anda *1234
++|VN|VND|push|Techcombank|500000 VND|#1234|Bạn nhận 500.000 VND từ TK *9876 vào TK *1234
++|JP|JPY|push|三井住友銀行|50000 JPY|#1234|口座*1234に山田太郎様から50,000円の振込がありました
++|KR|KRW|push|국민은행|50000 KRW|#1234|계좌 *1234로 김민수님이 50,000원 입금
++|IN|INR|sms|AX-KOTAKB|500.00 INR|#1234|Received Rs.500.00 in your Kotak Bank AC X1234 from ramesh@okaxis on 12-10-26.UPI Ref:556677889900
+-|IN|INR|sms|AX-KOTAKB|500.00 INR|#1234|Sent Rs.500.00 from Kotak Bank AC X1234 to ramesh@okaxis on 12-10-26.UPI Ref 556677889900

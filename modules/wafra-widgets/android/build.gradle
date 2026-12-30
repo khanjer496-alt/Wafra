@@ -13,3 +13,8 @@ android {
     versionName '0.1.0'
   }
 }
+
+dependencies {
+  // Loads the logos (WidgetLogoHttp.kt). React Native already ships it.
+  implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

@@ -3,10 +3,15 @@ import {
   STRUCTURAL_TITLES,
   type ParsedSms,
 } from '@/lib/sms-parser';
-import type { Transaction, TxHealUpdate } from '@/lib/types';
+import { readMerchantCategoryOverride } from '@/lib/categories';
+import type { CategoryId, Transaction, TxHealUpdate } from '@/lib/types';
 import { isCompletedCashbackCredit } from '@/lib/bank-alert-semantic-rules';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
-import { MAX_ABSORBED_SOURCE_KEYS, validAbsorbedSourceKeys } from '@/lib/dedupe';
+import { announcedAmount, MAX_ABSORBED_SOURCE_KEYS, validAbsorbedSourceKeys, withApp, withoutCaptureText } from '@/lib/dedupe';
+
+/** "€20.00" of a tap, priced at the day's rate: it stands until the bank says what it charged, unless the person has set it. */
+const isEstimate = (tx: Transaction): boolean =>
+  (tx.fxSource === 'reference' || tx.fxSource === 'fallback') && announcedAmount(tx) === tx.amountFils && !tx.splits;
 
 /** Recheck source-owned facts at application time; a date alone is not proof. */
 export function canApplySourceDateCorrection(
@@ -41,6 +46,8 @@ export function canApplySourceDateCorrection(
  * the only path back to the row it produced. Everything the parser gains
  * afterwards reaches existing data through here or not at all.
  *
+ * `rules` are the person's own category rules.
+ *
  * Returns null when there is nothing to change.
  */
 export function healPatch(
@@ -49,6 +56,7 @@ export function healPatch(
     raw?: string;
     cardPaymentSide?: 'debit' | 'receipt';
   },
+  rules?: Readonly<Record<string, CategoryId>>,
 ): TxHealUpdate | null {
   // Never re-heal a row the user corrected by hand — a rescan that undoes
   // their edit teaches them that correcting anything is pointless.
@@ -145,7 +153,12 @@ export function healPatch(
   // existing rows in the store immediately; a rescan cannot widen that choice.
   // Only an incompatible old category needs a neutral repair after a genuine
   // parser direction correction, never the future-only pinned category.
-  if (p.categoryPinned) {
+  //
+  // The same holds for a rule under the name this row has here. "SIMBA SUPERMARKET 048812 → Education" is not taken
+  // back because the reader now says "SIMBA SUPERMARKET". A row still under Other was nobody's choice.
+  const rule = p.kind === 'transaction' && !directionChanged ? readMerchantCategoryOverride(rules, prior.title, prior.type) : undefined;
+  const ruled = p.categoryPinned || (rule !== undefined && (prior.category !== 'other' || rule === 'other'));
+  if (ruled) {
     if (!overrideFitsDirection(prior.category, patch.type ?? prior.type)) patch.category = 'other';
     else delete patch.category;
   }
@@ -175,6 +188,11 @@ export function healPatch(
   if (p.billerAccountTail && /^\d{4}$/.test(p.billerAccountTail) &&
     prior.billerAccountTail !== p.billerAccountTail) {
     patch.billerAccountTail = p.billerAccountTail;
+  }
+  // The payment service before the payee's star: a logo-privacy marker only
+  // (Transaction.viaProcessor), set, never cleared.
+  if (p.viaProcessor && prior.viaProcessor !== p.viaProcessor) {
+    patch.viaProcessor = p.viaProcessor;
   }
   // Instrument provenance is deliberately NOT inferred here. `healPatch`
   // understands parser fields but not whether account resolution was unique;
@@ -217,11 +235,20 @@ export function healPatch(
     }
   }
 
+  // PayPal's notice named the shop (notice-copies.ts). The bank's own words, read again, do not turn "Zalando" back
+  // into "PayPal Europe".
+  if (!directionChanged && validAbsorbedSourceKeys(prior.absorbedSmsKeys).some((key) => key.startsWith('s'))) {
+    delete patch.title;
+    delete patch.category;
+    // Nor the shop's purchase into the transfer that the text alone would be.
+    if (patch.isTransfer === true && !STRUCTURAL_TITLES.has(prior.title)) delete patch.isTransfer;
+  }
+
   // An exact re-read can remove a category inferred from the bank's channel,
   // but cannot infer a payment's purpose from its amount or generic title alone.
   if (prior.title === 'Account debit' && prior.category === 'telecom' &&
       p.kind === 'transaction' && p.merchant === 'Account debit' && p.type === 'expense' &&
-      p.categoryGuess === 'other' && !p.categoryPinned && !p.transferHint &&
+      p.categoryGuess === 'other' && !ruled && !p.transferHint &&
       p.raw && /\b(?:internet|online|mobile|digital|telephone)\s+banking\b/i.test(p.raw)) {
     patch.category = 'other';
   }
@@ -239,6 +266,11 @@ export function healPatch(
     !transferAfter &&
     (titleAfter === 'Card purchase' || (titleAfter === 'Account debit' && catAfter === 'other') ||
       (catAfter === 'other' && !p.categoryDeliberate && !STRUCTURAL_TITLES.has(titleAfter)));
+  // A re-read that proves a card purchase marks it (Transaction.cardPurchase),
+  // only for the title this reading produced. Added, never cleared.
+  if (p.cardPurchase === true && !prior.cardPurchase && typeAfter === 'expense' && titleAfter === p.merchant) {
+    patch.cardPurchase = true;
+  }
   if (stillLow) {
     // A best-effort row (or reading) never keeps message text.
     if (!prior.raw && p.raw && !p.bestEffort && !prior.bestEffort) patch.raw = p.raw.slice(0, 300);
@@ -279,6 +311,7 @@ export function healPatch(
  * `remove` is not handled here; a caller drops those rows before applying.
  */
 export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transaction {
+  const noticeApp = withApp(tx.noticeApp, patch.noticeApp);
   const claims = patch.statementOccurrences ? [...new Map([
     ...(tx.statementOccurrences ?? []), ...patch.statementOccurrences,
   ].map((claim) => [`${claim.importId}:${claim.rowIndex}`, claim])).values()] : tx.statementOccurrences;
@@ -311,28 +344,51 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
     if (
       (patch.ts === undefined || patch.ts === tx.ts) &&
       (patch.textClock === undefined || patch.textClock === tx.textClock) &&
+      (patch.captureBalanceKey === undefined || patch.captureBalanceKey === tx.captureBalanceKey) &&
       (patch.smsKey === undefined || patch.smsKey === tx.smsKey) &&
       (patch.captureInstrument === undefined ||
         JSON.stringify(patch.captureInstrument) === JSON.stringify(tx.captureInstrument)) &&
       nextViaPush === tx.viaPush &&
       (patch.walletBound === undefined || tx.walletBound === true) &&
+      (patch.walletTapTs === undefined || (patch.walletTapTs === tx.walletTapTs && tx.walletTap === undefined)) &&
+      (patch.unbooked === undefined || patch.unbooked === (tx.unbooked === true)) &&
+      noticeApp === tx.noticeApp &&
+      !(patch.charge && isEstimate(tx)) &&
       JSON.stringify(claims) === JSON.stringify(tx.statementOccurrences) &&
       !absorbedChanged
     ) {
       return tx;
     }
-    const identified: Transaction = { ...tx };
+    const identified: Transaction = { ...tx, ...(patch.charge && isEstimate(tx) ? patch.charge : {}) };
     if (claims) identified.statementOccurrences = claims;
     if (absorbedChanged) identified.absorbedSmsKeys = absorbed;
     if (patch.walletBound === true) identified.walletBound = true;
+    if (patch.walletTapTs !== undefined) {
+      identified.walletTapTs = patch.walletTapTs;
+      delete identified.walletTap;
+    }
+    if (patch.unbooked === true) identified.unbooked = true;
+    if (patch.unbooked === false) delete identified.unbooked;
     if (patch.ts !== undefined) identified.ts = patch.ts;
     if (patch.textClock !== undefined) identified.textClock = patch.textClock;
+    if (patch.captureBalanceKey !== undefined) identified.captureBalanceKey = patch.captureBalanceKey;
     if (patch.smsKey !== undefined) identified.smsKey = patch.smsKey;
     if (patch.captureInstrument !== undefined) identified.captureInstrument = patch.captureInstrument;
     if (patch.viaPush !== undefined) identified.viaPush = nextViaPush;
+    if (patch.noticeApp !== undefined) identified.noticeApp = noticeApp;
+    else if (patch.viaPush === false) delete identified.noticeApp;
+    // The side follows the retained Message identity. Keeping the original
+    // notification's side would consume a second real same-side Message as
+    // the opposite leg of this edited repayment.
+    if (tx.source === 'sms' && tx.viaPush && tx.notificationObservationId && !tx.smsKey &&
+        tx.type === 'income' && tx.isTransfer && tx.cardPaymentSide && !tx.transferDecision &&
+        patch.viaPush === false && patch.smsKey && patch.cardPaymentSide) {
+      identified.cardPaymentSide = patch.cardPaymentSide;
+      if (patch.messageObservationId) identified.messageObservationId = patch.messageObservationId;
+    }
     return identified;
   }
-  const next: Transaction = { ...tx };
+  const next: Transaction = { ...tx, ...(patch.charge && isEstimate(tx) ? patch.charge : {}) };
   if (patch.title !== undefined) next.title = patch.title;
   if (patch.category !== undefined) next.category = patch.category;
   if (patch.type !== undefined) next.type = patch.type;
@@ -340,19 +396,58 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.accountId !== undefined) next.accountId = patch.accountId;
   if (patch.ts !== undefined) next.ts = patch.ts;
   if (patch.textClock !== undefined) next.textClock = patch.textClock;
+  if (patch.captureBalanceKey !== undefined) next.captureBalanceKey = patch.captureBalanceKey;
   if (patch.smsKey !== undefined) next.smsKey = patch.smsKey;
+  if (patch.messageObservationId !== undefined) next.messageObservationId = patch.messageObservationId;
   if (patch.captureInstrument !== undefined) next.captureInstrument = patch.captureInstrument;
   if (patch.viaPush !== undefined) next.viaPush = patch.viaPush || undefined;
+  // The row stands on the bank's text now, not on an app's notice. The plan says when it still knows that app.
+  if (patch.noticeApp !== undefined) next.noticeApp = noticeApp;
+  else if (patch.viaPush === false) delete next.noticeApp;
   if (patch.walletBound === true) next.walletBound = true;
+  if (patch.walletTapTs !== undefined) {
+    next.walletTapTs = patch.walletTapTs;
+    delete next.walletTap;
+  }
+  if (patch.unbooked === true) next.unbooked = true;
+  if (patch.unbooked === false) delete next.unbooked;
   if (patch.cardPaymentSide !== undefined) next.cardPaymentSide = patch.cardPaymentSide;
+  const link = patch.repaymentLink;
+  if (link && !tx.transferDecision && !tx.reviewConfirmed && !tx.bestEffort &&
+      next.source === 'sms' && next.type === 'income' && next.isTransfer && next.cardPaymentSide &&
+      next.accountId === link.cardId && next.amountFils === link.amountFils &&
+      (!next.cashOutAccountId || !link.cashOutAccountId || next.cashOutAccountId === link.cashOutAccountId)) {
+    if (link.notifications) next.cardPaymentNotifications = { ...next.cardPaymentNotifications, ...link.notifications };
+    // A receipt may identify the bank, but only the verified debit can date
+    // the withdrawal. A later receipt or retry cannot replace a proved clock.
+    const debit = !link.notifications || !!link.notifications.debit;
+    if (link.cashOutAccountId && link.cashOutDate && next.cashOutTs === undefined &&
+        (!next.cashOutAccountId || debit)) {
+      next.cashOutAccountId = link.cashOutAccountId;
+      next.cashOutDate = link.cashOutDate;
+      if (debit && link.cashOutTs !== undefined && Number.isSafeInteger(link.cashOutTs) &&
+          link.cashOutTs > 0 && Number.isFinite(new Date(link.cashOutTs).getTime())) {
+        next.cashOutTs = link.cashOutTs;
+      }
+    }
+  }
   if (patch.paymentFlowSide !== undefined) next.paymentFlowSide = patch.paymentFlowSide;
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
+  if (patch.clearLogoMarkers) {
+    delete next.viaProcessor;
+    delete next.cardPurchase;
+  }
+  if (patch.viaProcessor !== undefined) next.viaProcessor = patch.viaProcessor;
+  if (patch.cardPurchase === true) next.cardPurchase = true;
   if (patch.paymentInstrumentSource !== undefined) {
     next.paymentInstrumentSource = patch.paymentInstrumentSource;
   }
   if (patch.clearCardPaymentRole) {
     delete next.cardPaymentSide;
+    delete next.cashOutAccountId;
+    delete next.cashOutDate;
+    delete next.cashOutTs;
     delete next.paymentFlowSide;
     delete next.paymentInstrumentSource;
   }
@@ -362,7 +457,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (absorbedChanged) next.absorbedSmsKeys = absorbed;
   if (patch.clearBestEffort) delete next.bestEffort;
   if (patch.raw !== undefined) {
-    if (patch.raw === null) delete next.raw;
+    if (patch.raw === null) return withoutCaptureText(next);
     else next.raw = patch.raw;
   }
   return next;

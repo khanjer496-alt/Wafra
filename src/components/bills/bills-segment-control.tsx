@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BandSegmented } from '@/components/ui/band/band-segmented';
+import { Pressable } from '@/components/ui/pressable';
 import { BandLayout, Spacing, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { tapped } from '@/lib/haptics';
@@ -89,10 +90,10 @@ export function BillsGroupFilter({ value, onChange, palette }: {
                 {
                   backgroundColor: active ? palette.fill : palette.card,
                   borderColor: active ? palette.fill : palette.rule,
-                  opacity: pressed ? 0.8 : 1,
+                  opacity: pressed ? 0.7 : 1,
                 },
               ]}>
-              <ThemedText type={active ? 'smallBold' : 'small'}
+              <ThemedText inControl type={active ? 'smallBold' : 'small'}
                 style={[styles.label, { color: active ? palette.onFill : palette.text }]}>
                 {labels[option]}
               </ThemedText>

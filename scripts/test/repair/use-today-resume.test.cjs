@@ -15,18 +15,22 @@ function loadHook() {
   }).outputText;
   const listeners = [];
   const cell = { value: undefined };
+  const timers = new Map();
+  let cleanup;
   const react = {
     useState(initial) {
       if (cell.value === undefined) cell.value = typeof initial === 'function' ? initial() : initial;
       return [cell.value, (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; }];
     },
-    useEffect(effect) { effect(); },
+    useEffect(effect) { cleanup = effect(); },
   };
   const rn = { AppState: { addEventListener: (_name, fn) => { listeners.push(fn); return { remove() {} }; } } };
   const module = { exports: {} };
-  Function('require', 'module', 'exports', output)(
-    (id) => (id === 'react' ? react : id === 'react-native' ? rn : assert.fail(id)), module, module.exports);
-  return { hooks: module.exports, listeners, cell };
+  Function('require', 'module', 'exports', 'setTimeout', 'clearTimeout', output)(
+    (id) => (id === 'react' ? react : id === 'react-native' ? rn : assert.fail(id)), module, module.exports,
+    (callback, delay) => { const id = Symbol(); timers.set(id, { callback, delay }); return id; },
+    id => timers.delete(id));
+  return { hooks: module.exports, listeners, cell, timers, dispose: () => cleanup() };
 }
 
 function withClock(start, run) {
@@ -38,6 +42,28 @@ function withClock(start, run) {
   };
   try { return run((ms) => { now = ms; }); } finally { global.Date = RealDate; }
 }
+
+test('reporting clock refreshes at local midnight, sleeps in background and reschedules on resume', () => {
+  withClock(new Date(2026, 11, 31, 23, 59, 58), set => {
+    const { hooks, listeners, cell, timers, dispose } = loadHook();
+    hooks.useReportingClock();
+    const [[id, timer]] = timers;
+    assert.equal(timer.delay, 2000);
+    set(new Date(2027, 0, 1).getTime());
+    timers.delete(id);
+    timer.callback();
+    assert.equal(cell.value.getFullYear(), 2027);
+    assert.equal(timers.size, 1);
+    listeners[0]('background');
+    assert.equal(timers.size, 0);
+    set(new Date(2027, 0, 3, 22).getTime());
+    listeners[0]('active');
+    assert.equal(cell.value.getDate(), 3);
+    assert.equal([...timers.values()][0].delay, 2 * 60 * 60 * 1000);
+    dispose();
+    assert.equal(timers.size, 0);
+  });
+});
 
 test('useToday returns the same object across same-day resumes and a new one after midnight', () => {
   withClock(new Date(2026, 8, 24, 9, 0), (set) => {

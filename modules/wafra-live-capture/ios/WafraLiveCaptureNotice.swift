@@ -23,10 +23,11 @@ public enum WafraLiveCaptureNotice {
       return
     }
     guard let reason = try? WafraLiveCaptureStore.shared.claimCaptureOffNotice() else { return }
-    let keys: (title: String, body: String)
+    // `place` is where a tap goes, one word from src/lib/notification-tap.ts.
+    let keys: (title: String, body: String, place: String)
     switch reason {
-    case .off: keys = ("live.notice.off.title", "live.notice.off.body")
-    case .paused: keys = ("live.notice.paused.title", "live.notice.paused.body")
+    case .off: keys = ("live.notice.off.title", "live.notice.off.body", "capture")
+    case .paused: keys = ("live.notice.paused.title", "live.notice.paused.body", "pro")
     }
     guard
       let title = WafraLiveCaptureResources.string(keys.title),
@@ -36,6 +37,7 @@ public enum WafraLiveCaptureNotice {
     content.title = title
     content.body = body
     content.threadIdentifier = identifier
+    content.userInfo = ["wafraOpen": keys.place]
     try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
   }
 }

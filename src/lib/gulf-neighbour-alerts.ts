@@ -1,13 +1,15 @@
-import { hasNonCompletedWording, isNotAutoPostableMoney } from '@/lib/best-effort-autopost';
+import { eventCorroboratesDebit, hasNonCompletedWording, isAbsentAlertSender, isNotAutoPostableMoney, isUnaccountedDebit, isUnverifiedAlertSender, recordCorroboratesDebit } from '@/lib/best-effort-autopost';
 import { dateOrderForCountry } from '@/lib/country';
 import { currencyMinorUnits } from '@/lib/currency-metadata';
 import type { FxQuote } from '@/lib/fx';
 import { convertForeignConfirmation, quoteFitsDay } from '@/lib/fx-rates';
 import { readBankMuscatCardPurchase } from '@/lib/gulf-neighbour-templates';
 import { classifyMerchantDescription, parseSms, type ParsedSms } from '@/lib/sms-parser';
+import { withoutGeneralNotes } from '@/lib/stated-outcome';
 import type { BestEffortMarker, CategoryId } from '@/lib/types';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import type { UniversalBankEvent } from '@/lib/universal-types';
+import { withoutAdvice } from '@/lib/world-alert-doubt';
 
 /**
  * GULF NEIGHBOURS: QATAR, KUWAIT, BAHRAIN AND OMAN.
@@ -140,6 +142,7 @@ const POSTABLE_FAMILIES = new Set<UniversalBankEvent['family']>([
 export type GulfNeighbourRefusal =
   | 'disabled'
   | 'non-posting-wording'
+  | 'limit-change'
   | 'card-payment'
   | 'not-posted'
   | 'no-completion-verb'
@@ -147,6 +150,7 @@ export type GulfNeighbourRefusal =
   | 'currency-mismatch'
   | 'readers-disagree'
   | 'future-dated'
+  | 'unverified-sender'
   | 'fx-rate-unavailable'
   | 'invalid-money';
 
@@ -232,16 +236,19 @@ export function decideGulfNeighbourPosting(input: GulfNeighbourInput): GulfNeigh
   // other alert keeps the generic unproven-format policy it had before.
   if (!market || !input.institution) return { outcome: 'not-applicable' };
   if (!input.enabled) return review('disabled');
+  // "Never share your OTP or PIN with anyone.", "لا تشارك رمز التحقق مع أي شخص.", "Balance excludes pending transactions.":
+  // the lines under every alert say nothing about this payment. They are blanked, so every figure and name keeps its place.
+  const source = withoutAdvice(withoutGeneralNotes(input.source));
   // The same smishing-link, fraud-prompt and not-a-new-movement gate as the
   // generic best-effort policy and certified templates.
-  if (hasNonCompletedWording(input.source, null, input.sender) || isNotAutoPostableMoney(input.source) ||
-    LIMIT_CHANGE.test(input.source)) return review('non-posting-wording');
-  if (CARD_BILL_PAYMENT.test(input.source)) return review('card-payment');
+  if (LIMIT_CHANGE.test(source)) return review('limit-change');
+  if (hasNonCompletedWording(source, null, input.sender) || isNotAutoPostableMoney(source)) return review('non-posting-wording');
+  if (CARD_BILL_PAYMENT.test(source)) return review('card-payment');
 
   const own = GULF_NEIGHBOUR_CURRENCY[market];
   const exponent = currencyMinorUnits(own)!;
-  const edits = spellingEdits(input.source, market);
-  const rewritten = applyEdits(input.source, market, edits);
+  const edits = spellingEdits(source, market);
+  const rewritten = applyEdits(source, market, edits);
   const read = rewritten.text;
   const event = inspectUniversalBankEvent(read, {
     sender: input.sender, market, dateOrder: dateOrderForCountry(market) ?? undefined,
@@ -253,7 +260,7 @@ export function decideGulfNeighbourPosting(input: GulfNeighbourInput): GulfNeigh
   const moneySpans = event.observations
     .filter((observation) => observation.role !== 'unknown')
     .flatMap((observation) => observation.field.spans);
-  const grammarRead = applyEdits(input.source, market, edits.filter((_edit, index) => {
+  const grammarRead = applyEdits(source, market, edits.filter((_edit, index) => {
     const span = rewritten.spans[index];
     return moneySpans.some((money) => span.start < money.end && span.end > money.start);
   })).text;
@@ -296,6 +303,13 @@ export function decideGulfNeighbourPosting(input: GulfNeighbourInput): GulfNeigh
   const direction = directionOf(reading.type);
   if (event.direction !== direction && event.direction !== 'unknown') return review('readers-disagree');
   if (template && (event.family !== 'purchase' || event.direction !== 'debit')) return review('readers-disagree');
+  // A bank named only in the text is not a sender anyone stands behind. From
+  // no sender (iPhone History, pasted text) or a phone number, e-mail or
+  // generic header, a debit must not be unaccounted, exactly as the generic
+  // best-effort policy requires (unverified-sender).
+  if (direction === 'debit' && (isAbsentAlertSender(input.sender) || isUnverifiedAlertSender(input.sender)) &&
+    isUnaccountedDebit(input.source, input.sender, reading.row.card?.last4,
+      () => recordCorroboratesDebit(reading.row) || eventCorroboratesDebit(input.source, event))) return review('unverified-sender');
 
   const stated = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
   if (stated && reading.date && stated !== reading.date) return review('readers-disagree');

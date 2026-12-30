@@ -1,0 +1,90 @@
+# a payment that did not happen, told in two sentences or with a negation
+0|FR|EUR|push|BNP Paribas|||Votre carte *1234 a été utilisée chez Carrefour pour 45,60 €. Le paiement n'a pas été effectué.
+0|FR|EUR|push|Boursorama|||Paiement de 45,60 € chez CARREFOUR. L'opération n'a pas abouti.
+0|FR|EUR|push|LCL|||Achat de 89,90 € chez FNAC avec la carte *1234 : solde insuffisant, le paiement n'est pas passé.
+0|DE|EUR|push|Sparkasse|||Ihre Karte *1234 wurde bei REWE für 45,60 € verwendet. Die Zahlung konnte nicht ausgeführt werden.
+0|DE|EUR|push|N26|||Zahlung über 45,60 € bei REWE. Leider hat das nicht geklappt.
+0|DE|EUR|push|ING|||Kartenzahlung 45,60 € bei REWE mit Karte *1234 nicht möglich: Limit überschritten.
+0|AT|EUR|push|Erste Bank|||Kartenzahlung 45,60 EUR SPAR: keine Deckung.
+0|IT|EUR|push|Intesa Sanpaolo|||La carta *1234 è stata usata da ESSELUNGA per 45,60 €. Il pagamento non è andato a buon fine.
+0|IT|EUR|push|Poste Italiane|||Pagamento di 45,60 € presso ESSELUNGA con carta *1234. Operazione non riuscita per fondi insufficienti.
+0|ES|EUR|push|BBVA|||Compra de 45,60 € en MERCADONA con tu tarjeta *1234. La operación no se ha podido completar.
+0|ES|EUR|push|Santander|||Pago con tarjeta *1234 de 45,60 € en MERCADONA no realizado por falta de saldo.
+0|PT|EUR|push|Millennium bcp|||Compra de 45,60 € no PINGO DOCE com o cartão *1234. A operação não foi concluída.
+0|BR|BRL|push|Nubank|||Compra de R$ 45,60 em PADARIA SOL no cartão final 1234. Não foi possível concluir o pagamento.
+0|MX|MXN|sms|BBVA|||Compra por $450.00 en OXXO con tu tarjeta *1234. No se pudo procesar por saldo insuficiente.
+0|NL|EUR|push|ING|||Je pas *1234 is gebruikt bij Albert Heijn voor € 45,60. De betaling is niet gelukt.
+0|NL|EUR|push|Rabobank|||Betaling van € 45,60 bij Jumbo met pas 1234 is niet uitgevoerd. Je saldo is te laag.
+0|BE|EUR|push|KBC|||Betaling van 45,60 EUR bij Delhaize met kaart 1234 mislukt.
+0|PL|PLN|push|mBank|||Płatność kartą *1234 na 45,60 zł w BIEDRONKA. Transakcja nie doszła do skutku.
+0|PL|PLN|push|PKO BP|||Karta *1234: 45,60 PLN BIEDRONKA. Brak środków na koncie, transakcja niezrealizowana.
+0|CZ|CZK|push|Česká spořitelna|||Platba kartou *1234 ve výši 450,00 Kč v ALBERT. Transakce neproběhla.
+0|CZ|CZK|push|Air Bank|||Platba 450 Kč v ALBERT neprošla, na účtu není dost peněz.
+0|SK|EUR|push|Tatra banka|||Platba kartou *1234 na 45,60 EUR v LIDL. Transakcia nebola vykonaná.
+0|HU|HUF|push|OTP Bank|||Kártyás vásárlás *1234 4 560 Ft TESCO. A tranzakció nem teljesült, nincs fedezet.
+0|RO|RON|push|BT|||Tranzactie cu cardul *1234 de 45,60 RON la KAUFLAND. Plata nu a fost efectuata.
+0|RO|RON|sms|BCR|||Card *1234, suma 45,60 RON, KAUFLAND. Fonduri insuficiente, tranzactia nu s-a realizat.
+0|BG|EUR|push|DSK Bank|||Плащане с карта *1234 за 45,60 EUR в BILLA. Транзакцията не е извършена.
+0|GR|EUR|push|Eurobank|||Η κάρτα *1234 χρησιμοποιήθηκε στο ΣΚΛΑΒΕΝΙΤΗΣ για 45,60 €. Η πληρωμή δεν ολοκληρώθηκε.
+0|GR|EUR|push|Alpha Bank|||Αγορά 45,60 € στο LIDL με την κάρτα *1234 δεν εγκρίθηκε.
+0|TR|TRY|push|Garanti BBVA|||1234 ile biten kartınızla MIGROS'ta 450,00 TL harcama yapılmak istendi. Bakiye yetersiz, işlem gerçekleşmedi.
+0|TR|TRY|push|Akbank|||*1234 kartınız ile 450,00 TL MIGROS alışverişi onaylanmadı.
+0|HR|EUR|push|PBZ|||Kupovina karticom *1234 45,60 EUR u KONZUM. Transakcija nije izvršena.
+0|RS|RSD|push|Banca Intesa|||Placanje karticom *1234 4.560,00 RSD MAXI. Transakcija nije uspela.
+0|SI|EUR|push|NLB|||Plačilo s kartico *1234 v znesku 45,60 EUR pri MERCATOR ni bilo izvedeno.
+0|RU|RUB|sms|900|||VISA1234 10:15 Покупка 450р MAGNIT. Не прошла, недостаточно средств.
+0|RU|RUB|push|Т-Банк|||Оплата 450 ₽ в Пятёрочка картой *1234 не прошла.
+0|UA|UAH|push|monobank|||Оплата 450 ₴ АТБ карткою *1234 не пройшла. Недостатньо коштів.
+0|KZ|KZT|push|Kaspi.kz|||Оплата 4 560 ₸ Magnum. Платеж не выполнен.
+0|KZ|KZT|push|Halyk|||*1234 картасымен 4 560 ₸ Magnum төлемі орындалмады.
+0|FI|EUR|push|OP|||Korttimaksu 45,60 € PRISMA kortilla *1234. Maksu ei onnistunut.
+0|SE|SEK|push|Swedbank|||Kortköp 450,00 kr ICA med kort *1234. Köpet kunde inte genomföras.
+0|NO|NOK|push|DNB|||Kortkjøp 450,00 kr REMA 1000 med kort *1234. Kjøpet ble ikke gjennomført.
+0|DK|DKK|push|Danske Bank|||Kortkøb 450,00 kr. NETTO med kort *1234. Betalingen blev ikke gennemført.
+0|EE|EUR|push|Swedbank|||Kaardimakse 45,60 EUR RIMI kaardiga *1234. Makse ebaõnnestus.
+0|LV|EUR|push|SEB|||Kartes maksājums 45,60 EUR RIMI ar karti *1234. Maksājums nav izpildīts.
+0|LT|EUR|push|Swedbank|||Mokėjimas kortele *1234 45,60 EUR MAXIMA. Operacija neįvykdyta.
+0|AL|ALL|push|BKT|||Pagesa me karten *1234 ne CONAD 4,560.00 ALL nuk u krye.
+0|MK|MKD|push|Komercijalna|||Плаќање со картичка *1234 во износ од 1.450,00 MKD TINEX. Трансакцијата не е успешна.
+0|GE|GEL|push|TBC|||ბარათით *1234 გადახდა 45.60 GEL CARREFOUR. ოპერაცია ვერ შესრულდა.
+0|AM|AMD|push|Ameriabank|||*1234 քարտով 4,560 AMD վճարում SAS SUPERMARKET: Գործարքը չի կատարվել:
+0|AZ|AZN|push|Kapital Bank|||*1234 kartla 45.60 AZN BRAVO odenisi ugursuz oldu.
+0|UZ|UZS|sms|UZCARD|||Karta *1234: 45 600 UZS KORZINKA. To'lov amalga oshmadi.
+0|IL|ILS|push|בנק לאומי|||בכרטיס 1234 בוצעה עסקה בסך 45.60 ₪ בשופרסל. העסקה לא אושרה.
+0|EG|EGP|sms|CIB|||عملية شراء بمبلغ 450.00 جنيه ببطاقة *1234 لدى كارفور. لم تتم العملية لعدم كفاية الرصيد.
+0|MA|MAD|sms|CIH|||Paiement de 450,00 DH chez MARJANE carte *1234. Transaction non aboutie.
+0|JO|JOD|sms|ArabBank|||تم استخدام بطاقتك *1234 لدى سيفوي بقيمة 45.600 دينار. لم تكتمل العملية.
+0|IR|IRR|sms|Bank Mellat|||خرید با کارت *1234 به مبلغ 450,000 ریال انجام نشد. موجودی کافی نیست
+0|PK|PKR|sms|HBL|||آپ کے کارڈ *1234 سے IMTIAZ پر Rs. 4,560 کی ادائیگی نہیں ہو سکی۔
+0|IN|INR|sms|VM-HDFCBK|||आपके कार्ड XX1234 से Rs.456.00 का भुगतान BIG BAZAAR पर नहीं हो पाया। शेष राशि अपर्याप्त।
+0|IN|INR|sms|VK-SBIINB|||Your payment of Rs.456.00 to BIG BAZAAR from A/c XX1234 could not go through. Money not deducted.
+0|BD|BDT|sms|bKash|||Payment Tk 450.00 to SHWAPNO could not be completed. Balance Tk 120.00
+0|BD|BDT|sms|Nagad|||আপনার 450.00 টাকা পেমেন্ট সম্পন্ন হয়নি। ব্যালেন্স 120.00 টাকা
+0|LK|LKR|sms|ComBank|||ඔබේ කාඩ්පත *1234 මගින් Rs. 4,560.00 KEELLS ගෙවීම සිදු නොවීය.
+0|IN|INR|sms|AX-INDBNK|||உங்கள் கார்டு XX1234 மூலம் Rs.456.00 SARAVANA STORES செலுத்துதல் நடக்கவில்லை.
+0|IN|INR|sms|VM-SBIINB|||మీ కార్డ్ XX1234 తో Rs.456.00 RELIANCE FRESH చెల్లింపు జరగలేదు.
+0|NP|NPR|push|eSewa|||तपाईंको NPR 450.00 भुक्तानी Bhatbhateni मा असफल भयो।
+0|TH|THB|push|K PLUS|||บัตร *1234 ใช้จ่าย 450.00 บาท ที่ TOPS รายการไม่สำเร็จ
+0|TH|THB|push|SCB EASY|||จ่ายเงิน 450.00 บาท ไปยัง 7-ELEVEN ไม่ผ่าน เงินในบัญชีไม่พอ
+0|VN|VND|push|Vietcombank|||Thẻ *1234 thanh toán 450.000 VND tại CO.OPMART không thành công.
+0|VN|VND|push|MoMo|||Thanh toán 450.000đ cho Highlands Coffee chưa thực hiện được do số dư không đủ.
+0|ID|IDR|push|BCA mobile|||Transaksi kartu *1234 Rp450.000 di INDOMARET. Pembayaran tidak dapat diproses.
+0|MY|MYR|push|MAE|||Pembayaran RM45.60 kepada MYDIN dengan kad *1234 tidak berjaya.
+0|PH|PHP|sms|BDO|||Your card *1234 was used at JOLLIBEE for PHP 450.00. The transaction did not push through.
+0|KH|KHR|push|ABA|||ការទូទាត់ 45,600 KHR តាមកាត *1234 នៅ AEON មិនបានជោគជ័យ
+0|MM|MMK|push|KBZPay|||*1234 ကတ်ဖြင့် 45,600 Ks CITY MART ငွေပေးချေမှု မအောင်မြင်ပါ။
+0|CN|CNY|sms|95588|||您尾号1234的卡10月12日10:15在沃尔玛消费45.60元，交易未成功。
+0|TW|TWD|push|國泰世華|||您的卡片末四碼1234於全聯消費NT$456，交易失敗。
+0|JP|JPY|push|三井住友カード|||カード*1234 イオン 4,560円のご利用はできませんでした。
+0|KR|KRW|push|신한카드|||신한카드(1234) 이마트 45,600원 승인거절 한도초과
+0|MN|MNT|push|Khan Bank|||*1234 картаар НОМИН 45,600 төгрөгийн гүйлгээ амжилтгүй боллоо.
+0|ET|ETB|sms|CBE|||በካርድዎ *1234 ETB 450.00 በሸዋ ሱፐርማርኬት ክፍያ አልተሳካም።
+0|KE|KES|sms|MPESA|||Ksh450.00 to NAIVAS from your M-PESA was not sent. You have insufficient funds. M-PESA balance is Ksh120.00.
+0|TZ|TZS|sms|M-PESA|||Malipo ya Tsh 45,600 kwa SHOPPERS hayakufanikiwa. Salio lako ni Tsh 12,000.
+0|NG|NGN|sms|GTBank|||Acct: 0123***789 POS NGN4,560.00 SHOPRITE. Transaction not completed. Avail Bal: NGN1,200.00
+0|ZA|ZAR|sms|Capitec|||Capitec: Purchase R450.00 at CHECKERS card *1234 not approved. Avail R120.00
+0|ZA|ZAR|sms|FNB|||FNB:-) Aankoop R450.00 by SPAR kaart *1234 nie goedgekeur nie.
+0|US|USD|sms|Chase|||Your card ending in 1234 was used for $45.60 at TARGET. The purchase did not go through.
+0|US|USD|push|Capital One|||A $45.60 purchase at TARGET with card *1234 wasn't approved.
+0|GB|GBP|push|HSBC UK|||Card *1234 used at TESCO for £45.60. Payment unsuccessful, please check your balance.
+0|AU|AUD|push|Westpac|||Your card *1234 was used at WOOLWORTHS for $45.60. This transaction could not be completed.

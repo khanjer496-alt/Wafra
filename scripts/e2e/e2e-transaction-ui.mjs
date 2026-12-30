@@ -42,10 +42,10 @@ try {
       await page.goto(`${BASE}/transactions`, { waitUntil:'networkidle' });
       const summary = page.getByTestId('transactions-summary');
       await summary.waitFor({state:'visible', timeout:30000});
-      const search = page.getByPlaceholder('Merchant or category', {exact:true});
+      const search = page.getByPlaceholder('Name, amount, date', {exact:true});
       assert.ok(await search.isVisible() && await search.isEditable(), 'Search field is visibly editable');
       assert.equal(await search.count(),1);
-      assert.equal(await search.getAttribute('aria-label'),'Search merchants or categories');
+      assert.equal(await search.getAttribute('aria-label'),'Search transactions by name, amount, date, account, category or transfer');
       const inputFits = await search.evaluate(node => {
         const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),s=getComputedStyle(node);
         ctx.font=`${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;

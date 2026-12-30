@@ -1,0 +1,71 @@
+# two amounts, balance first, foreign money with a home amount, separators, tips, instalments
+-|RW|RWF|sms|M-Money|1000.00 RWF||*165*S*1000 RWF transferred to Alice Uwase (250788654321) from 36521 at 2026-10-12 08:02:11. Fee was: 20 RWF. New balance: 4300 RWF.
+-|RW|RWF|sms|M-Money|500.00 RWF||*165*S*500 RWF transferred to Alice Uwase (250788654321) from 36521 at 2026-10-12 08:02:11. Fee was: 20 RWF. New balance: 4300 RWF.
+-|RW|RWF|sms|M-Money|25000.00 RWF||*165*S*25000 RWF transferred to Alice Uwase (250788654321) from 36521 at 2026-10-12 08:02:11. Fee was: 250 RWF. New balance: 4300 RWF.
+-|RW|RWF|sms|M-Money|2000.00 RWF||TxId: 12345678901. Your payment of 2,000 RWF to KIGALI MART 12345 has been completed at 2026-10-12 08:02:11. Your new balance: 4,300 RWF. Fee was 0 RWF.
++|RW|RWF|sms|M-Money|5000.00 RWF||You have received 5000 RWF from Alice Uwase (*********321) on your mobile money account at 2026-10-12 08:02:11. Your new balance:9300 RWF.
+-|DE|EUR|push|Sparkasse|45.60 EUR|REWE|Kontostand: 1.234,56 €. Kartenzahlung 45,60 € REWE
+-|DE|EUR|push|Trade Republic|12.90 EUR|DB|Du hast 12,90 € bei DB Vertrieb ausgegeben. 0,13 € Saveback erhalten.
+-|DE|EUR|push|Revolut|52.10 EUR|AMAZON|Paid $56.20 at Amazon US (52,10 €). Balance: 310,00 €
+-|FR|EUR|push|Revolut|18.45 EUR|PRET|Paiement de 16,00 £ chez Pret A Manger (18,45 €). Solde : 210,00 €
+-|GB|GBP|push|Monzo|8.71 GBP|BAR|Bar Marsella €10.00 (£8.71)
+-|GB|GBP|push|Barclays|10.40 GBP|STARBUCKS|You spent EUR 12.00 at STARBUCKS PARIS. That's £10.40 at today's rate.
+-|US|USD|push|Amex|21.76 USD|CARREFOUR|Charge of EUR 20.00 (USD 21.76) at CARREFOUR PARIS on card ending 1234
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|MIGROS|Kullanılabilir bakiyeniz 3.200,00 TL. 1234 ile biten kartınızla MIGROS'ta 450,00 TL harcama yaptınız.
+-|IN|INR|sms|VK-AXISBK|12345.00 INR|CROMA|Spent INR 12,345.00\nAxis Bank Card no. XX1234\n12-10-26 09:14:05 IST\nCROMA\nAvl Limit: INR 1,87,655.00\nNot you? SMS BLOCK 1234 to 919951860002
+-|IN|INR|sms|VM-HDFCBK|123456.78 INR||Rs 1,23,456.78 debited from a/c **1234 on 12-10-26 to VPA landlord@okhdfc (UPI Ref No 628512345678). Not you? Call 18002586161
++|IN|INR|sms|VM-KOTAKB|250000.00 INR||Rs.2.5 lakh credited to your Kotak Bank A/c XX1234 on 12-10-26 by NEFT.
+-|IN|INR|sms|VM-CANBNK|1000.00 INR||Bal in A/C XX1234 is Rs.5,430.00 after debit of Rs.1,000.00 on 12/10/26
+-|CH|CHF|push|Raiffeisen|2450.05 CHF|INTERDISCOUNT|Belastung CHF 2’450.05 Interdiscount Zürich Karte *1234
+-|CH|CHF|push|PostFinance|1099.00 CHF|MEDIAMARKT|CHF 1'099.- bei MediaMarkt mit Karte *1234 bezahlt
+-|SE|SEK|push|Swedbank|1249.50 SEK|ELGIGANTEN|Du har betalat 1 249:50 kr till ELGIGANTEN med kort *1234
+-|SE|SEK|push|SEB|89.00 SEK|PRESSBYRÅN|89:- betalades på Pressbyrån med kortet *1234
+-|NO|NOK|push|DNB|1250.00 NOK|ELKJØP|Du brukte 1.250,- på Elkjøp
+-|DK|DKK|push|MobilePay|1000.00 DKK||Du har sendt 1.000,00 kr. til Mette Nielsen
+-|PL|PLN|sms|PKO BP|1234.56 PLN|MEDIA|Karta *1234: 1234,56 PLN MEDIA EXPERT 12.10.2026. Dost.sr.: 2.300,00 PLN
+-|HU|HUF|sms|OTPBank|1250000.00 HUF||Számla *1234 terhelés: 1.250.000 HUF átutalás Kovács Kft. részére. Egyenleg: 345.000 HUF
+-|CZ|CZK|push|ČSOB|12500.00 CZK|ALZA|Platba kartou 12 500 Kč ALZA.CZ. Zůstatek 34 200 Kč.
+-|RS|RSD|push|Banca Intesa|1234.56 RSD|MAXI|Kupovina 1.234,56 RSD MAXI kartica *1234. Raspolozivo 23.456,78 RSD
+-|KW|KWD|sms|KFH|125.500 KWD||تم خصم 125.500 د.ك من حسابكم ****1234. الرصيد المتاح 1,250.750 د.ك
+-|BH|BHD|sms|NBB|1250.500 BHD||BHD 1,250.500 debited from A/C ****1234 on 12/10/2026. Avl Bal BHD 3,410.250
+-|OM|OMR|sms|NBO|0.750 OMR|COSTA|تم خصم 0.750 ر.ع من بطاقتك ****1234 لدى COSTA COFFEE. الرصيد 85.200 ر.ع
+-|TN|TND|sms|STB|12.500 TND||Retrait DAB 12,500 TND carte *1234. Solde 1.234,500 TND
+-|IQ|IQD|sms|QiCard|25000.00 IQD||تم سحب مبلغ 25,000 د.ع من بطاقتك 1234 الرصيد 150,000 د.ع
+-|LB|USD|push|Whish Money|25.00 USD||You have sent USD 25.00 to RAMI K. Fee: USD 0.50. Balance: USD 120.00
+-|VN|VND|sms|Techcombank|1250000.00 VND||TK 1903****1234 so tien GD:-1,250,000 so du:3,400,000 VND ND: TRA TIEN DIEN
+-|ID|IDR|sms|BRI|1250000.00 IDR||Rek 1234: Debet Rp1.250.000,00 tgl 12/10/26 09:14 Saldo Rp3.400.000,00
+-|JP|JPY|push|楽天ペイ|1280.00 JPY|ファミリーマート|ファミリーマートで1,280円お支払い（うちポイント利用 80円）
+-|KR|KRW|sms|15447200|123400.00 KRW|쿠팡|[신한체크승인] 김*수(1234) 10/12 09:14 (금액)123,400원 쿠팡 잔액 1,234,500원
+-|CN|CNY|sms|95555|1234.50 CNY||您账户1234于10月12日09:14向张三转账人民币1,234.50元，手续费0.00元，余额5,678.90元。[招商银行]
+-|UA|UAH|sms|PrivatBank|1234.50 UAH||Бал. 5678.90UAH. Переказ 1234.50UAH на картку 5168****4321. Комісія 6.17UAH
+-|RU|RUB|sms|Tinkoff|1234.50 RUB|OZON|Покупка. Карта *1234. 1234.5 RUB. OZON.RU. Доступно 5678.9 RUB
+-|KZ|KZT|sms|HalykBank|12500.00 KZT||Karta 1234. Summa: 12 500 KZT. Spisanie. Dostupno: 34 200 KZT. 12.10.2026 09:14
+-|US|USD|push|Chase|68.40 USD|OLIVE|Your $57.00 charge at Olive Garden was updated to $68.40 to include tip.
+-|US|USD|push|Chase|68.40 USD|OLIVE|You paid $68.40 at Olive Garden (includes $11.40 tip) with card ending 1234
+-|BR|BRL|push|C6 Bank|1200.00 BRL|MAGAZINE|Compra aprovada: 10x de R$ 120,00 (total R$ 1.200,00) em MAGAZINE LUIZA cartão 1234
+-|MX|MXN|push|Nu|3000.00 MXN|LIVERPOOL|Compra de $3,000.00 en LIVERPOOL a 6 MSI de $500.00 con tu tarjeta *1234
+-|TR|TRY|push|Yapı Kredi|3000.00 TRY|TEKNOSA|TEKNOSA'da 3.000,00 TL'lik alışverişiniz 6 taksit (500,00 TL x 6) olarak yapıldı. Kart *1234
+-|AU|AUD|push|Up|45.68 AUD|PATREON|Patreon −$45.68 (USD 30.00). Balance $412.10
+-|NZ|NZD|push|ANZ|52.10 NZD|AMAZON|Card *1234: AUD 48.00 (NZD 52.10) at AMAZON AU. Available $1,204.55
+-|ZA|ZAR|sms|ABSA|250.00 ZAR||Absa: CHEQ1234, Wthdr, 12/10/26 ATM SANDTON, R-250.00, Available R1,234.56.
+-|ZA|ZAR|sms|StdBank|1250.00 ZAR||Standard Bank: R1 250.00 paid from Acc..1234 to CITY POWER. Bal R3 400.12
+-|EG|EGP|sms|NBE|1250.00 EGP||الرصيد 3,400.00 جم بعد سحب 1,250.00 جم من بطاقة 1234 يوم 12/10
+-|PK|PKR|sms|MCB|125000.00 PKR||Rs.125,000/- debited from A/C 1234 on 12-Oct-26 through Cheque No 00012345. Bal: Rs.34,200/-
+-|NG|NGN|sms|AccessBank|1250.00 NGN||Debit\nAmt:NGN1,250.00\nAcc:012******789\nDesc:TRF TO ADA OBI\nDate:12/10/2026\nAvail Bal:NGN34,200.10\nTotal:NGN34,200.10
+-|GH|GHS|sms|Absa|50.00 GHS||Balance GHS 340.20 after GHS 50.00 purchase at SHOPRITE ACCRA with card *1234
+-|CO|COP|sms|85540|1250000.00 COP||Bancolombia: Transferiste $1.250.000 desde tu cuenta *1234 a la cuenta *9876 el 12/10/2026 a las 09:14.
+-|CL|CLP|push|Santander Chile|1250000.00 CLP||Transferencia por $1.250.000 a Juan Pérez realizada desde tu cuenta *1234
+-|AR|ARS|push|Galicia|125000.50 ARS|COTO|Consumo Visa Débito *1234 $125.000,50 COTO 12/10/26 09:14
+-|PY|PYG|push|Ueno|1250000.00 PYG||Transferiste Gs. 1.250.000 a Carlos Benítez
+-|IS|ISK|push|Arion|12500.00 ISK|HAGKAUP|Kortafærsla 12.500 kr. HAGKAUP kort *1234 staða 340.000 kr.
+-|IR|IRR|sms|SAMAN|1250000.00 IRR||برداشت از کارت *1234\nمبلغ:1,250,000ریال\nمانده:34,200,000ریال
+-|HK|HKD|sms|HangSeng|1250.00 HKD|SOGO|HKD1,250.00 (USD160.26) was charged to your card ending 1234 at SOGO on 12OCT.
+-|SG|SGD|push|YouTrip|13.05 SGD||You paid THB 350.00 (SGD 13.05) at BIG C SUPERCENTER. Balance SGD 120.00
+-|TW|TWD|sms|CTBC|1250.00 TWD||【中國信託】您卡號末4碼1234，10/12 09:14 網購消費 NT$1,250，可用餘額 NT$48,750
+-|LK|LKR|sms|HNB|1250.00 LKR||LKR 1,250.00 debited to Ac No:1234 on 12/10/26 09:14 Reason:CEB BILL Bal:LKR 34,200.10
+-|KE|KES|sms|KCB|1250.00 KES||You have withdrawn KES 1,250.00 from KCB ATM on 12/10/2026. Charges KES 35.00. Bal KES 3,420.10
+-|MZ|MZN|sms|M-Pesa|1250.00 MZN||Confirmado TJK4AB12CD. Transferiste 1,250.00MT e a taxa foi de 15.00MT para 841234567 - ANA MACHAVA aos 12/10/26 as 9:14 AM. O teu novo saldo M-Pesa e de 340.10MT.
+-|AO|AOA|sms|BAI|12500.00 AOA||BAI: Compra TPA 12.500,00 Kz KERO cartao *1234 12/10/2026. Saldo 34.200,00 Kz
+-|MG|MGA|sms|MVola|12500.00 MGA||12 500 Ar envoye a RAKOTO 0341234567 le 12/10/26. Frais: 200 Ar. Solde : 34 200 Ar. Ref: 1234567890
+-|CD|USD|sms|Airtel|12.50 USD||Vous avez envoye 12.50 USD a 0991234567 JEAN KABILA. Frais 0.25 USD. Solde 34.20 USD
+-|ZM|ZMW|sms|AirtelMoney|125.00 ZMW||You have sent ZMW 125.00 to 0971234567 MARY BANDA. Fee ZMW 1.50. Bal ZMW 34.20

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -23,7 +24,7 @@ function useSetupTheme(palette?: BandPalette) {
  * pieces render the real flow and its web design preview.
  */
 
-export interface StepProgressProps {
+interface StepProgressProps {
   palette?: BandPalette;
   /** 1-based index of the current step; `total + 1` means every step is done. */
   current: number;
@@ -73,7 +74,7 @@ export function StepProgress({ current, labels, template, palette }: StepProgres
 }
 
 /** Apple's own on-screen words, in the order they are tapped. */
-export function GuideChips({ labels, spokenPrefix, palette }: { labels: readonly string[]; spokenPrefix?: string; palette?: BandPalette }) {
+function GuideChips({ labels, spokenPrefix, palette }: { labels: readonly string[]; spokenPrefix?: string; palette?: BandPalette }) {
   const theme = useSetupTheme(palette);
   if (labels.length === 0) return null;
   const spoken = `${spokenPrefix ? `${spokenPrefix}: ` : ''}${labels.join(', ')}`;
@@ -84,7 +85,7 @@ export function GuideChips({ labels, spokenPrefix, palette }: { labels: readonly
           {/* Icon mirrors directional chevrons for Arabic itself. */}
           {index > 0 && <Icon name="chevron-right" size={14} color={theme.textTertiary} />}
           <View style={[styles.chip, { backgroundColor: theme.backgroundSelected, borderColor: theme.cardBorder }]}>
-            <ThemedText type="smallBold" style={[styles.chipText, { color: theme.text }]}>{label}</ThemedText>
+            <ThemedText inControl type="smallBold" style={[styles.chipText, { color: theme.text }]}>{label}</ThemedText>
           </View>
         </View>
       ))}
@@ -92,7 +93,7 @@ export function GuideChips({ labels, spokenPrefix, palette }: { labels: readonly
   );
 }
 
-export interface SetupResultProps {
+interface SetupResultProps {
   palette?: BandPalette;
   tone: 'pass' | 'fail' | 'info';
   title: string;
@@ -126,7 +127,7 @@ export function SetupResult({ tone, title, body, palette }: SetupResultProps) {
   );
 }
 
-export interface SetupStepProps {
+interface SetupStepProps {
   palette?: BandPalette;
   /** Short visible marker such as "1" or "3.2". */
   badge: string;
@@ -149,7 +150,7 @@ export function SetupStep({ badge, badgeLabel, title, body, chips, chipsPrefix, 
       <View style={styles.head}>
         <View style={[styles.badge, { backgroundColor: theme.primarySoft }]}
           accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ThemedText type="smallBold" style={{ color: theme.primary }} tabular>{badge}</ThemedText>
+          <ThemedText inControl type="smallBold" style={{ color: theme.primary }} tabular>{badge}</ThemedText>
         </View>
         <ThemedText type="heading" accessibilityRole="header" accessibilityLabel={`${badgeLabel ?? badge}. ${title}`}
           style={[styles.title, { color: theme.text }]}>{title}</ThemedText>
@@ -162,7 +163,40 @@ export function SetupStep({ badge, badgeLabel, title, body, chips, chipsPrefix, 
   );
 }
 
+interface RouteOptionProps {
+  palette?: BandPalette;
+  /** The answer, in the owner's words. */
+  title: string;
+  /** What choosing it leads to. Read out as the hint, so it is heard before the tap. */
+  body: string;
+  onPress(): void;
+  disabled?: boolean;
+  testID?: string;
+}
+
+/** One answer to a setup question: the answer and where it leads, as one tap target. */
+export function RouteOption({ title, body, onPress, disabled, testID, palette }: RouteOptionProps) {
+  const theme = useSetupTheme(palette);
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={body}
+      accessibilityState={{ disabled: disabled === true }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.option, { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' },
+        disabled ? styles.optionDisabled : null]}>
+      <View style={styles.optionText}>
+        <ThemedText type="smallBold" style={{ color: theme.text }}>{title}</ThemedText>
+        <ThemedText type="small" style={{ color: theme.textSecondary }}>{body}</ThemedText>
+      </View>
+      {/* "Onward": marks the row as something to tap. Icon mirrors it for Arabic itself. */}
+      <Icon name="chevron-right" size={16} color={theme.textSecondary} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 12, paddingHorizontal: 14,
+    borderRadius: Radius.control, borderWidth: StyleSheet.hairlineWidth },
+  optionText: { flex: 1, flexShrink: 1, gap: Spacing.one },
+  optionDisabled: { opacity: 0.5 },
   progress: { flexDirection: 'row', gap: Spacing.two },
   progressItem: { flex: 1, gap: Spacing.one },
   progressBar: { height: 4, borderRadius: Radius.full },

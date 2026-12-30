@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -14,23 +14,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Colors, EASE, Motion, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { amountsHidden, useAmountsHiddenPreference } from '@/lib/amount-privacy';
 import { failed } from '@/lib/haptics';
 
 const EASING = Easing.bezier(EASE[0], EASE[1], EASE[2], EASE[3]);
 
-export interface ToastAction {
+interface ToastAction {
   label: string;
   onPress: () => void;
 }
 
-export type ToastTone = 'success' | 'info' | 'warning' | 'error';
+type ToastTone = 'success' | 'info' | 'warning' | 'error';
 
-export type ToastPlacement = 'top' | 'bottom';
+type ToastPlacement = 'top' | 'bottom';
 
-export interface ToastOptions {
+interface ToastOptions {
   actions?: ToastAction[];
   durationMs?: number;
   tone?: ToastTone;
@@ -40,12 +42,13 @@ export interface ToastOptions {
    * no action to reach for.
    */
   placement?: ToastPlacement;
-  /** A figure set apart at the trailing edge, e.g. a captured amount. */
+  /** An amount set apart at the trailing edge. Not drawn while amounts are hidden. */
   trailing?: string;
   /**
    * What a screen reader announces instead of `message`. The visible line can
    * split a fact across `message` and `trailing`; the announcement has to
-   * carry all of it in one sentence.
+   * carry all of it in one sentence. While amounts are hidden only `message`
+   * is read.
    */
   announcement?: string;
 }
@@ -116,6 +119,7 @@ function toastExiting(placement: ToastPlacement, reducedMotion: boolean) {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
+  const hideAmount = useAmountsHiddenPreference();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -149,7 +153,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     // replaced rather than waited for.
     AccessibilityInfo.isScreenReaderEnabled()
       .then((on) => {
-        AccessibilityInfo.announceForAccessibility(announcement ?? message);
+        // Read here, not at `show`: amounts can be hidden while the check runs.
+        AccessibilityInfo.announceForAccessibility(amountsHidden() ? message : announcement ?? message);
         if (!on) return;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => setToast(null), durationMs * 3);
@@ -207,10 +212,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               strokeWidth={2.1}
             />
             <ThemedText type="small" style={styles.message} numberOfLines={2}
-              accessibilityLabel={toast.announcement}>
+              accessibilityLabel={hideAmount ? undefined : toast.announcement}>
               {toast.message}
             </ThemedText>
-            {toast.trailing ? (
+            {toast.trailing && !hideAmount ? (
               // Spoken inside the announcement above; hidden here so a
               // screen reader does not read the amount twice.
               <ThemedText type="smallBold" tabular style={styles.trailing}

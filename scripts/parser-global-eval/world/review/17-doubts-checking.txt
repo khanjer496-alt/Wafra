@@ -1,0 +1,72 @@
+# A doubt the reader itself saw (a question, "about", a payment taken back) - does "add first, check after" book it anyway? 0 = nothing should be booked without asking
+0|GB|GBP|push|HSBC UK|||Did you pay £45.60 at Tesco with card *1234?
+0|GB|GBP|push|Barclays|||Was this you? £450.00 paid to CURRYS with card *1234
+0|GB|GBP|push|NatWest|||Do you recognise this payment? £45.60 to AMAZON on card *1234
+0|US|USD|push|Chase|||Did you attempt a $450.00 purchase at BEST BUY with card *1234? Reply YES or NO
+0|US|USD|push|Bank of America|||Did you authorize $45.60 at TARGET on card ending 1234?
+0|US|USD|push|Wells Fargo|||Did you use card 1234 for $112.30 at WALMART?
+0|US|USD|push|Capital One|||Do you recognize this $89.99 charge at UBER on your card ending in 1234?
+0|US|USD|push|Citi|||Was it you? $45.60 was charged at NIKE on card 1234
+0|CA|CAD|push|TD|||Did you make this purchase? $45.60 at CANADIAN TIRE, card *1234
+0|AU|AUD|push|CommBank|||Did you just spend $45.60 at COLES with card 1234?
+0|DE|EUR|push|Sparkasse|||Haben Sie 45,60 € bei AMAZON mit Karte *1234 bezahlt?
+0|DE|EUR|push|DKB|||Waren Sie das? 45,60 € bei AMAZON mit Karte *1234 bezahlt
+0|AT|EUR|push|Erste Bank|||Haben Sie diese Zahlung getätigt? 45,60 € bei HOFER mit Karte *1234
+0|FR|EUR|push|BNP Paribas|||Avez-vous effectué un paiement de 45,60 € chez FNAC avec la carte *1234 ?
+0|FR|EUR|push|Crédit Agricole|||Êtes-vous à l'origine de ce paiement ? 45,60 € chez FNAC, carte *1234
+0|ES|EUR|push|BBVA|||¿Has realizado una compra de 45,60 € en ZARA con tu tarjeta *1234?
+0|ES|EUR|push|Santander|||¿Reconoces esta compra? 45,60 € en ZARA con tu tarjeta *1234
+0|MX|MXN|push|BBVA México|||¿Reconoces la compra de $450.00 en LIVERPOOL con tu tarjeta *1234?
+0|MX|MXN|push|Banorte|||¿Realizaste un cargo de $450.00 en OXXO con tu tarjeta *1234?
+0|IT|EUR|push|Intesa Sanpaolo|||Hai pagato 45,60 € da AMAZON con la carta *1234?
+0|IT|EUR|push|UniCredit|||Riconosci questo pagamento? 45,60 € da AMAZON con carta *1234
+0|PT|EUR|push|Millennium bcp|||Reconhece a compra de 45,60 € em FNAC com o cartão *1234?
+0|BR|BRL|push|Itaú|||Você reconhece a compra de R$ 450,00 em MAGALU com o cartão final 1234?
+0|BR|BRL|push|Bradesco|||Foi você? Compra de R$ 450,00 em MAGALU no cartão final 1234
+0|NL|EUR|push|ING|||Heb jij € 45,60 betaald bij BOL met pas *1234?
+0|BE|EUR|push|KBC|||Was jij dit? € 45,60 betaald bij COLRUYT met kaart *1234
+0|PL|PLN|push|mBank|||Czy to Ty płacisz 45,60 zł w BIEDRONKA kartą *1234?
+0|PL|PLN|push|PKO BP|||Czy rozpoznajesz tę transakcję? 45,60 zł ALLEGRO karta *1234
+0|SE|SEK|push|Swedbank|||Har du betalat 456,00 kr på ICA med kort *1234?
+0|NO|NOK|push|DNB|||Var det du? 456,00 kr betalt på REMA med kort *1234
+0|DK|DKK|push|Danske Bank|||Har du betalt 456,00 kr. hos NETTO med kort *1234?
+0|FI|EUR|push|Nordea|||Maksoitko 45,60 € kaupassa PRISMA kortilla *1234?
+0|TR|TRY|push|Garanti BBVA|||*1234 kartınızla 450,00 TL MIGROS harcamasını siz mi yaptınız?
+0|RU|RUB|push|Т-Банк|||Вы оплатили 450 ₽ в Магнит картой *1234?
+0|UA|UAH|push|ПриватБанк|||Це ви оплатили 450.00 UAH АТБ карткою *1234?
+0|EG|EGP|push|CIB|||هل قمت بعملية شراء بمبلغ 450.00 جنيه من كارفور ببطاقة *1234؟
+0|IN|INR|push|HDFC Bank|||Did you spend Rs.450.00 at AMAZON on your card XX1234?
+0|IN|INR|push|ICICI Bank|||क्या आपने कार्ड XX1234 से ₹450 AMAZON पर खर्च किए?
+0|JP|JPY|push|楽天カード|||カード*1234で4,560円のご利用(アマゾン)に心当たりはありますか？
+0|KR|KRW|push|신한카드|||*1234 카드로 45,600원 쿠팡 결제하셨나요?
+0|CN|CNY|push|招商银行|||您是否使用尾号1234的信用卡在京东消费450.00元？
+0|TW|TWD|push|國泰世華|||您是否以卡號末四碼1234於全聯消費450元？
+0|TH|THB|push|K PLUS|||คุณใช้บัตร *1234 จ่าย 450.00 บาท ที่ LAZADA ใช่หรือไม่?
+0|VN|VND|push|Vietcombank|||Bạn có thực hiện giao dịch 450,000 VND tại SHOPEE bằng thẻ *1234 không?
+0|ID|IDR|push|BCA|||Apakah Anda melakukan transaksi Rp450.000 di TOKOPEDIA dengan kartu *1234?
+0|MY|MYR|push|Maybank|||Did you spend RM45.60 at LAZADA with card *1234?
+0|SG|SGD|push|DBS|||Was this you? SGD 45.60 at SHOPEE charged to card *1234
+0|PH|PHP|push|BPI|||Did you use your card *1234 to pay PHP 450.00 at JOLLIBEE?
+0|ZA|ZAR|push|FNB|||Did you spend R450.00 at TAKEALOT with card *1234?
+0|NG|NGN|push|GTBank|||Did you authorise NGN 4,500.00 at JUMIA with card *1234?
+0|KE|KES|push|KCB|||Did you pay KES 4,500 to NAIVAS with card *1234?
+0|IL|ILS|push|בנק לאומי|||האם ביצעת עסקה בסך 450.00 ש"ח בשופרסל בכרטיס *1234?
+0|GR|EUR|push|Eurobank|||Πραγματοποιήσατε εσείς αγορά 45,60 € στο ΣΚΛΑΒΕΝΙΤΗΣ με την κάρτα *1234;
+0|CZ|CZK|push|Česká spořitelna|||Platili jste 456 Kč v ALBERT kartou *1234?
+0|HU|HUF|push|OTP Bank|||Ön fizetett 4 560 Ft-ot a SPAR üzletben a *1234 kártyával?
+0|RO|RON|push|BCR|||Ai plătit 45,60 RON la KAUFLAND cu cardul *1234?
+0|AR|ARS|push|Galicia|||¿Fuiste vos? Compra de $4.500,00 en COTO con tarjeta *1234
+0|CO|COP|push|Bancolombia|||¿Hiciste una compra por $45.000 en EXITO con tu tarjeta *1234?
+0|CL|CLP|push|Banco de Chile|||¿Realizaste una compra por $45.000 en FALABELLA con tu tarjeta *1234?
+0|PE|PEN|push|BCP|||¿Reconoces el consumo de S/ 45.60 en PLAZA VEA con tu tarjeta *1234?
+0|GB|GBP|push|Lloyds Bank|||A payment of about £45 to EE from account *1234
+0|GB|GBP|push|HSBC UK|||Your salary of £2,000.00 paid into account *1234 has been taken back.
+0|US|USD|push|Chase|||Your deposit of $450.00 to account *1234 was returned unpaid.
+0|GB|GBP|sms|HSBC UK|||Did you pay £45.60 at Tesco with card *1234?
+0|US|USD|sms|Chase|||Did you attempt a $450.00 purchase at BEST BUY with card *1234? Reply YES or NO
+0|US|USD|sms|24273|||FREE MSG: Did you use card 1234 for $112.30 at WALMART? Reply YES or NO
+0|IN|INR|sms|VM-HDFCBK|||Did you spend Rs.450.00 at AMAZON on your card XX1234? Reply YES or NO
+0|FR|EUR|sms|BNP|||Avez-vous effectué un paiement de 45,60 € chez FNAC avec la carte *1234 ?
+0|DE|EUR|sms|Sparkasse|||Haben Sie 45,60 € bei AMAZON mit Karte *1234 bezahlt?
+0|BR|BRL|sms|Bradesco|||BRADESCO: Voce reconhece a compra de R$ 450,00 em MAGALU no cartao final 1234? Responda SIM ou NAO
+0|ZA|ZAR|sms|ABSA|||Did you spend R450.00 at TAKEALOT with card *1234? Reply Y or N

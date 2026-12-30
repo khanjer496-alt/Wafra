@@ -6,6 +6,8 @@ export type IconName =
   | 'wallet'
   | 'plus'
   | 'search'
+  | 'eye'
+  | 'eye-off'
   | 'trash'
   | 'close'
   | 'chevron-right'

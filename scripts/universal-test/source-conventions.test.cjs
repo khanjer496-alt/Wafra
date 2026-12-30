@@ -78,7 +78,9 @@ test('a bank brand mentioned as a merchant does not replace the selected country
 
 test('a multinational Barclays sender quoting USD cannot impose a UK date on US-selected money', () => {
   const result = read(purchase('USD 12.34'), 'BARCLAYS', 'USD', 'US');
-  assert.equal(result.inspection.route.market, 'GB');
+  // Barclays also serves people in the US, so an American's Barclays alert is not routed to Britain at all.
+  assert.equal(result.inspection.route.market, null);
+  assert.deepEqual(result.inspection.route.reasons, ['bank-of-home-country']);
   assert.equal(result.parsed.date, '2026-03-04');
 });
 
@@ -172,25 +174,31 @@ for (const literal of ['JOD 12,345', 'JD 12,345', 'USD 12.345']) test(`a Jordan 
   assert.equal(read(purchase(literal), 'ARABBANK', literal.startsWith('USD') ? 'USD' : 'JOD').parsed, null);
 });
 
-test('bare JD does not become globally known from the selected country or a ledger', () => {
+test('bare JD does not become globally known, and is the dinar of the person who lives in Jordan', () => {
   const source = purchase('JD 12.345');
   assert.equal(inspect(source).amount.value, null);
-  assert.equal(read(source, 'UNLISTED-BANK', 'JOD', 'JO').parsed, null);
+  // "JD" is how Jordan writes its own money: at home the worldwide reader takes it, marked, from a bank nobody listed.
+  const { parsed } = read(source, 'UNLISTED-BANK', 'JOD', 'JO');
+  assert.deepEqual([parsed?.type, parsed?.amountFils, parsed?.currency, !!parsed?.bestEffort], ['expense', 12345, 'JOD', true]);
 });
 
-test('a body-only Arab Bank mention cannot activate Jordan money aliases', () => {
-  const result = read(purchase('JD 12.345', '2026-04-03', 'Arab Bank'), 'UNLISTED-BANK', 'JOD', 'JO');
+test('a body-only Arab Bank mention supplies no money aliases; the country the person lives in does', () => {
+  const source = purchase('JD 12.345', '2026-04-03', 'Arab Bank');
+  const result = read(source, 'UNLISTED-BANK', 'JOD', 'JO');
   assert.equal(result.inspection.route.market, 'JO');
-  assert.equal(result.parsed, null);
+  assert.equal(universalSourceParseContext(result.inspection, 'UNLISTED-BANK', 'JO').moneyMarket, undefined);
+  assert.deepEqual([result.parsed?.amountFils, result.parsed?.currency, !!result.parsed?.bestEffort], [12345, 'JOD', true]);
 });
 
-test('Jordan fee and balance aliases retain the Review principal while competing money prevents posting', () => {
+test('Jordan fee and balance aliases retain the Review principal, and neither becomes the payment', () => {
   const source = 'Fee JD 1.000; ' + purchase('JD 12.345', '2026-04-03') + ' Available balance JD 500.000.';
   const event = inspect(source, { market: 'JO', sender: 'ARABBANK' });
   assert.deepEqual(event.amount.value, money('12345'));
   assert.deepEqual(event.balance.value, money('500000'));
   assert.ok(event.observations.some(row => row.role === 'fee' && row.field.value.minorUnits === '1000'));
-  assert.equal(read(source, 'ARABBANK', 'JOD').parsed, null);
+  // The older reader stops at two amounts; the worldwide one knows which is the fee and which the balance.
+  const { parsed } = read(source, 'ARABBANK', 'JOD');
+  assert.deepEqual([parsed?.type, parsed?.amountFils, parsed?.merchant, !!parsed?.bestEffort], ['expense', 12345, 'TESCO', true]);
 });
 
 for (const token of ['Reference AB250JD', 'Reference ABJD250', 'Reference: ****250JD']) test(`routed aliases cannot recover an identifier or masked amount: ${token}`, () => {
@@ -263,13 +271,20 @@ test('the existing Chinese completed purchase keeps its directly labelled yuan p
   assert.ok(result.parsed.bestEffort);
 });
 
-for (const token of ['金额AB58.00元', '金额****58.00元', '参考号AB金额58.00元', '参考编号金额58.00元', '金额58.00元ABC']) {
+for (const token of ['金额AB58.00元', '金额****58.00元', '参考号AB金额58.00元', '参考编号金额58.00元']) {
   test(`a Chinese amount-field exception cannot recover an identifier or masked tail: ${token}`, () => {
     const source = '您尾号1234的卡于10月02日在美团消费成功,' + token + '。';
     assert.equal(inspect(source).amount.value, null);
     assert.equal(read(source, 'ICBC', 'CNY', 'CN').parsed, null);
   });
 }
+
+test('letters right behind 元 are the next word, as Chinese writes no spaces: the figure is whole', () => {
+  const source = '您尾号1234的卡于10月02日在美团消费成功,金额58.00元ABC。';
+  assert.equal(inspect(source).amount.value, null, 'the older reader still leaves it open');
+  const { parsed } = read(source, 'ICBC', 'CNY', 'CN');
+  assert.deepEqual([parsed?.type, parsed?.amountFils, parsed?.currency, parsed?.merchant, !!parsed?.bestEffort], ['expense', 5800, 'CNY', '美团', true]);
+});
 
 test('the mature UAE path retains amount and source date when country is US', () => {
   setActiveMarket('AE'); setLedgerCurrency('AED', 2); setActiveCountry('US');

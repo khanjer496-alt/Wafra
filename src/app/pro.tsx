@@ -1,11 +1,11 @@
+import { Pressable } from '@/components/ui/pressable';
 import { workflowCopy } from '@/components/workflows/workflow-copy';
 import { useLanguage } from '@/hooks/use-language';
 import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ProPlanOptions } from '@/components/pro/pro-plan-options';
-import { BandTitle } from '@/components/settings-band/band-title';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
@@ -20,7 +20,7 @@ import { planLabel } from '@/lib/pro-plans';
 import { t, tf } from '@/lib/i18n';
 import { autoCaptureMethod } from '@/lib/purchases';
 import { proCopy } from '@/lib/pro-copy';
-import { settingsCopy } from '@/lib/settings-copy';
+import { freeCaptureCopy } from '@/lib/free-capture-copy';
 
 type FeatureRow = {
   icon: IconName;
@@ -52,9 +52,9 @@ function features(copy: ReturnType<typeof proCopy>): FeatureRow[] {
 /**
  * Wafra's own Pro screen owns the subscription purchase.
  *
- * Design language E: the ink band carries the plain title, what Pro does in
- * one sentence and where the trial stands; the sheet holds what Pro gates,
- * the plan radios, what stays free and the store actions. The checkout itself
+ * Design language E: the ink band carries what Pro does in one sentence and
+ * where the trial stands; the sheet holds what Pro gates, the plan radios,
+ * what stays free and the store actions. The checkout itself
  * lives in `useProCheckout`, shared with the in-context Pro sheet over
  * Settings, so both surfaces charge through exactly one path. Every price on
  * it is the string the device's own store returned; a plan the store does not
@@ -72,10 +72,10 @@ export default function ProScreen() {
   const router = useRouter();
   const checkout = useProCheckout();
   const {
-    state, billingAction, selectedPlan, selectedOffer, notice, trial, entitled,
-    privacyPolicyUrl, termsOfUseUrl, buySelectedPlan, restore, manage, openLegal,
+    state, billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
+    privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, manage, openLegal,
   } = checkout;
-  const proNav: BandNav = { back: true };
+  const proNav: BandNav = { back: true, title: t('wafraPro') };
 
   const publicLinkRow = (
     title: string,
@@ -107,12 +107,12 @@ export default function ProScreen() {
     );
   };
 
+  const freePeriod = freeCaptureCopy(state.trialStartTs, language);
+  // An iPhone that cannot run automatic capture is told so, not when its free
+  // automatic capture ends: there is none to end and nothing to buy.
   const status = entitled
     ? t('proActiveThanks')
-    : trial > 0
-      // settings-copy's sentence has correct Arabic counts (3 أيام, 11 يومًا).
-      ? settingsCopy(language).proTrialBody(trial)
-      : t('proTrialEndedBody');
+    : sellable ? freePeriod.status : copy.unsupportedTitle;
 
   return (
     <BandScaffold
@@ -123,8 +123,9 @@ export default function ProScreen() {
       scrollProps={{ showsVerticalScrollIndicator: false }}
       bandContent={(
         <View style={styles.bandBody} testID="pro-band">
-          <BandTitle title={t('wafraPro')} body={t('proOutcomeTitle')} palette={band} />
+          <ThemedText type="default" style={{ color: band.onBandSecondary }}>{t('proOutcomeTitle')}</ThemedText>
           <ThemedText type="small" style={{ color: band.onBandSecondary }}>{status}</ThemedText>
+          {!entitled && sellable && <ThemedText type="small" style={{ color: band.onBandSecondary }}>{freePeriod.after}</ThemedText>}
         </View>
       )}>
       <View style={styles.section} testID="pro-benefits">
@@ -147,9 +148,11 @@ export default function ProScreen() {
 
       {!entitled && (
         <View style={styles.section} testID="pro-plans">
-          <ThemedText type="heading" accessibilityRole="header" style={{ color: band.text }}>
-            {t('proChoosePlan')}
-          </ThemedText>
+          {sellable && (
+            <ThemedText type="heading" accessibilityRole="header" style={{ color: band.text }}>
+              {t('proChoosePlan')}
+            </ThemedText>
+          )}
           <ProPlanOptions checkout={checkout} palette={band} />
         </View>
       )}
@@ -166,7 +169,7 @@ export default function ProScreen() {
         </View>
       </View>
 
-      {notice && (
+      {notice && notice.tone !== 'neutral' && (
         <View
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
@@ -177,12 +180,16 @@ export default function ProScreen() {
       )}
 
       <View style={styles.actions}>
-        {entitled ? (
+        {entitled || !sellable ? (
           <>
-            {state.pro && !state.founderPro && Platform.OS !== 'web' && (
+            {/* Where Pro cannot be used, a plan bought on another phone with this
+                store account can never be recorded here, so the way to manage
+                or cancel it is offered without knowing whether there is one. */}
+            {(!sellable || (state.pro && !state.founderPro)) && Platform.OS !== 'web' && (
               <EButton
                 palette={band}
                 variant="secondary"
+                testID="pro-manage"
                 label={t('manageSubscription')}
                 disabled={billingAction !== null}
                 onPress={manage}
@@ -194,7 +201,7 @@ export default function ProScreen() {
           <>
             <EButton
               palette={band}
-              testID="pro-buy"
+              testID={ctaMode === 'retry' ? 'pro-retry-prices' : 'pro-buy'}
               label={billingAction === 'purchase'
                 ? t('purchaseInProgress')
                 : selectedOffer
@@ -202,10 +209,16 @@ export default function ProScreen() {
                       plan: planLabel(selectedPlan),
                       price: selectedOffer.priceString,
                     })
-                  : t('getPro')}
-              disabled={billingAction !== null}
-              onPress={() => void buySelectedPlan()}
+                  : ctaMode === 'loading'
+                    ? t('priceLoading')
+                    : ctaMode === 'retry' ? t('retryPrices') : t('getPro')}
+              disabled={billingAction !== null || ctaMode === 'loading'}
+              onPress={ctaMode === 'retry' ? () => void retryOffers() : () => void buySelectedPlan()}
             />
+            {notice?.tone === 'neutral' && (
+              <ThemedText type="meta" testID="pro-purchase-note" accessibilityLiveRegion="polite"
+                style={[styles.purchaseNote, { color: band.textSecondary }]}>{notice.body}</ThemedText>
+            )}
             <EButton
               palette={band}
               variant="quiet"
@@ -241,6 +254,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   inlineAction: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  purchaseNote: { textAlign: 'center' },
   notice: {
     gap: Spacing.one,
     borderWidth: StyleSheet.hairlineWidth,

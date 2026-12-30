@@ -1,0 +1,26 @@
+# What banks write behind the payment, or in place of a verb: none of it raises a doubt. All texts are invented.
+-|RU|RUB|sms|900|1600.00 RUB||Karta *7315. Vydacha v ATM 1600.00RUR. KAZAN, LENINA 12. Zarezervirovano 1600.00RUR. 2026-10-10 13:53:42. Dostupno 840.10RUR.
+-|RU|RUB|sms|VTB|1600.00 RUB||Karta *7315. Vydacha v ATM 1600.00RUR. KAZAN, LENINA 12. Zarezervirovano 1600.00RUR. 2026-10-10 13:53:42. Dostupno 840.10RUR.
+-|RU|RUB|sms|900|3000 RUB||VISA2204 11.10.26 09:05 выдача 3000р ATM 330012 Баланс: 18450.20р
+-|RU|RUB|sms|900|845.50 RUB|PYATEROCHKA|ECMC2204 11.10.26 09:05 покупка 845.50р PYATEROCHKA 1204 Баланс: 18450.20р
+-|RU|RUB|sms|VTB|845.50 RUB|PYATEROCHKA|Karta *7315: Oplata 845.50 RUR; Torgovaya tochka: PYATEROCHKA; 10.10.2026 13:53; dostupno 18450.20 RUR.
+-|US|USD|push|Amex|11.72 USD|TRADER JOES|Large purchase on American Express acct ending X3007 Oct 11 Amount: $11.72 Merch: TRADER JOES View recent activity at www.amexmobile.com
+-|US|USD|push|Amex|210.45 USD|DELTA|[American Express] You have a $210.45 charge on your American Express Card ending in 3007 at DELTA AIR LINES.
+-|US|USD|sms|692632|64.20 USD||BofA: Deduction of $64.20 on 10/10/2026 from your checking account ending in 4321.
+-|US|USD|sms|93557|88.10 USD|TARGET|Wells Fargo Alert: Purchase of $88.10 at TARGET exceeds preset amount for credit card ending 4321. Questions? Call number on card.
+-|US|USD|sms|692484|88.10 USD|TARGET|Citi Alert: Card ending in 4321 was not present for a $88.10 transaction at TARGET. View at citi.com
+-|US|USD|sms|24273|54.10 USD|TARGET|Chase acct 4321: $54.10 at TARGET. See your latest transactions at chase.com
+-|US|USD|sms|24273|54.10 USD|TARGET|Your card ending 4321: $54.10 at TARGET. Log in to view details.
+-|US|USD|sms|24273|54.10 USD|TARGET|Your card ending 4321: $54.10 at TARGET. Reply STOP to end alerts. Msg & data rates may apply.
+-|US|USD|sms|24273|54.10 USD|TARGET|Your card ending 4321: $54.10 at TARGET. Didn't make this purchase? Call us at 800-555-0117.
+-|US|USD|sms|24273|54.10 USD|TARGET|Your card ending 4321: $54.10 at TARGET. If you don't recognize this, lock your card in the app.
+-|US|USD|sms|+18335550117|76.24 USD|SAFEWAY|Bilt Card Purchase Alert: $76.24 transaction at Safeway on card ending in 4321
+-|ES|EUR|sms|Santander|23.40 EUR|MERCADONA|Pago de 23,40 EUR en MERCADONA con tu tarjeta 4321. + info. en tu banca online
+-|DE|EUR|push|comdirect|45.60 EUR|REWE|45,60 EUR wurden bei REWE mit Ihrer Visa-Karte ...4321 angefragt.
+-|QA|QAR|sms|DohaBank|299.00 QAR|LULU|POS transaction of QAR 299.00 Card ***4321 at LULU HYPERMARKET. Your new available balance is QAR 1,616.37. For disputes call 44456000
+-|GB|GBP|sms|Barclays|12.40 GBP|GREGGS|Your card ending 4321: £12.40 at GREGGS. See your latest transactions in the app.
+0|US|USD|sms|24273|||We noticed a recent transaction of $54.10 at TARGET on card 4321. Was this you? Reply YES or NO.
+0|US|USD|sms|24273|||Your recent payment of $54.10 to TARGET could not be completed.
+0|US|USD|sms|24273|||Your card ending 4321: $54.10 at TARGET. We blocked this. View recent activity in the app.
+0|US|USD|sms|93557|||Wells Fargo Alert: Purchase of $88.10 at TARGET exceeds your credit limit for credit card ending 4321.
+0|US|USD|sms|93557|||Your purchase of $88.10 at TARGET exceeds the daily limit on card 4321.

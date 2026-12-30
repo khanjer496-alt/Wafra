@@ -3,7 +3,9 @@
  *
  * The widget reads ONE value: the privacy-reduced JSON summary the app writes
  * to the shared App Group through modules/wafra-widgets (see
- * src/lib/widget-snapshot.ts). It never opens the ledger.
+ * src/lib/widget-snapshot.ts). It never opens the ledger. Coming up then loads
+ * the logos that summary names (WafraLogoLoader.swift); nothing else in this
+ * target uses the network.
  *
  * deploymentTarget is 16.1 because @bacons/apple-targets always links
  * ActivityKit (iOS 16.1) and AppIntents (iOS 16.0) into a `widget` target; a

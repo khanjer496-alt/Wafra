@@ -3,6 +3,8 @@ import type { InstitutionGrammarMetadata } from '@/lib/alert-institution-grammar
 import type { ReviewAlert } from '@/lib/alert-review-tray';
 import { MARKETS } from '@/lib/markets';
 import { isNonCashNotice, nonPostingReason, normalizeArabic } from '@/lib/sms-parser';
+import { completedArabicPrincipalReturnTarget, isIncompletePrincipal, selectedPrincipalClassificationSource } from '@/lib/principal-posting-guards';
+import { statedOutcome, type StatedOutcome } from '@/lib/stated-outcome';
 
 export const UNPARSED_LAUNCH_REVIEW_VERSION = 1;
 
@@ -102,6 +104,8 @@ const EXPLICIT_FEE_DEBIT = /\b(?:fee|commission|charge)\b(?:[^.\n]|\.(?=\d)){0,9
 const EXPLICIT_ATM_DEBIT = /\batm\s+wdl\b(?:[^.\n]|\.(?=\d)){0,96}\b(?:db|debit(?:ed)?)\b(?:[^.\n]|\.(?=\d)){0,48}\bfrom\s+(?:your\s+)?(?:account|a\/?c)\b/iu;
 const EXPLICIT_FOR_DEBIT = /\b(?:debited|deducted)\b(?:[^.\n]|\.(?=\d)){0,80}\bfor\b/iu;
 const BALANCE_OR_DUE = /\b(?:available|current|remaining|closing)\s+(?:balance|limit)|\b(?:balance|credit limit|amount due|minimum due|statement total|outstanding)\b|الرصيد (?:الحالي|المتاح|المتوفر)|المتوفر في حسابك|الحد (?:المتاح|الائتماني)|المبلغ المستحق/iu;
+/** "… at CARREFOUR (your card was not charged). Avl.Bal AED 500.00": the one figure left over is what remains, not what moved. */
+const WHAT_REMAINS = /(?:\b(?:bal(?:ance)?|limit|lmt)|(?<![ء-ي])(?:ال)?رصيد(?:ك|كم)?(?:\s+[ء-ي]+)?)[\s.:=-]*(?:(?:is|now|of|هو)\s+)?$/iu;
 const MOVEMENT = /\b(?:credited|deposited|received|salary|payroll|wages|wps|monthly\s+pay|remuneration|emoluments?|posted|debited|deducted|withdrawn|cash withdrawal|charged|purchase|payment|paid|sent|transfer|transferred|moved|refund|refunded|re-?credited|reversed|bill payment|ft|atm\s+wdl|applied|assessed)\b|تم (?:ايداع|استلام|ارسال|استقطاع|خصم|دفع|سداد|تحويل|استرداد|رد|عكس|الخصم|الدفع|التحويل)|خصم|سحب|شراء|راتب|مرتب|سداد|استرداد|تحويل/iu;
 
 const slug = (value: string): string => value
@@ -124,10 +128,8 @@ const institutionFor = (
 const candidateContext = (text: string, start: number, end: number): string =>
   text.slice(Math.max(0, start - 72), Math.min(text.length, end + 72));
 
-const primaryMoney = (
-  source: string,
-  market: 'AE' | 'SA',
-): UnparsedLaunchAlertReview['amount'] | null => {
+/** The figures a UAE or Saudi alert may mean by its movement: no balance, no limit, no digits of a card. */
+const movementMoney = (source: string, market: 'AE' | 'SA', moves = MOVEMENT) => {
   const localCurrency = market === 'AE' ? 'AED' : 'SAR';
   const aliases: CurrencyAliasMap = market === 'AE'
     ? { Dhs: ['AED'] as const, dirham: ['AED'] as const, dirhams: ['AED'] as const, 'درهم': ['AED'] as const, 'دراهم': ['AED'] as const }
@@ -151,15 +153,54 @@ const primaryMoney = (
       return false;
     }
     const context = candidateContext(draft.normalizedText, candidate.span.start, candidate.span.end);
-    return MOVEMENT.test(context) || COMPACT_LEDGER_POSTED.test(context);
+    return moves.test(context) || COMPACT_LEDGER_POSTED.test(context);
   });
+  return { draft, eligible, localCurrency };
+};
+
+/** What the bank says became of the first movement it tells of: "AED 50.00 was spent … at CARREFOUR - Pending approval". */
+const ANY_MOVEMENT = new RegExp(`${MOVEMENT.source}|\\b(?:spent|used|using|trans(?:action)?|trxn?|txn|withdrawal|pos|debit|credit)\\b|شراء|دفع|سحب|خصم|عمليه|تحويل|حواله`, 'iu');
+/** A bill or an instalment that falls due is no movement that waits: "Credit card bill: Minimum payment AED 100.00 due on 25 Aug". */
+const FALLS_DUE = /\b(?:bills?|statement|min(?:imum)?\.?\s+(?:payment|amount|due)|instal?ments?)\b|فاتور|كشف|قسط|[اأ]قساط|الحد\s+ال[اأ]دن[ىي]/iu;
+/** "Your payment of AED 12.00 to SAMPLE RIDES was not paid": refused for a long time, and no proof that takes an older row back. */
+const WAS_NOT_PAID = /\b(?:payment|purchase|transfer|transaction|withdrawal)\b(?:[^.!?\n]|\.\d)*\b(?:was|were|is|has|have)\s+(?:not|never)\s+(?:been\s+)?(?:made|completed|processed|posted|paid|sent)\b/iu;
+export const launchOutcomeStated = (source: string, market: 'AE' | 'SA'): StatedOutcome | null => {
+  const { draft, eligible } = movementMoney(source, market, ANY_MOVEMENT);
+  const outcome = statedOutcome(draft.normalizedText, eligible[0]?.span);
+  return (outcome === 'waiting' && FALLS_DUE.test(draft.normalizedText)) || (outcome === 'refused' && WAS_NOT_PAID.test(draft.normalizedText))
+    ? null : outcome;
+};
+
+const primaryMoney = (
+  source: string,
+  market: 'AE' | 'SA',
+  expensePredicate = false,
+): { amount: UnparsedLaunchAlertReview['amount']; classificationSource: string; returnTarget: 'card' | 'account' | null } | null => {
+  const { draft, eligible, localCurrency } = movementMoney(source, market);
   if (eligible.length !== 1) return null;
   const candidate = eligible[0];
+  if (WHAT_REMAINS.test(draft.normalizedText.slice(Math.max(0, candidate.span.start - 40), candidate.span.start))) return null;
+  // Keep selection and ambiguity refusal unchanged. A legacy Review template
+  // cannot restore authority for this selected incomplete debit or substitute
+  // another amount after refusing it.
+  if (expensePredicate && isIncompletePrincipal(source, candidate.span, true)) return null;
   return {
-    currency: localCurrency,
-    minorUnits: candidate.minorUnits as string,
-    exponent: candidate.exponent as number,
+    returnTarget: draft.normalizedText.includes('استرداد') ? completedArabicPrincipalReturnTarget(draft.normalizedText, candidate.span) : null,
+    amount: {
+      currency: localCurrency,
+      minorUnits: candidate.minorUnits as string,
+      exponent: candidate.exponent as number,
+    },
+    classificationSource: expensePredicate
+      ? selectedPrincipalClassificationSource(draft.normalizedText, candidate.span)
+      : draft.normalizedText,
   };
+};
+
+/** Classification view for a proven selected debit; never changes source evidence. */
+export const launchPrincipalClassificationSource = (source: string, market: 'AE' | 'SA'): string => {
+  if (!/\bit(?:\s+(?:is|was)|['’]s)\s+(?:false|untrue|not\s+true)\s+that\s+|\bit\s+(?:isn|wasn)['’]t\s+true\s+that\s+/iu.test(source)) return source;
+  return primaryMoney(source, market, true)?.classificationSource ?? source;
 };
 
 const instrumentFrom = (source: string): ReviewAlert['instrument'] => {
@@ -222,17 +263,17 @@ export const inspectUnparsedLaunchSemantics = (
   const debit = forcedDebit || (!refundCredit &&
     (DEBIT.test(bounded) || COMPACT_LEDGER_DEBIT.test(bounded)));
   if (credit === debit) return { outcome: 'refuse', reason: 'unclear-direction' };
-  const amount = primaryMoney(bounded, market);
-  if (!amount) return { outcome: 'refuse', reason: 'unclear-amount' };
+  const selected = primaryMoney(bounded, market, debit);
+  if (!selected) return { outcome: 'refuse', reason: 'unclear-amount' };
   const direction = credit ? 'credit' as const : 'debit' as const;
   return {
     outcome: 'review',
     review: {
-      amount,
+      amount: selected.amount,
       direction,
-      family: familyFrom(bounded, direction),
+      family: familyFrom(selected.classificationSource, direction),
       rail: null,
-      instrument: instrumentFrom(bounded),
+      instrument: selected.returnTarget === 'account' ? null : instrumentFrom(selected.classificationSource),
     },
   };
 };

@@ -6,11 +6,10 @@ const ROOT = path.join(__dirname, '../..');
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 const code = (value) => value.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '');
 
-const home = read('src/screens/ledger-home-screen.tsx');
+const home = read('src/screens/journal-home-screen.tsx');
 assert.match(home, /projectDashboard\(\{/);
-assert.match(home, /netFils=\{dashboard\.hero\.netFils\}/);
-assert.match(home, /incomeFils=\{dashboard\.hero\.incomeFils\}/);
-assert.match(home, /expenseFils=\{dashboard\.hero\.expenseFils\}/);
+// The shipping Home hands the hero its three figures straight from the dashboard projection.
+assert.match(home, /incomeFils: dashboard\.hero\.incomeFils, expenseFils: dashboard\.hero\.expenseFils, netFils: dashboard\.hero\.netFils,/);
 
 const transactions = read('src/app/transactions.tsx');
 for (const parameter of ['source', 'type', 'category', 'merchant']) {
@@ -141,7 +140,7 @@ assert.match(activeAccountRows,/accessibilityRole="button"/);
 assert.match(activeAccountRows,/onPress=\{\(\) => onOpen\(a\)\}/);
 assert.match(activeAccountRows,/onPress=\{\(\) => onManage\(a\)\}/);
 assert.match(activeAccountRows,/accessibilityLabel=\{item\.spoken\}/);
-assert.match(activeAccountRows,/export function accountRowSpoken\(name: string, figureFils: number \| null/);
+assert.match(activeAccountRows,/export function accountRowSpoken\(name: string, figure: string/);
 const inactiveAccountRows = interactionWallet.match(
   /inactiveAccounts\.map\([\s\S]*?(?=testID="wallet-goals")/,
 )?.[0] ?? '';
@@ -153,13 +152,6 @@ assert.match(inactiveAccountRows, /onLongPress=\{\(\) => setOptionsFor\(account\
 assert.match(interactionWallet, /accessibilityState=\{\{ expanded: showInactive \}\}/);
 assert.doesNotMatch(interactionWallet, /longPressInactive/);
 
-const task3Home = read('src/screens/ledger-home-screen.tsx');
-assert.match(task3Home, /const homeHeader: ScreenHeaderProps = \{/);
-assert.match(task3Home, /<ScreenScaffold[\s\S]*?tabbed[\s\S]*?header=\{homeHeader\}/);
-assert.match(task3Home, /homeHeader[\s\S]*?searchMerchants[\s\S]*?settingsTitle/);
-assert.match(task3Home, /function Hero[\s\S]*?<PeriodPill onPress=\{onChangePeriod\}/);
-assert.match(task3Home, /<Hero[\s\S]*?onChangePeriod=\{\(\) => setPeriodSheetOpen\(true\)\}/);
-
 const task3Transactions = read('src/app/transactions.tsx');
 // Design language E: an ink band (nav, search, type chips) over a sheet that
 // holds the virtualized list; the sheet clears the home indicator itself.
@@ -170,9 +162,9 @@ assert.match(task3Transactions, /<SectionList[\s\S]*?ListHeaderComponent=/);
 assert.match(task3Transactions, /contentContainerStyle=\{\[styles\.listContent, \{ paddingBottom: listBottom \}\]\}/);
 assert.match(task3Transactions, /listContent: \{ gap: 0 \}/);
 assert.match(task3Transactions, /scrollIndicatorInsets=\{\{ top: 0, bottom: listBottom \}\}/);
-assert.match(task3Transactions, /<BandSearchField[\s\S]*?label=\{tr\('searchMerchants'\)\}[\s\S]*?clearLabel=\{tr\('clearSearch'\)\}/);
-assert.match(task3Transactions, /<TextField[\s\S]*?label=\{tr\('transactionSearchLabel'\)\}[\s\S]*?accessibilityLabel=\{tr\('searchMerchants'\)\}/);
-assert.match(task3Transactions, /<ActionIconButton[\s\S]*?label=\{tr\('clearSearch'\)\}[\s\S]*?variant="plain"/);
+// One search box for the app, on the band and (large text) in the list alike;
+// it carries its own glass and clear button (search-field.test.cjs).
+assert.match(task3Transactions, /<SearchField ref=\{searchInput\} palette=\{band\} onBand=\{onBand\} label=\{words\.searchLabel\} placeholder=\{words\.searchHint\}/);
 assert.match(task3Transactions, /const clearFilters[\s\S]*?setSmsOnly\(false\)/);
 
 const task3Add = read('src/app/add-transaction.tsx');
@@ -219,11 +211,8 @@ const task4Stats = read('src/app/stats.tsx');
 assert.match(task4Stats,/import \{ Redirect \} from 'expo-router'/);
 assert.match(task4Stats,/<Redirect href="\/flow\?view=trends"/);
 
-const task4DataVizPath = path.join(ROOT, 'src/components/ui/data-viz.ts');
-assert.ok(fs.existsSync(task4DataVizPath), 'Task 4 data-viz helper exists');
 const task4Charts = read('src/components/ui/charts.tsx');
 assert.match(task4Charts, /import \{[^}]*\bDataViz\b[^}]*\} from '@\/constants\/theme'/);
-assert.match(task4Charts, /from '@\/components\/ui\/data-viz'/);
 assert.doesNotMatch(read('src/lib/categories.ts'), /CATEGORY_RAMP|rampColor|onRampColor/);
 const overview=read('src/components/spending/spending-overview.tsx');
 const trends=read('src/components/spending/spending-trends.tsx');
@@ -270,7 +259,7 @@ assert.doesNotMatch(task5Segments,/numberOfLines/);
 for (const label of ['w.next30Days', 'w.allBills', 'w.everything', 'agenda.subscriptions', 'agenda.utilities', 'agenda.cards']) assert.ok(task5Segments.includes(label), label);
 assert.equal((task5Bills.match(/<TextField/g) ?? []).length, 3, 'Bills reminder adder has exactly three shared fields');
 assert.doesNotMatch(task5Bills, /<TextInput/);
-assert.match(task5Bills, /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<Button[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/);
+assert.match(task5Bills, /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<EButton[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/);
 
 const task6Wallet = read('src/app/(tabs)/wallet.tsx');
 assert.match(task6Wallet, /const walletNav: BandNav = \{/);
@@ -335,21 +324,23 @@ const task7I18n = read('src/lib/i18n.ts');
 const task7PublicLinksPath = path.join(ROOT, 'src/lib/public-links.ts');
 
 // Design language E: Settings and Pro are band screens. The band's nav row
-// holds Back; the plain title is set large on the band.
-assert.match(task7Settings, /const settingsNav: BandNav = \{ back: true \}/);
-assert.match(task7Settings, /<BandScaffold[\s\S]*?band="settings"[\s\S]*?nav=\{settingsNav\}[\s\S]*?<BandTitle title=\{t\('settingsTitle'\)\}/);
-assert.match(task7Pro, /const proNav: BandNav = \{ back: true \}/);
-assert.match(task7Pro, /<BandScaffold[\s\S]*?nav=\{proNav\}[\s\S]*?<BandTitle title=\{t\('wafraPro'\)\}/);
+// holds Back and, beside it, the page's name.
+assert.match(task7Settings, /const settingsNav: BandNav = \{ back: true, title: t\('settingsTitle'\) \}/);
+assert.match(task7Settings, /<BandScaffold[\s\S]*?band="settings"[\s\S]*?nav=\{settingsNav\}/);
+assert.match(task7Pro, /const proNav: BandNav = \{ back: true, title: t\('wafraPro'\) \}/);
+assert.match(task7Pro, /<BandScaffold[\s\S]*?nav=\{proNav\}/);
 assert.doesNotMatch(task7Pro, /footer=\{purchaseFooter\}/);
 assert.match(task7Pro, /<View style=\{styles\.actions\}>[\s\S]*?<View style=\{\[styles\.legalLinks/);
 
 const settingsRenderStart = task7Settings.indexOf('<React.Fragment>');
 assert.ok(settingsRenderStart >= 0, 'Settings route-owned Fragment was not found');
 const settingsRender = task7Settings.slice(settingsRenderStart);
-assert.equal((settingsRender.match(/<SettingsGroupTitle title=\{/g) ?? []).length, 5, 'Settings renders exactly five titled groups under the Pro card');
+assert.equal((settingsRender.match(/<SettingsGroupTitle title=\{/g) ?? []).length, 6, 'Settings renders six titled groups under the Pro card');
 const settingsGroupMarkers = [
+  'testID="settings-search"',
   'testID="settings-pro-card"',
   "<SettingsGroupTitle title={t('settingsImportsHeader')} palette={band} />",
+  '<SettingsGroupTitle title={copy.sharing} palette={band} />',
   "<SettingsGroupTitle title={t('settingsNotificationsHeader')} palette={band} />",
   "<SettingsGroupTitle title={t('settingsPreferencesHeader')} palette={band} />",
   '<SettingsGroupTitle title={copy.countryAndCurrency} palette={band} />',
@@ -386,7 +377,7 @@ assert.match(task7Settings, /visible=\{preferenceSheet === 'appearance'\}[\s\S]*
 assert.doesNotMatch(task7Settings, /<Segmented\b|SectionHeader.*from '@\/components\/ui\/layout'/);
 
 for (const [key, en, ar] of [
-  ['settingsImportsHeader', 'Capture', 'الالتقاط'],
+  ['settingsImportsHeader', 'Bank alerts and statements', 'تنبيهات البنك والكشوف'],
   ['settingsNotificationsHeader', 'Notifications', 'الإشعارات'],
   ['settingsPreferencesHeader', 'Appearance', 'المظهر'],
   ['settingsDangerHeader', 'Danger zone', 'منطقة الخطر'],
@@ -449,9 +440,12 @@ for (const seam of [
   'useWafraBilling(', 'billing.purchasePro(', 'billing.restorePro(',
   'subscriptionManagementUrl(', 'legalReady',
 ]) assert.ok(task7Pro.includes(seam), `Pro lost ${seam}`);
-assert.match(task7Pro, /notice && \([\s\S]*?accessibilityLiveRegion="polite"/);
+assert.match(task7Pro, /notice && notice\.tone !== 'neutral' && \([\s\S]*?accessibilityLiveRegion="polite"/);
+assert.match(task7Pro, /notice\?\.tone === 'neutral' && \([\s\S]*?testID="pro-purchase-note"[\s\S]*?accessibilityLiveRegion="polite"/);
 assert.match(task7Pro, /if \(!legalReady\)[\s\S]*?purchaseLegalMissingBody/);
-assert.match(task7Pro, /entitled \? \([\s\S]*?manageSubscription[\s\S]*?proContinue[\s\S]*?: \([\s\S]*?buySelectedPlan\(\)[\s\S]*?restorePurchase/);
+// An iPhone that cannot run capture is not sold Pro: it gets the entitled
+// actions (manage, continue) and never the buy or restore buttons.
+assert.match(task7Pro, /entitled \|\| !sellable \? \([\s\S]*?manageSubscription[\s\S]*?proContinue[\s\S]*?: \([\s\S]*?buySelectedPlan\(\)[\s\S]*?restorePurchase/);
 
 const task8Routes = [
   // Accuracy, Categorise, Currency, Review, Feedback and Trusted devices moved
@@ -523,14 +517,13 @@ assert.match(task8Currency, /styles\.currencyTrack[\s\S]*?styles\.currencyFill/,
 assert.match(task8Currency, /setSelectedCurrency\(\(current\) => current === currency \? null : currency\)/);
 assert.match(task8Currency, /transaction\.originalCurrency\?\.toUpperCase\(\) !== selectedCurrency/);
 const currencyHierarchy = task8Currency.match(
-  /<BandFigure[\s\S]*?<SectionHeader title=\{t\('currencyBreakdown'[\s\S]*?<SectionHeader title=\{t\('foreignRecent'[\s\S]*?<TextField/,
+  /<BandFigure[\s\S]*?<SectionHeader title=\{t\('currencyBreakdown'[\s\S]*?<SectionHeader title=\{t\('foreignRecent'[\s\S]*?<SearchField/,
 
 )?.[0] ?? '';
 assert.ok(currencyHierarchy.length > 0,
   'Currency hierarchy remains total → currencies → transactions/search');
 assert.match(task8Currency, /const showSearch = chargeCount >= 12/);
-assert.match(task8Currency, /<TextField[\s\S]*?label=\{t\('searchForeignSpending', language\)\}[\s\S]*?value=\{query\}[\s\S]*?onChangeText=\{setQuery\}/);
-assert.match(task8Currency, /leading=\{<Icon name="search"/);
+assert.match(task8Currency, /<SearchField[\s\S]*?label=\{t\('searchForeignSpending', language\)\}[\s\S]*?value=\{query\}[\s\S]*?onChangeText=\{setQuery\}/);
 assert.match(task8Currency, /originalMoneyOf\(item\)[\s\S]*?formatOriginalCurrency\(originalMoney\.minorUnits[\s\S]*?formatAED\(item\.amountFils/,
   'Foreign rows keep original and ledger amounts together');
 assert.doesNotMatch(task8Currency, /FadeInDown|Animated\.View/,
@@ -556,8 +549,13 @@ assert.match(task8Review, /const band = useBand\('flow'\)/);
 assert.match(task8Review, /const listBottom = useBandBottomInset\(\)/);
 assert.match(task8Review, /<BandScaffold[\s\S]*?band="flow"[\s\S]*?scroll=\{stepMode\}[\s\S]*?nav=\{\{ back: true,/);
 assert.match(task8Review, /<FlatList[\s\S]*?contentContainerStyle=\{\[styles\.listContent, \{ paddingBottom: listBottom \}[\s\S]*?scrollIndicatorInsets=\{\{ top: 0, bottom: listBottom \}\}/);
-assert.match(task8Review, /item\.expiresAt > now/);
-assert.match(task8Review, /minorUnits\.padStart\(exponent \+ 1, '0'\)/);
+// What still waits is one rule, shared with Home's line (waitingReviews): expired items are out of both.
+assert.match(task8Review, /waitingReviews\(state\.reviewTray\.pending, now\)/);
+assert.match(read('src/lib/alert-review-tray.ts'), /export const waitingReviews = [^;]+\n\s+pending\.filter\(\(item\) => item\.expiresAt > now\);/);
+// Exact minor units, grouped like the ledger rows (#263): the row delegates to
+// the one Review label, which keeps the exact digit string beyond a safe integer.
+assert.match(task8Review, /return universalMoneyLabel\(item\.amount\);/);
+assert.match(read('src/components/universal-review-fields.tsx'), /unsigned\.padStart\(exponent \+ 1, '0'\)/);
 assert.match(task8Review, /pathname: '\/add-transaction', params: \{ reviewId: item\.id \}/);
 assert.match(task8Review, /dismissReviewAlert\(item\.id, 'dismissed'\)/);
 assert.match(task8Review, /<ConfirmSheet[\s\S]*?destructive/);

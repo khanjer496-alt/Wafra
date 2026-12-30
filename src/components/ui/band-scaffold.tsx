@@ -1,11 +1,11 @@
-import { useIsFocused } from '@react-navigation/native';
+import { SpringPressable } from '@/components/ui/spring-pressable';
+import { useIsFocused, useScrollToTop } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from '@/hooks/use-app-router';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -56,7 +56,7 @@ export interface BandNav {
   trailing?: React.ReactNode;
 }
 
-export type BandScaffoldProps = {
+type BandScaffoldProps = {
   /** Which tab colour the screen wears. Detail screens take their parent's. */
   band: BandId;
   /** The nav row. Omit for a band with no row. */
@@ -72,7 +72,7 @@ export type BandScaffoldProps = {
    * stays put and the sheet fills the rest. Put nothing scrollable in the band.
    */
   scroll?: boolean;
-  scrollRef?: React.Ref<ScrollView>;
+  scrollRef?: React.RefObject<ScrollView | null>;
   scrollProps?: Omit<ScrollViewProps, 'contentContainerStyle' | 'refreshControl' | 'contentInset' | 'scrollIndicatorInsets'>;
   refreshControl?: React.ReactElement<RefreshControlProps>;
   keyboardAware?: boolean;
@@ -83,7 +83,7 @@ export type BandScaffoldProps = {
    * open with an empty strip; iOS modals take no top inset.
    */
   presentedAsModal?: boolean;
-  /** A tab root: the sheet clears the tab bar. */
+  /** A tab root: the sheet clears the tab bar, and a press on its open tab goes to the top. */
   tabbed?: boolean;
   /** Extra bottom space for a control floating over the content (Android's Home Add). */
   floatingClearance?: number;
@@ -100,11 +100,11 @@ export type BandScaffoldProps = {
 
 /** The round translucent icon action on a band. */
 export function BandIconButton({ action, palette }: { action: BandAction; palette: BandPalette }) {
-  return <Pressable testID={action.testID} accessibilityRole="button" accessibilityLabel={action.label}
+  return <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID={action.testID} accessibilityRole="button" accessibilityLabel={action.label}
     onPress={action.onPress} hitSlop={2}
-    style={({ pressed }) => [styles.iconAction, { backgroundColor: palette.tile, opacity: pressed ? 0.7 : 1 }]}>
+    style={[styles.iconAction, { backgroundColor: palette.tile }]}>
     <Icon name={action.icon} size={20} color={palette.onBand} strokeWidth={2} />
-  </Pressable>;
+  </SpringPressable>;
 }
 
 /**
@@ -112,20 +112,20 @@ export function BandIconButton({ action, palette }: { action: BandAction; palett
  * Under the accessibility text sizes the title takes its own line so it is
  * never squeezed between the controls.
  */
-export function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalette }) {
+function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalette }) {
   const router = useRouter();
   const words = bandCopy(useLanguage());
   const largeText = useLargeTextLayout();
   const onBack = typeof nav.back === 'function' ? nav.back : nav.back ? () => router.back() : undefined;
-  const lead = onBack ? <Pressable testID="band-back" accessibilityRole="button" accessibilityLabel={words.back}
+  const lead = onBack ? <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID="band-back" accessibilityRole="button" accessibilityLabel={words.back}
     disabled={nav.backDisabled} accessibilityState={{ disabled: nav.backDisabled === true }}
-    onPress={onBack} style={({ pressed }) => [styles.navControl, { opacity: nav.backDisabled ? 0.45 : pressed ? 0.6 : 1 }]}>
+    onPress={onBack} style={[styles.navControl, nav.backDisabled && { opacity: 0.45 }]}>
     <Icon name="chevron-left" size={24} color={palette.onBand} strokeWidth={2.2} />
-  </Pressable> : nav.close ? <Pressable testID="band-close" accessibilityRole="button" accessibilityLabel={words.close}
-    onPress={nav.close} style={({ pressed }) => [styles.navControl, { opacity: pressed ? 0.6 : 1 }]}>
+  </SpringPressable> : nav.close ? <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID="band-close" accessibilityRole="button" accessibilityLabel={words.close}
+    onPress={nav.close} style={styles.navControl}>
     <Icon name="close" size={22} color={palette.onBand} strokeWidth={2.2} />
-  </Pressable> : null;
-  const title = nav.title ? <ThemedText type="subtitle" accessibilityRole="header"
+  </SpringPressable> : null;
+  const title = nav.title ? <ThemedText inControl type="subtitle" accessibilityRole="header"
     style={[styles.navTitle, largeText && styles.navTitleStacked, { color: palette.onBand }]}>{nav.title}</ThemedText> : null;
   return <View style={styles.navWrap}>
     <View style={styles.navRow}>
@@ -148,7 +148,7 @@ export function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalett
  * it; a screen with its own virtualized list can render it as the list header
  * (with `BandSheetCap` right after) to keep the band scrolling away.
  */
-export function BandHeader({ palette, nav, children, style, testID, topInset = 0 }: {
+function BandHeader({ palette, nav, children, style, testID, topInset = 0 }: {
   palette: BandPalette;
   nav?: BandNav;
   children?: React.ReactNode;
@@ -176,9 +176,18 @@ export function useBandBottomInset({ tabbed = false, floatingClearance = 0 }: { 
   return systemBottom + (tabbed ? 0 : Spacing.four) + floatingClearance;
 }
 
-/** The sheet's rounded top edge, for list screens that compose their own sheet. */
-export function BandSheetCap({ palette }: { palette: BandPalette }) {
-  return <View style={[styles.sheetCap, { backgroundColor: palette.sheet }]} />;
+/**
+ * A press on the tab that is already open takes its page to the top. Only the
+ * scroll position moves: filters and the period stay as they are. A component
+ * of its own because only a tab's page has a tab to listen to.
+ */
+function TabPressToTop({ scroller, still }: { scroller: React.RefObject<ScrollView | null>; still: boolean }) {
+  const top = useRef<{ scrollToTop: () => void }>(null);
+  useImperativeHandle(top, () => ({
+    scrollToTop: () => scroller.current?.scrollTo({ y: 0, animated: !still }),
+  }), [scroller, still]);
+  useScrollToTop(top);
+  return null;
 }
 
 /**
@@ -230,6 +239,8 @@ export function BandScaffold({
   // Our listener resets reliably, so the view only pads while it says shown.
   const keyboardHeight = useKeyboardHeight(keyboardAware);
   const { ready, reducedMotion } = useMotionPreference();
+  const ownScroller = useRef<ScrollView>(null);
+  const scroller = scrollRef ?? ownScroller;
 
   // First appearance: the sheet rises into place once. Never on Android
   // (device traces tied screen-entry motion to jank there) and never under
@@ -290,7 +301,7 @@ export function BandScaffold({
 
   const content = scroll ? (
     <ScrollView
-      ref={scrollRef}
+      ref={scroller}
       {...scrollProps}
       style={[styles.flex, scrollProps?.style]}
       contentInsetAdjustmentBehavior="never"
@@ -321,6 +332,7 @@ export function BandScaffold({
   return <View testID={testID} style={[styles.root, { backgroundColor: palette.band, paddingTop: topInset }]}>
     {/* The status bar follows the focused screen's band. */}
     {focused ? <StatusBar style={palette.statusBar} /> : null}
+    {tabbed && scroll ? <TabPressToTop scroller={scroller} still={reducedMotion} /> : null}
     {keyboardAware ? (
       <KeyboardAvoidingView style={styles.flex} keyboardVerticalOffset={keyboardVerticalOffset}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -345,15 +357,9 @@ const styles = StyleSheet.create({
     borderTopEndRadius: BandLayout.sheetRadius,
   },
   sheetColumn: { paddingTop: Spacing.four, gap: 12 },
-  sheetCap: {
-    height: BandLayout.sheetOverlap,
-    marginTop: -BandLayout.sheetOverlap,
-    borderTopStartRadius: BandLayout.sheetRadius,
-    borderTopEndRadius: BandLayout.sheetRadius,
-  },
   overscroll: { position: 'absolute', left: 0, right: 0, top: '100%', height: 1000 },
   navWrap: { gap: Spacing.one },
-  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, minHeight: 44, flexWrap: 'wrap' },
+  navRow: { flexDirection: 'row', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', gap: Spacing.two, minHeight: 44, flexWrap: 'wrap' },
   navStart: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexShrink: 1, minWidth: 0 },
   navEnd: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap', justifyContent: 'flex-end' },
   navControl: { width: 44, height: 44, marginStart: -10, alignItems: 'center', justifyContent: 'center' },

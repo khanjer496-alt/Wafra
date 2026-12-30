@@ -63,4 +63,27 @@ for (const smsKey of ['harchived-message', 'h'+'a'+'1'.repeat(63)]) test('existi
 test('a valid composed source with matching original time remains importable',()=> {
   assert.equal(buildImportPlan([{...purchase,sourceEventId:`a123t${newTs}`}],{...state,transactions:[]},newTs).txCount,1);
 });
+test('hydration rechecks shared delivery keys even after a merge', () => {
+  const first = { ...old, smsKey: 's' + oldTs };
+  const second = { ...first, id: 'other-card', amountFils: 3344,
+    accountId: newAccount.id, captureInstrument: { last4: '9999', kind: 'credit' } };
+  const reread = { ...second, id: 'reread', amountFils: 3355, note: 'second only' };
+  const firstAgain = { ...first, id: 'first-again', amountFils: 8960, note: 'first only' };
+  const kept = reconcileCaptureDuplicates([first, second, reread, firstAgain]);
+  assert.deepEqual(kept.map(t => [t.id, t.amountFils, t.note]), [
+    [first.id, first.amountFils, 'first only'],
+    [second.id, second.amountFils, 'second only'],
+  ]);
+});
+test('hydration checks all same-clock event candidates and keeps different balances', () => {
+  const alert = (id, seconds, balance) => ({
+    ...old, id, viaPush: true, ts: oldTs + seconds * 1000, smsKey: 's' + (oldTs + seconds * 1000),
+    captureEventIdentity: 'e1:0123456789abcdef:' + balance.repeat(16),
+  });
+  const kept = reconcileCaptureDuplicates([
+    alert('first', 0, 'a'), alert('second', 7200, 'b'),
+    alert('second-again', 14400, 'b'), alert('first-again', 21600, 'a'),
+  ]);
+  assert.deepEqual(kept.map(t => t.id), ['first', 'second']);
+});
 console.log(`\n${passed} passed, ${failed} failed`); process.exitCode=failed?1:0;

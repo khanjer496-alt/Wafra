@@ -12,7 +12,8 @@ import {
   publishIosCaptureStatusRefresh,
   setIosStoreCaptureEntitlementLease,
 } from '@/lib/capture';
-import { ENTITLEMENT_ID, PRO_ENTITLEMENT_PRODUCT_IDS, PRO_SKUS } from '@/lib/purchases';
+import { ENTITLEMENT_ID, PRO_ENTITLEMENT_PRODUCT_IDS } from '@/lib/purchases';
+import { renewalGraceMs } from '@/lib/renewal-grace';
 
 /**
  * A verified store answer mirrored into the app and the iOS App Intent gate.
@@ -37,29 +38,14 @@ export interface EntitlementSnapshot {
  */
 export const STORE_CAPTURE_FALLBACK_LEASE_MS = 25 * 60 * 60 * 1000;
 
-/**
- * The storefront expiration of an auto-renewing plan is the end of the current
- * period. Apple renews in the background, but Wafra only learns that the next
- * time it runs, so a capture lease ending exactly there switched iPhone capture
- * off at every renewal until the app was opened, and every message in between
- * was refused. A plan set to renew with no billing problem keeps capture for
- * this long past the period end; the next launch or foreground replaces the
- * lease with the renewed deadline, or clears it on a confirmed inactive answer.
- * A cancelled plan (willRenew false) or one in billing retry gets no grace.
- */
-export const STORE_CAPTURE_RENEWAL_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * The same grace for the weekly plan. Seven days would be a whole period: a
- * weekly subscriber who turned renewal off after the lease was written could
- * keep iPhone capture for a second, unpaid week. Two days still covers a
- * renewal that lands while Wafra is not opened over a weekend.
- */
-export const STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS = 2 * 24 * 60 * 60 * 1000;
-
-function renewalGraceMs(productId: string): number {
-  return productId === PRO_SKUS.weekly ? STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS : STORE_CAPTURE_RENEWAL_GRACE_MS;
-}
+// How long capture outlasts a renewal, per plan. Kept in renewal-grace.ts
+// because the Android capture window reads the same table.
+export {
+  renewalGraceMs,
+  STORE_CAPTURE_RENEWAL_GRACE_MS,
+  STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS,
+  STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS,
+} from '@/lib/renewal-grace';
 
 const PRO_PRODUCT_IDS = new Set<string>(PRO_ENTITLEMENT_PRODUCT_IDS);
 

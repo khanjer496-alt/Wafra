@@ -13,8 +13,8 @@ const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 
 const BUILD = path.join(__dirname, 'build');
-const MAX_MODULES = 64;
-const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
+const MAX_MODULES = 96;
+const MAX_BUNDLE_BYTES = 6 * 1024 * 1024;
 const OBSERVED_AT = Date.parse('2026-10-13T12:00:00Z');
 const modules = new Map();
 

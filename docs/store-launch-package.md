@@ -22,10 +22,10 @@ Wafra is a **global personal money tracker**, not a Gulf-only product.
 - Automatic bank-alert posting is **not worldwide coverage**. UAE and Saudi
   market packs remain the launch-tested automatic packs. The worldwide parser
   can auto-add strongly grounded completed movements from unverified formats
-  on Android and through iPhone Messages History when the default best-effort
-  setting is enabled. These entries are marked **Auto-added — check** and can
-  be corrected or undone. Other eligible alerts wait in Review; unfamiliar
-  live iPhone alerts stay in Review. This does not certify any bank's coverage.
+  on Android and on the iPhone (live capture and Messages History) when the
+  default best-effort setting is enabled. These entries are marked
+  **Auto-added — check** and can be corrected or undone. Other eligible alerts
+  wait in Review. This does not certify any bank's coverage.
 - Localizations are added per market based on product/support readiness. Arabic
   remains supported in-app and may be published as an optional localization;
   it is not a prerequisite or the definition of the global launch.
@@ -125,9 +125,11 @@ read-back sample is JPY / USD / KWD).
 
 ### Apple
 
-Use a final release-like iPhone build. The preferred repository target is the
-accepted 6.9-inch portrait size **1320×2868**, with no alpha channel. Apple
-accepts one to ten screenshots and currently accepts several 6.9-inch sizes:
+Use the final cleared candidate 195 on iPhone 16 Pro. The approved 1.0 target is
+eight **1206×2622** en-US portrait frames, with no alpha channel, for Apple's
+required Dynamic Island medium slot (`IPHONE_61` in asc 4.4.2). New files use
+`appstore-6.3-en-`; the older sets are excluded from checking and packaging.
+Apple accepts one to ten screenshots per display set:
 
 https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
 

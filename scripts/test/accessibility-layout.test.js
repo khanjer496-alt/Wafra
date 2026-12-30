@@ -9,7 +9,7 @@ const ok = (name, condition) => {
 };
 const source = (relative) => fs.readFileSync(path.join(__dirname, '../..', relative), 'utf8');
 
-const home = source('src/screens/ledger-home-screen.tsx');
+const home = source('src/screens/journal-home-screen.tsx');
 const flow = source('src/app/(tabs)/flow.tsx');
 const bills = source('src/app/(tabs)/bills.tsx');
 const wallet = source('src/app/(tabs)/wallet.tsx');
@@ -31,7 +31,6 @@ const onboardingStepFiles = fs.readdirSync(path.join(__dirname, '../../src/compo
 const onboardingFrame = source('src/components/onboarding/e-frame.tsx');
 const onboardingSteps = onboardingStepFiles.map(source).join('\n');
 const eButton = source('src/components/ui/band/e-button.tsx');
-const onboardingExample = source('src/components/onboarding/money-preview.tsx');
 const controls = source('src/components/ui/controls.tsx');
 const addTransaction = source('src/app/add-transaction.tsx');
 const transactionRow = source('src/components/transaction-row.tsx');
@@ -66,19 +65,18 @@ for (const [name, code] of Object.entries({ Home: home, Flow: spendingOverview, 
     /useLargeTextLayout/.test(code) && /large(?:Text)?/.test(code));
 }
 
-ok('Home stacks its hero breakdown for large text', /largeText && styles\.splitLarge/.test(home));
+ok('Home stacks its hero breakdown for large text', /largeText && styles\.stack/.test(source('src/components/home/home-hero.tsx')) && /largeText/.test(home));
 ok('Flow stacks summary and category rows for large text', /large && styles\.stack/.test(spendingOverview) && /<SpendingOverview/.test(flow));
 ok('Bills reflows its header and segments for large text',
   /<BillsSegmentControl/.test(bills) && /flexWrap: 'wrap'/.test(billsSegments) &&
     !/<ScrollView[\s\S]*?horizontal/.test(billsSegments) && !/numberOfLines/.test(billsSegments));
 // Design language E: the headline is the slate band's BandFigure (which puts
 // the currency on its own line at large text) and its chips stack.
-ok('Wallet stacks its recorded-balance headline at accessibility text sizes',
-  /<BandFigure/.test(walletOverview) &&
-    /styles\.chips, p\.largeText && styles\.stack/.test(walletOverview) &&
-    /stack: \{ flexDirection: 'column', alignItems: 'flex-start' \}/.test(walletOverview));
+// BandFigure stacks its own currency; the coverage line is plain wrapping text.
+ok('Wallet keeps its recorded-balance headline readable at accessibility text sizes',
+  /<BandFigure/.test(walletOverview) && !/numberOfLines/.test(walletOverview) && !/flexDirection: 'row'/.test(walletOverview));
 ok('Bills uses the shared accessible sheet contract',
-  /<BottomSheet/.test(bills) && !/<Modal/.test(bills) && /accessibilityLabel=\{t\('reminderName/.test(bills));
+  /<BottomSheet/.test(bills) && !/<Modal/.test(bills) && /label=\{t\('reminderNameLabel'\)\}/.test(bills));
 ok('Wallet uses shared sheets and selected choice semantics',
   /<BottomSheet/.test(wallet) && !/<Modal/.test(wallet) &&
     /accessibilityRole="radio"/.test(wallet) && /accessibilityState=\{\{ selected:/.test(wallet));
@@ -122,8 +120,8 @@ ok('onboarding keeps a one-screen composition but scrolls instead of clipping at
     onboardingStepFiles.filter((file) => /-(welcome|name|goals|watch|reminders|pattern|paywall)\.tsx$/.test(file))
       .every((file) => /<EStepFrame\b/.test(source(file))) &&
     /<BottomSheet/.test(onboardingGate));
-ok('onboarding text and its sample can grow without truncation or a scale ceiling',
-  [onboardingGate, onboardingSteps, onboardingExample].every((code) =>
+ok('onboarding text can grow without truncation or a scale ceiling',
+  [onboardingGate, onboardingSteps].every((code) =>
     !/numberOfLines|maxFontSizeMultiplier|adjustsFontSizeToFit|minimumFontScale/.test(code)));
 ok('every onboarding button permits its localized label to wrap',
   !/<Button\b/.test(onboardingGate + onboardingSteps) &&
@@ -143,8 +141,8 @@ ok('onboarding action targets retain native accessibility size floors',
     declaredStyleValue(source('src/components/onboarding/e-watch.tsx'), 'stepper', 'height') >= 44 &&
     declaredStyleValue(source('src/components/onboarding/e-watch.tsx'), 'remove', 'height') >= 44 &&
     declaredStyleValue(source('src/components/onboarding/e-first-payment.tsx'), 'source', 'minHeight') >= 48 &&
-    declaredStyleValue(onboardingExample, 'action', 'minHeight') >= 48 &&
-    declaredStyleValue(controls, 'button', 'minHeight') >= 48);
+    // The shared Button draws the E button; its compact size is the smallest a label gets.
+    /<EButton\b/.test(controls) && declaredStyleValue(eButton, 'compact', 'minHeight') >= 48);
 ok('name personalization exposes a labelled optional input and skip action to assistive technology',
   /testID="onboarding-name-input"[\s\S]{0,260}accessibilityLabel=\{words\.namePlaceholder\}/.test(source('src/components/onboarding/e-name.tsx')) &&
     /<ETextAction palette=\{band\} label=\{t\('onboardNameSkip'\)\}/.test(source('src/components/onboarding/e-name.tsx')) &&
@@ -174,7 +172,7 @@ const themedText = source('src/components/themed-text.tsx');
   };
   const jsx = (type, props, key) => ({ type, props, key });
   const native = {
-    Text: 'Text', useWindowDimensions: () => dimensions,
+    Platform: { OS: 'ios' }, Text: 'Text', useWindowDimensions: () => dimensions,
     StyleSheet: { create: styles => styles, flatten: styles => Array.isArray(styles)
       ? Object.assign({}, ...styles.filter(Boolean).map(style => native.StyleSheet.flatten(style))) : styles },
   };
@@ -191,6 +189,7 @@ const themedText = source('src/components/themed-text.tsx');
       '@/hooks/use-font-scale': fontScaleModule,
       '@/hooks/use-language': { useLanguage: () => 'en' },
       '@/hooks/use-theme': { useTheme: () => ({ text: '#111', primary: '#090' }) },
+      '@/hooks/use-money-format': { HIDDEN_AMOUNT: '••••', spokenAmounts: value => value.replace('••••', 'amount hidden') },
       '@/lib/e2e-font-scale': { E2E_FONT_SCALE: null },
       '@/lib/i18n': { hasArabicScript: value => /[\u0600-\u06ff]/.test(value) },
     };
@@ -211,6 +210,10 @@ const themedText = source('src/components/themed-text.tsx');
       contexts[0].value = provider.props.value;
       return ThemedText({ type: 'title', children: 'A heading', accessibilityLabel: 'heading', maxFontSizeMultiplier: 2.5 });
     };
+    const spoken = props => ThemedText(props).props.accessibilityLabel;
+    ok('a line drawn with a hidden amount is spoken in words, and any other line is left alone',
+      spoken({ children: ['Left ', '••••', false] }) === 'Left amount hidden' && spoken({ children: 'Left' }) === undefined
+        && spoken({ children: '••••', accessibilityLabel: 'own label' }) === 'own label');
     const initial = render();
     dimensions = { ...dimensions, width: 844, height: 390 };
     const rotated = render();
@@ -228,9 +231,9 @@ const themedText = source('src/components/themed-text.tsx');
 ok('ThemedText does not impose a global Dynamic Type ceiling',
   !/const MAX_SCALE/.test(themedText) &&
     !/maxFontSizeMultiplier=\{rest\.maxFontSizeMultiplier/.test(themedText));
-ok('the compatibility tab bar does not clip or cap localized tab labels',
-  !/maxFontSizeMultiplier=\{1\.3\}/.test(tabBar) &&
-    !/numberOfLines=\{1\}[\s\S]{0,120}styles\.tabLabel/.test(tabBar));
+ok('the compatibility tab bar fits localized labels to the available cell and never truncates',
+  /labelScale = Math\.max\(1, \(cellWidth/.test(tabBar) &&
+    /maxFontSizeMultiplier=\{labelScale\}/.test(tabBar) && !/numberOfLines/.test(tabBar));
 for (const token of ['text', 'textSecondary', 'textTertiary']) {
   const values = tokenValues(token);
   ok(`${token} meets 4.5:1 normal-text contrast on the page`,
@@ -310,7 +313,8 @@ ok('Add invalid groups and fields announce adjacent localized errors politely',
     /categoryInvalid && \([\s\S]*?accessibilityLiveRegion="polite"/.test(addTransaction) &&
     /accountInvalid && \([\s\S]*?accessibilityLiveRegion="polite"/.test(addTransaction) &&
     /invalid=\{amountInvalid\}/.test(addTransaction) &&
-    /errorText=\{amountInvalid \?/.test(addTransaction) &&
+    /const amountError = amountInvalid \? tUi\('amountMissing'\)/.test(addTransaction) &&
+    /errorText=\{amountError\}/.test(addTransaction) &&
     /reviewItem \? validReviewDate\(reviewDate\)/.test(addTransaction) &&
     /event\.transactionDate\.evidence !== 'explicit' && hasRealDateChoice/.test(
       source('src/components/universal-review-fields.tsx'),
@@ -325,8 +329,7 @@ ok('Flow retains selected month context and always-visible exact figures',
 ok('Flow uses shared shell and Stats redirects into Trends',
  /<BandScaffold band="spending" tabbed/.test(flow) && /<Redirect href="\/flow\?view=trends"/.test(stats));
 ok('shared charts consume the semantic data-visualization palette',
-  /import \{[^}]*\bDataViz\b[^}]*\} from '@\/constants\/theme'/.test(charts) &&
-    /from '@\/components\/ui\/data-viz'/.test(charts));
+  /import \{[^}]*\bDataViz\b[^}]*\} from '@\/constants\/theme'/.test(charts));
 
 ok('Bills uses one band scaffold scroller with a typed nav row',
   /const billsNav: BandNav = \{/.test(bills) &&
@@ -344,7 +347,7 @@ ok('Bills agenda tabs retain 44 point targets',
 ok('Bills reminder entry exposes three labelled shared fields and a disabled Save footer',
   (bills.match(/<TextField/g) ?? []).length === 3 &&
     !/<TextInput/.test(bills) &&
-    /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<Button[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/.test(bills));
+    /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<EButton[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/.test(bills));
 
 ok('Wallet uses the typed band nav row and labels its remaining disclosure',
   /const walletNav: BandNav = \{/.test(wallet) &&
@@ -394,22 +397,25 @@ ok('A caller-supplied maxFontSizeMultiplier wins over the ramp cap',
   /rest\.maxFontSizeMultiplier !== undefined\s*\? rest\.maxFontSizeMultiplier : RAMP_CAP\[type\]/.test(themedText) &&
     /\{\.\.\.rest\}\s*maxFontSizeMultiplier=\{maxFontSizeMultiplier\}/.test(themedText));
 // Every figure is kept whole at every text size (not only the accessibility
-// ones): at 1.3x a stat tile split "1,752.6" from "7". Natively one line that
-// shrinks to fit (never below MIN_FIGURE_SCALE, so never an ellipsis on a
-// figure that fits at 60%); on the web, no wrapping.
+// ones): at 1.3x a stat tile split "1,752.6" from "7". Natively the currency
+// and the digits are one line that never wraps (build 195 drew "$" above
+// "24,681"), and the digits shrink to fit (never below MIN_FIGURE_SCALE). A
+// fixed-width tile (Transfers) opts in to wrapping the currency so its digits
+// keep the whole tile width; on the web, no wrapping of the digits.
 ok('Money keeps every figure whole: fitted from the width, never split, full amount labelled',
   /useHeroFigureMultiplier\(amount, type, fitInset\)/.test(money) &&
+    /const oneLine = Platform\.OS !== 'web' && !wrapCurrency;/.test(money) &&
+    /oneLine: \{ flexWrap: 'nowrap', maxWidth: '100%' \}/.test(money) &&
     /value: \{ flexShrink: 0, maxWidth: '100%' \}/.test(money) &&
+    /fit: \{ flexShrink: 1, minWidth: 0 \}/.test(money) &&
     /adjustsFontSizeToFit=\{Platform\.OS !== 'web'\} minimumFontScale=\{MIN_FIGURE_SCALE\}/.test(money) &&
     /Platform\.OS === 'web' && !large && WEB_NO_WRAP/.test(money) &&
     /accessibilityLabel=\{label\}/.test(money));
-// Design language E: the selected tab shows its name in its own colour; the
-// others are icons. At the accessibility sizes every tab is an icon. Every
-// unlabelled tab can be held to show its name, and every tab is spoken.
-ok('Tab bar goes icon-only at the accessibility sizes and keeps every label for assistive tech',
-  /const iconOnly = useLargeTextLayout\(\)/.test(tabBar) && /accessibilityLabel=\{label\}/.test(tabBar) &&
-    /const showLabel = focused && !iconOnly;/.test(tabBar) && /\{showLabel && <ThemedText/.test(tabBar) &&
-    /onLongPress=\{!showLabel \?/.test(tabBar));
+ok('Every tab has a visible and spoken label, with a larger name available on hold',
+  /accessibilityLabel=\{label\}/.test(tabBar) && !/iconOnly|showLabel/.test(tabBar) &&
+    /<Icon name=\{icon\}[^>]+\/>\s*<ThemedText[\s\S]{1,180}>\{label\}<\/ThemedText>/.test(tabBar) &&
+    /onLongPress=\{\(\) => \{[^}]*setPeek\(label\)/.test(tabBar) && /type="heading"[^>]*>\{peek\}/.test(tabBar) &&
+    /testID="main-tab-slider" pointerEvents="none" aria-hidden/.test(tabBar));
 ok('Sheets scroll their footer with the content at the accessibility sizes',
   /const pinFooter = hasFooter && !largeText;/.test(bottomSheet) &&
     /\{pinFooter \? null : footerNode\}\s*<\/ScrollView>/.test(bottomSheet));

@@ -1,21 +1,39 @@
 import { isFixedCommitment } from '@/lib/categories';
 import { ledgerTypicalMinor, monthEndISO, monthKey, monthStartISO, shiftMonthKey } from '@/lib/format';
 import { countsInTotals, internalTransferIdsForState, isSpending } from '@/lib/ledger';
+import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import {
   comparablePreviousPeriod,
   inPeriod,
   periodLabel,
+  periodScanWindow,
   toPeriod,
   type PeriodLike,
 } from '@/lib/period';
 import { allocationsOf, amountInCategory } from '@/lib/splits';
 import type { AppState, CategoryId, Transaction } from '@/lib/types';
 
+// Keep one pass in ledger order for stable ties and split allocations.
+// The gap between a partial previous period and today is still filtered by
+// the caller. An unsorted ledger gets full bounds from periodScanWindow.
+function comparisonWindow(transactions: readonly Transaction[], periods: readonly PeriodLike[]) {
+  let start = transactions.length;
+  let end = 0;
+  for (const period of periods) {
+    const window = periodScanWindow(transactions, period);
+    start = Math.min(start, window.start);
+    end = Math.max(end, window.end);
+  }
+  return { start, end };
+}
+
 export interface MerchantStat {
   title: string;
   category: CategoryId;
   totalFils: number;
   count: number;
+  /** 'search' only when every row counted here is a purchase from a merchant (external transfers count as spending). */
+  logoScope: MerchantLogoLookup;
 }
 
 /** Top merchants by spend within a month. */
@@ -27,15 +45,18 @@ export function topMerchants(
   internal?: Set<string>,
 ): MerchantStat[] {
   const map = new Map<string, MerchantStat>();
-  for (const t of transactions) {
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     if (!isSpending(t, live, internal) || !inPeriod(t.date, period)) continue;
     const k = t.title.trim().toLowerCase();
     const cur = map.get(k);
     if (cur) {
       cur.totalFils += t.amountFils;
       cur.count += 1;
+      cur.logoScope = narrowLogoScope(cur.logoScope, t);
     } else {
-      map.set(k, { title: t.title, category: t.category, totalFils: t.amountFils, count: 1 });
+      map.set(k, { title: t.title, category: t.category, totalFils: t.amountFils, count: 1, logoScope: merchantLogoScope(t) });
     }
   }
   return [...map.values()].sort((a, b) => b.totalFils - a.totalFils).slice(0, limit);
@@ -67,12 +88,13 @@ export function categoryMovers(
   if (!prevPeriod) return []; // 'all time' has nothing to compare against
   const cur = new Map<CategoryId, number>();
   const prev = new Map<CategoryId, number>();
-  for (const t of transactions) {
-    if (!isSpending(t, live, internal)) continue;
+  const { start, end } = comparisonWindow(transactions, [period, prevPeriod]);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     // Split rows contribute to several categories at once, so movers are
     // computed over allocations rather than the row's headline category.
     const target = inPeriod(t.date, period) ? cur : inPeriod(t.date, prevPeriod) ? prev : null;
-    if (!target) continue;
+    if (!target || !isSpending(t, live, internal)) continue;
     for (const a of allocationsOf(t)) {
       target.set(a.category, (target.get(a.category) ?? 0) + a.amountFils);
     }
@@ -119,10 +141,12 @@ export function comparableSpend(
   if (!prevPeriod) return null;
   let currentFils = 0;
   let previousFils = 0;
-  for (const t of transactions) {
-    if (!isSpending(t, live, internal)) continue;
+  const { start, end } = comparisonWindow(transactions, [period, prevPeriod]);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     const current = inPeriod(t.date, period);
     if (!current && !inPeriod(t.date, prevPeriod)) continue;
+    if (!isSpending(t, live, internal)) continue;
     let everyday = 0;
     for (const a of allocationsOf(t)) if (!isFixedCommitment(a.category)) everyday += a.amountFils;
     if (current) currentFils += everyday; else previousFils += everyday;
@@ -164,7 +188,9 @@ export function dailySpendForMonth(
     index.set(iso, days.length);
     days.push({ dateISO: iso, fils: 0, fixedFils: 0 });
   }
-  for (const t of transactions) {
+  const { start, end } = periodScanWindow(transactions, { mode: 'range', from: startISO, to: endISO });
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     if (t.date < startISO || t.date > endISO) continue;
     if (!isSpending(t, live, internal) || !include(t)) continue;
     const at = index.get(t.date);
@@ -197,7 +223,9 @@ export function dayOfWeekSpend(
   internal?: Set<string>,
 ): number[] {
   const buckets = new Array(7).fill(0);
-  for (const t of transactions) {
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     if (!isSpending(t, live, internal) || !inPeriod(t.date, period)) continue;
     if (isFixedCommitment(t.category)) continue;
     const day = new Date(`${t.date}T12:00:00`).getDay();
@@ -298,9 +326,8 @@ export function categoryTrend(
   // Input can be shuffled. One complete pass preserves each month's source
   // accumulation order without revisiting years of history for every bucket.
   for (const t of transactions) {
-    if (!isSpending(t, live, internal)) continue;
     const bucket = byMonth.get(monthKey(t.date));
-    if (bucket) bucket.fils += amountInCategory(t, category);
+    if (bucket && isSpending(t, live, internal)) bucket.fils += amountInCategory(t, category);
   }
   return buckets;
 }
@@ -332,7 +359,9 @@ export function spendingThroughDay(
     const end = monthEndISO(key);
     cutoff.set(key, through < end ? through : end);
   }
-  for (const t of transactions) {
+  const { start, end } = comparisonWindow(transactions, keys);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     const key = monthKey(t.date);
     const last = cutoff.get(key);
     if (last === undefined || t.date > last) continue;
@@ -348,7 +377,7 @@ export function percentChange(currentFils: number, previousFils: number): number
   return Math.round((currentFils - previousFils) / previousFils * 100);
 }
 
-export interface MonthComparison {
+interface MonthComparison {
   /** The month compared with, or null when the selected one is the first. */
   previousKey: string | null;
   /** The selected month against `previousKey`, in percent. */
@@ -390,7 +419,7 @@ export function monthComparison(
   };
 }
 
-export interface TrendShape {
+interface TrendShape {
   averageFils: number;
   latestFils: number;
   minFils: number;
@@ -487,7 +516,9 @@ export function periodComparison(
   let currentFils = 0;
   let previousFils = 0;
   let previousRows = 0;
-  for (const t of transactions) {
+  const { start, end } = comparisonWindow(transactions, [period, previous]);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     if (!isSpending(t, live, internal)) continue;
     if (inPeriod(t.date, period)) currentFils += t.amountFils;
     else if (inPeriod(t.date, previous)) {

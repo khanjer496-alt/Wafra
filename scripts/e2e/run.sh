@@ -8,6 +8,13 @@
 set -e
 cd "$(dirname "$0")/../.."
 
+# Locally run every suite in order. CI runs each group on a separate runner.
+suite="${E2E_SUITE:-all}"
+case "$suite" in
+  all|screens|navigation|privacy) ;;
+  *) echo "Unknown E2E_SUITE: $suite" >&2; exit 1 ;;
+esac
+
 PORT="${E2E_PORT:-8126}"
 export BASE="${BASE:-http://localhost:$PORT}"
 OUT="${E2E_DIST:-dist}"
@@ -40,38 +47,47 @@ for _ in $(seq 1 60); do
 done
 curl -sf "http://localhost:$PORT" >/dev/null || { echo "server never came up"; exit 1; }
 
-node scripts/e2e/e2e-diagnostic-export.mjs
-node scripts/e2e/e2e-transaction-ui.mjs
-node scripts/e2e/e2e-custom-categories.mjs
-node scripts/e2e/e2e-ui-cleanup.mjs
-node scripts/e2e/e2e-home-cashflow.mjs
-node scripts/e2e/e2e-home-pattern.mjs
-node scripts/e2e/e2e-year-story.mjs
-node scripts/e2e/e2e-home-layout.mjs
-node scripts/e2e/e2e-merchant-spending.mjs
-node scripts/e2e/e2e-merchant-entrypoints.mjs
-node scripts/e2e/e2e-smoke.mjs
-node scripts/e2e/e2e-period.mjs
-node scripts/e2e/e2e-spending-period-details.mjs
-node scripts/e2e/e2e-card-activity.mjs
-node scripts/e2e/e2e-recurring-services.mjs
-node scripts/e2e/e2e-statement-import.mjs
-node scripts/e2e/e2e-assistant.mjs
-node scripts/e2e/e2e-assistant-analysis.mjs
-node scripts/e2e/e2e-large-ledger.mjs
-node scripts/e2e/e2e-persist.mjs
-node scripts/e2e/e2e-backup-restore.mjs
-node scripts/e2e/e2e-navigation.mjs
-node scripts/e2e/e2e-repeat-navigation.mjs
+if [[ "$suite" == all || "$suite" == screens ]]; then
+  node scripts/e2e/e2e-diagnostic-export.mjs
+  node scripts/e2e/e2e-transaction-ui.mjs
+  node scripts/e2e/e2e-custom-categories.mjs
+  node scripts/e2e/e2e-ui-cleanup.mjs
+  node scripts/e2e/e2e-home-cashflow.mjs
+  node scripts/e2e/e2e-home-pattern.mjs
+  node scripts/e2e/e2e-year-story.mjs
+  node scripts/e2e/e2e-home-layout.mjs
+  node scripts/e2e/e2e-merchant-spending.mjs
+  node scripts/e2e/e2e-merchant-entrypoints.mjs
+  OUT=artifacts/e2e-smoke node scripts/e2e/e2e-smoke.mjs
+  node scripts/e2e/e2e-period.mjs
+  node scripts/e2e/e2e-spending-period-details.mjs
+  node scripts/e2e/e2e-card-activity.mjs
+  node scripts/e2e/e2e-recurring-services.mjs
+  node scripts/e2e/e2e-statement-import.mjs
+  node scripts/e2e/e2e-assistant.mjs
+  node scripts/e2e/e2e-assistant-analysis.mjs
+  node scripts/e2e/e2e-large-ledger.mjs
+  node scripts/e2e/e2e-persist.mjs
+  node scripts/e2e/e2e-backup-restore.mjs
+fi
 
-node scripts/e2e/e2e-universal-review.mjs
-node scripts/e2e/e2e-transfer-review.mjs
-node scripts/e2e/e2e-transfer-batch.mjs
-node scripts/e2e/e2e-transfers-page.mjs
-node scripts/e2e/e2e-transfer-groups.mjs
-node scripts/e2e/e2e-transfer-people.mjs
-node scripts/e2e/e2e-redesign.mjs
-node scripts/e2e/e2e-merchant-logos.mjs
+if [[ "$suite" == all || "$suite" == navigation ]]; then
+  node scripts/e2e/e2e-navigation.mjs
+  node scripts/e2e/e2e-repeat-navigation.mjs
 
-node scripts/e2e/e2e-onboarding.mjs
-node scripts/e2e/e2e-ios-setup-videos.mjs
+  node scripts/e2e/e2e-universal-review.mjs
+  node scripts/e2e/e2e-transfer-review.mjs
+  node scripts/e2e/e2e-transfer-batch.mjs
+  node scripts/e2e/e2e-transfers-page.mjs
+  node scripts/e2e/e2e-transfer-groups.mjs
+  node scripts/e2e/e2e-transfer-people.mjs
+fi
+
+if [[ "$suite" == all || "$suite" == privacy ]]; then
+  node scripts/e2e/e2e-redesign.mjs
+  node scripts/e2e/e2e-merchant-logos.mjs
+  node scripts/e2e/e2e-amount-privacy.mjs
+
+  node scripts/e2e/e2e-onboarding.mjs
+  node scripts/e2e/e2e-ios-setup-videos.mjs
+fi

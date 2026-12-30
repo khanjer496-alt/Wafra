@@ -26,10 +26,20 @@ function installHomeV3(deps, { load, jsx, language = 'en', events = [], options 
   deps['@/lib/home-needs-you'] = require(path.join(build, 'home-needs-you.js'));
   deps['@/lib/home-pace-nudge'] = { loadPaceMemory: async () => options.paceMemory ?? null,
     savePaceMemory: async (memory) => { events.push(['pace', memory]); } };
+  // The rating prompt is a boundary here; store-review.test.cjs covers its rules and Home's moment.
+  deps['@/lib/store-review'] = { captureWentWell: () => false, limitsKeptLastMonth: () => false,
+    requestStoreReviewIfDue: async () => { events.push(['store-review']); return false; } };
   deps['@/lib/haptics'] = { ...(deps['@/lib/haptics'] ?? {}), tapped: deps['@/lib/haptics']?.tapped ?? (() => {}),
     captured: () => events.push(['haptic', 'nudge']) };
   if (!deps['@/lib/reference-presentation']) deps['@/lib/reference-presentation'] = load(path.join(root, 'src/lib/reference-presentation.ts'), deps);
   if (!deps['@/lib/category-colors']) deps['@/lib/category-colors'] = load(path.join(root, 'src/lib/category-colors.ts'), deps);
+  if (!deps['@/components/ui/band/glyph-tile']) {
+    deps['@/components/ui/band/glyph-tile'] = load(path.join(root, 'src/components/ui/band/glyph-tile.tsx'), {
+      react: deps.react, 'react/jsx-runtime': deps['react/jsx-runtime'], 'react-native': native,
+      '@/components/ui/icon': deps['@/components/ui/icon'], '@/lib/category-colors': deps['@/lib/category-colors'],
+      '@/lib/categories': load(path.join(root, 'src/lib/categories.ts'), deps),
+    }, globals);
+  }
   if (deps['@/lib/i18n'] && !deps['@/lib/i18n'].isRTL) deps['@/lib/i18n'] = { ...deps['@/lib/i18n'], isRTL: () => language === 'ar' };
   if (!native.PanResponder) native.PanResponder = { create: (config) => ({ panHandlers: { onMoveShouldSetResponder: config.onMoveShouldSetPanResponder } }) };
   native.Easing = { ...(native.Easing ?? {}), in: (f) => f, out: (f) => f, quad: (t) => t };
@@ -38,12 +48,13 @@ function installHomeV3(deps, { load, jsx, language = 'en', events = [], options 
   if (!deps['@/hooks/use-tab-bar-clearance']) deps['@/hooks/use-tab-bar-clearance'] = { useTabBarClearance: () => 100 };
   deps['@/components/ui/band/share-bar'] = { ...(deps['@/components/ui/band/share-bar'] ?? {}), ShareBar: (props) => jsx('ShareBar', props) };
   if (!deps['react-native-svg']) deps['react-native-svg'] = { __esModule: true, default: 'svg', Circle: 'circle', Line: 'line', Path: 'path', Rect: 'rect' };
-  for (const name of ['home-sparkline', 'home-hero', 'home-recent', 'needs-you-pill']) {
+  for (const name of ['home-sparkline', 'home-week-bars', 'home-category-breakdown', 'home-hero', 'home-recent', 'needs-you-pill']) {
     deps[`@/components/home/${name}`] = load(path.join(root, `src/components/home/${name}.tsx`), deps, globals);
   }
   // These suites exercise every Home section: unless a case asks for the app's
   // own default ('default': Home v3, Spent then the transactions), the saved
   // layout already in memory has every section on.
+  deps['@/components/home/home-spending-detail'] = { HomeSpendingDetail: props => jsx('HomeSpendingDetail', props) };
   const layout = options.homeWidgets === 'default' ? null : options.homeWidgets ?? EVERY_SECTION;
   if (layout && deps['@/lib/home-widgets']) deps['@/lib/home-widgets'] = { ...deps['@/lib/home-widgets'], peekHomeWidgetPreferences: () => layout };
 }

@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -69,7 +70,7 @@ export function TransferAnswerChoices({ incoming, value, onChange, palette, layo
           i === 0 ? { backgroundColor: palette.fill }
             : { backgroundColor: palette.sheet, borderWidth: 1, borderColor: palette.textSecondary },
           { opacity: pressed || disabled ? 0.7 : 1 }]}>
-        <ThemedText type="smallBold" style={{ color: i === 0 ? palette.onFill : palette.text, textAlign: 'center' }}>{labels[answer]}</ThemedText>
+        <ThemedText inControl type="smallBold" style={{ color: i === 0 ? palette.onFill : palette.text, textAlign: 'center' }}>{labels[answer]}</ThemedText>
       </Pressable>)}
     </View>;
   }

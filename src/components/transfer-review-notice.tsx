@@ -1,15 +1,16 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { homeSummaryCopy } from '@/lib/reference-copy';
 import { transferReviewCopy } from '@/lib/transfer-review-copy';
 
-export interface TransferReviewNoticeProps {
+interface TransferReviewNoticeProps {
   /** Transfers waiting for an answer (transferWaitingSummary; a pair once), or queued rows only Transfers reaches. */
   pendingCount: number;
   incomingFils: number;

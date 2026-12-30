@@ -1,4 +1,5 @@
 import { readMerchantCategoryOverride } from '@/lib/categories';
+import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import { billAliasAppliesTo, billAliasKey, readBillAlias } from '@/lib/bill-alias';
 /**
  * The merchants the app knows by name but not by kind.
@@ -67,6 +68,8 @@ export interface UncategorisedMerchant {
   totalFils: number;
   /** Newest of those rows, so the screen can say when it was last seen. */
   lastDate: string;
+  /** 'search' only when every one of those rows is a purchase from a merchant. */
+  logoScope: MerchantLogoLookup;
 }
 
 /**
@@ -244,9 +247,12 @@ export function uncategorisedMerchants(state: AppState): UncategorisedSummary {
         count: 0,
         totalFils: 0,
         lastDate: t.date,
+        logoScope: merchantLogoScope(t),
         spellings: new Map(),
       };
       groups.set(key, g);
+    } else {
+      g.logoScope = narrowLogoScope(g.logoScope, t);
     }
     g.count += 1;
     g.totalFils += t.amountFils;
@@ -273,6 +279,7 @@ export function uncategorisedMerchants(state: AppState): UncategorisedSummary {
       count: g.count,
       totalFils: g.totalFils,
       lastDate: g.lastDate,
+      logoScope: g.logoScope,
     });
     rowCount += g.count;
     totalFils += g.totalFils;

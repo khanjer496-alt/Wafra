@@ -11,14 +11,15 @@ function createHarness(options = {}) {
   const events=[]; const lang=options.language??'en'; const theme=themes.Colors[options.theme??'light'];
   let hookIndex=0;
   const react = { memo: f=>f, isValidElement: n=>!!n?.props, Fragment:'Fragment', useMemo:f=>f(),  useCallback:f=>f, useDeferredValue:v=>v, startTransition:work=>work(),
-    useRef:v=>({current:v}), useEffect(){}, useId:()=>`id-${hookIndex++}`, forwardRef:f=>p=>f(p,null),
+    useRef:v=>({current:v}), useEffect(){}, useImperativeHandle(){}, useId:()=>`id-${hookIndex++}`, forwardRef:f=>p=>f(p,p?.ref??null),
     useState: initial => { const i=hookIndex++; return [Object.hasOwn(options.states??{},i) ? options.states[i] : typeof initial==='function'?initial():initial,
       value=>events.push(['state',i,value])]; },
   };
   const jsx = (type, props={}, key) => typeof type==='function' ? type(props) : ({type,props,key});
   const runtime={jsx,jsxs:jsx,Fragment:'Fragment'};
   const amount=(fils, opts={})=>(fils/100).toLocaleString(lang==='ar'?'ar-AE':'en-AE', {minimumFractionDigits:opts.decimals===false?0:2,maximumFractionDigits:opts.decimals===false?0:2});
-  const formatAED=(fils,opts)=>`${lang==='ar'?'د.إ':'AED'} ${amount(fils,opts)}`;
+  const { moneyCodeRun } = load(path.join(root, 'src/lib/money-code-run.ts'));
+  const formatAED=(fils,opts)=>moneyCodeRun(amount(fils,opts),lang==='ar'?'د.إ':'AED',lang);
   const i18n=load(path.join(root,'src/lib/i18n.ts'));i18n.setLanguage(lang);
   const assistantCopy=load(path.join(root,'src/lib/assistant-copy.ts'));
   const parseAmountWithMoneySpec=(value,spec)=>{
@@ -59,6 +60,7 @@ function createHarness(options = {}) {
     Easing:{bezier:()=>null}};
   const period=options.period??{mode:'month',key:'2026-09'};
   const periodModule={inPeriod:(date,p)=>typeof p==='string'?date.slice(0,7)===p:p.mode==='month'?date.slice(0,7)===p.key:true,
+    periodScanWindow:load(path.join(root,'src/lib/period.ts'),{'@/lib/format':format,'@/lib/i18n':i18n}).periodScanWindow,
     periodRange:()=>'',periodLabel:p=>p.mode==='month'?format.monthLabel(p.key,true):p.mode==='year'?String(p.year):p.mode==='range'?`${format.shortDate(p.from)} – ${format.shortDate(p.to)}`:'All time',toPeriod:p=>typeof p==='string'?{mode:'month',key:p}:p,
     comparablePreviousPeriod:p=>p.mode==='month'?{mode:'month',key:format.shiftMonthKey(p.key,-1)}:null,
     previousPeriod:p=>p.mode==='month'?{mode:'month',key:format.shiftMonthKey(p.key,-1)}:null,isCurrentMonth:p=>typeof p==='object'&&p.mode==='month'&&p.key==='2026-09'};
@@ -87,8 +89,10 @@ function createHarness(options = {}) {
   for(const name of ['editTransaction','deleteTransaction','setMerchantOverride','setBillAlias','addAccount','editAccount','deleteAccount','addGoal','editGoal','deleteGoal','mergeRenewedCard','markCardsDistinct','addBill','editBill','deleteBill','markBillPaid','setNotSubscription','setSubscriptionCancelled','setAccountBalance','payCardDue','upsertBudget','deleteBudget','applyFxUpdates','setCaptureOptOut','beginHistoryImport','setLedgerMoney'])store[name]=(...args)=>{events.push([name,...args]);return Promise.resolve()};
   const harnessToday=options.now??new Date('2026-09-15T09:00:00Z');
   const deps={react,'react/jsx-runtime':runtime,'@/lib/assistant-copy':assistantCopy,'react-native':native,'@/constants/theme':themes,'@/global.css':{},
-    'expo-router':{useRouter:()=>({push:p=>events.push(['route',p]),back:()=>events.push(['back'])}),useLocalSearchParams:()=>options.params??{},Redirect:p=>jsx('Redirect',p)},
+    'expo-router':{useRouter:()=>({push:p=>events.push(['route',p]),back:()=>events.push(['back']),
+      setParams:p=>{options.params=Object.fromEntries(Object.entries({...options.params,...p}).filter(([,v])=>v!==undefined));events.push(['params',p]);}}),useLocalSearchParams:()=>options.params??{},Redirect:p=>jsx('Redirect',p)},
     'expo-linear-gradient':{LinearGradient:p=>jsx('Gradient',p)},
+    '@/hooks/use-hold-in-place':{useHoldInPlace:()=>({anchor:{current:null},hold(){}})},
     '@/hooks/use-theme':{useTheme:()=>theme},'@/hooks/use-language':{useLanguage:()=>lang},'@/hooks/use-large-text-layout':{useLargeTextLayout:()=>!!options.largeText},
     '@/hooks/use-ledger-money':{useLedgerMoney:()=>null},
     // Bills/Wallet/Cards read "today" through this hook rather than freezing a
@@ -99,8 +103,9 @@ function createHarness(options = {}) {
     // render — which is what the render-cost tests exist to catch.
     '@/hooks/use-today':{useToday:()=>harnessToday,useResumeClock:()=>harnessToday},
     '@/hooks/use-screen-entering':{useScreenEntering:()=>()=>undefined},'@/hooks/use-color-scheme':{useColorScheme:()=>options.theme??'light'},
-    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect:()=>{}},
+    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useNavigation:()=>({isFocused:()=>true}),useFocusEffect:()=>{},useScrollToTop:()=>{}},
     '@/lib/foreground-history-priority':{prioritizeForegroundNavigation(){}},
+    '@/hooks/use-focus-on-arrival':{useFocusOnArrival:(field,wanted)=>{if(wanted)events.push(['focus-on-arrival',field]);}},
     '@/lib/i18n':i18n,
     '@/lib/format':format,'@/lib/markets':{ledgerCurrencyCode:()=> 'AED',ledgerCurrencyDisplay:()=>lang==='ar'?'د.إ':'AED'},
     '@/lib/period':periodModule,'@/lib/period-context':{usePeriod:()=>({period,setPeriod:p=>events.push(['period',p])})},
@@ -109,24 +114,28 @@ function createHarness(options = {}) {
     '@/components/ui/screen-scaffold':{ScreenScaffold:p=>jsx('Scaffold',p),useScreenContentInsets:()=>({contentInset:{top:0},contentContainerStyle:{}})},
     '@/components/ledger-currency-sheet':{LedgerCurrencySheet:p=>jsx('Boundary',{...p,name:'LedgerCurrencySheet'}),suggestedLedgerCurrency:()=> 'AED'},
     '@/components/ui/bottom-sheet':{BottomSheet:p=>p.visible?jsx('Sheet',p):null},
-    '@/components/ui/spring-pressable':{SpringPressable:p=>jsx('Pressable',p)},
+    '@/components/ui/spring-pressable':{SpringPressable:p=>jsx('Pressable',p.animatedFeedback ? {...p,style:({pressed})=>[p.style,pressed && !p.disabled && {opacity:p.opacityTo??0.88}]} : p)},
     '@/components/ui/platform-symbol':{PlatformSymbol:p=>p.fallback},
     '@/hooks/use-auto-import':{usePullToRefresh:()=>({refreshing:false,onRefresh:()=>events.push(['refresh'])}),useAutoImport:()=>({captureState:'waiting-for-alert',needsPermission:false,runAutoImport:async()=>events.push(['refresh'])})},
     '@/lib/auto-import':{isSmsScanningAvailable:()=>false,openSmsPermissionSettings:async()=>{}},
-    '@/lib/fx':{buildReferenceFxUpdates:async()=>[]},'@/lib/fx-summary':{summarizeForeignActivity:()=>({groups:[],transactions:[],totalLocalFils:0})},
+    // The money hook captures the original-currency formatter when it first loads.
+    '@/lib/fx':{buildReferenceFxUpdates:async()=>[],formatOriginalCurrency:require('../build/fx.js').formatOriginalCurrency},
+    '@/lib/fx-summary':{summarizeForeignActivity:()=>({groups:[],transactions:[],totalLocalFils:0})},
     '@/lib/cash-flow':{summarizeCashOutflow:()=>({totalFils:536000,cardPaymentsFils:0,accountOutflowFils:536000})},
-    '@/components/lock-gate':{usePrivacyGateCleared:()=>true},'@/lib/purchases':{isProActive:()=>true},
+    '@/components/lock-gate':{usePrivacyGateCleared:()=>true},'@/lib/purchases':{isProActive:()=>true,proUsableOnThisDevice:()=>true},
     '@/lib/notifications':{syncPaymentReminders:async()=>{}},'@/lib/reminders':{reminderScheduleInputsChanged:(before,after)=>before!==after},'@/lib/launch-performance':{markLaunchPhase(){}},
     '@/components/ui/toast':{useToast:()=>({show:m=>events.push(['toast',m])})},
     '@/components/ui/states':{EmptyMonth:p=>jsx('EmptyMonth',p),SkeletonRows:p=>jsx('SkeletonRows',p)},
     '@/components/recap/story-ticket': { StoryTicket: (props) => jsx('StoryTicket', props) },
     '@/components/recap/recap-logo-trigger':{RecapLogoTrigger:p=>jsx('RecapLogoTrigger',p)},
   };
-  const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this}};
-  deps['react-native-reanimated']={__esModule:true,default:animated,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
-    useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
+  const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this},reduceMotion(){return this}};
+  deps['react-native-reanimated']={__esModule:true,default:animated,FadeIn:fade,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
+    useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),runOnJS:f=>f,withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
   deps['react-native-svg']={__esModule:true,default:'svg',Circle:'circle',Line:'line',Path:'path',Rect:'rect',Defs:'defs',LinearGradient:'linearGradient',Stop:'stop'};
   const local=(name,filename)=>deps[name]=load(path.join(root,filename??name.replace('@/', 'src/')+'.tsx'),deps,{Date:Clock});
+  deps['@/hooks/use-today'].useReportingClock = load(path.join(root, 'src/hooks/use-today.ts'), deps,
+    { Date: Clock, setTimeout: () => 0, clearTimeout() {} }).useReportingClock;
   // Ask Wafra redesign: its copy runs from source; the answer extras are a
   // presentational boundary with their own tests.
   deps['@/lib/biometric-kind']=load(path.join(root,'src/lib/biometric-kind.ts'));
@@ -140,11 +149,17 @@ function createHarness(options = {}) {
   local('@/lib/transaction-source','src/lib/transaction-source.ts');
   local('@/lib/transactions-copy','src/lib/transactions-copy.ts');
   // Swipe gestures are native; the row inside is the real component.
-  deps['react-native-gesture-handler']={GestureHandlerRootView:p=>jsx('View',p)};
-  deps['@/components/swipe-row']={SwipeRow:p=>jsx('SwipeRow',{...p,children:p.children})};
+  const gesture=new Proxy({},{get:()=>()=>gesture});
+  deps['react-native-gesture-handler']={GestureHandlerRootView:p=>jsx('View',p),Gesture:{Pan:()=>gesture},GestureDetector:p=>p.children};
+  deps['@/components/swipe-row']={SwipeArea:p=>p.children,SwipeRow:p=>jsx('SwipeRow',{...p,children:p.children})};
   local('@/lib/capture-pause','src/lib/capture-pause.ts');
   deps['@/components/home-add-button']={HomeAddButton:p=>jsx('HomeAddButton',p)};
-  deps['@/lib/capture-pause-state']={loadCapturePauseSnooze:async()=>options.snoozedAtMs??null,saveCapturePauseSnooze:async at=>{events.push(['snooze',at]);}};
+  deps['@/lib/capture-pause-state']={loadCapturePauseSnooze:async()=>options.snoozedAtMs??null,saveCapturePauseSnooze:async at=>{events.push(['snooze',at]);},
+    trackCaptureReadySince:async()=>null,loadCaptureNotPaidYet:async()=>null,saveCaptureNotPaidYet:async at=>{events.push(['not-paid-yet',at]);}};
+  // The rule itself: last-backup.test.cjs.
+  deps['@/lib/backup-reminder']={backupReminder:()=>options.backupDue??null};
+  // Its own rules and memory: capture-never-started.test.cjs. Home's tests say what it answers.
+  deps['@/hooks/use-capture-never-started']={useCaptureNeverStarted:()=>({shown:false,route:null,notPaidYet:()=>{events.push(['not-paid-yet']);},...options.neverStarted})};
   local('@/lib/widget-snapshot','src/lib/widget-snapshot.ts');
   deps['@/lib/widget-sync']={requestWidgetSnapshotSync:()=>({cancel(){},done:Promise.resolve('written')}),invalidateWidgetSnapshotSync:async()=> 'cleared'};
   deps['../../modules/wafra-widgets']={setWidgetSnapshot(){},clearWidgetSnapshot(){}};
@@ -171,9 +186,11 @@ function createHarness(options = {}) {
   deps['@noble/hashes/utils.js'] = require('@noble/hashes/utils.js');
   local('@/lib/transfer-reconciliation','src/lib/transfer-reconciliation.ts');
   local('@/lib/transfer-activity','src/lib/transfer-activity.ts');
+  local('@/lib/transfer-separation','src/lib/transfer-separation.ts');
   local('@/lib/transfer-people','src/lib/transfer-people.ts');
   local('@/lib/transfer-activity-copy','src/lib/transfer-activity-copy.ts');
   local('@/lib/transfer-review-copy','src/lib/transfer-review-copy.ts');
+  local('@/lib/ui-money-text','src/lib/ui-money-text.ts');
   local('@/lib/ledger','src/lib/ledger.ts');local('@/lib/splits','src/lib/splits.ts');local('@/lib/balances','src/lib/balances.ts');local('@/lib/categories','src/lib/categories.ts');
   // Accounts/Bills redesign: pure figures and their copy, real source.
   local('@/lib/money-places-copy','src/lib/money-places-copy.ts');local('@/lib/money-places','src/lib/money-places.ts');
@@ -190,6 +207,7 @@ function createHarness(options = {}) {
   local('@/lib/transaction-filter','src/lib/transaction-filter.ts');
   local('@/lib/spending-daily','src/lib/spending-daily.ts');
   local('@/lib/insights','src/lib/insights.ts');local('@/lib/analytics','src/lib/analytics.ts');local('@/lib/reference-presentation','src/lib/reference-presentation.ts');local('@/lib/upcoming-window','src/lib/upcoming-window.ts');
+  local('@/lib/spending-outlook','src/lib/spending-outlook.ts');
   const summary=deps['@/lib/insights'].summarizeMonth(state.transactions,period,new Set(state.accounts.map(a=>a.id)),new Set());
   deps['@/lib/cards']={openDues:()=>state.cardDues.map(due=>({due,daysLeft:4,remainingFils:due.totalDueFils,status:'upcoming',minimumKnown:true})),recentlySettledDues:()=>[],
     reissueSuggestions:()=>[],isInactiveAccount:(_s,a)=>!!a.archived,cardFigure:(_s,a)=>({kind:a.cardType==='credit'?'owed':a.snapshotFils===undefined&&a.kind!=='cash'?'unknown':'balance',fils:a.snapshotFils??(a.kind==='cash'?a.openingFils:null)})};
@@ -209,8 +227,8 @@ function createHarness(options = {}) {
   deps['@/components/ui/merchant-avatar']={MerchantAvatar:p=>deps['@/components/ui/category-avatar'].CategoryAvatar(p)};
   deps['@/components/ui/tile']={AccountTile:({account,size=32})=>jsx('AccountIcon',{account,size}),CategoryTile:p=>deps['@/components/ui/category-avatar'].CategoryAvatar(p)};
   deps['@/components/ui/action-icon-button']={ActionIconButton:p=>jsx('Pressable',{...p,children:deps['@/components/ui/icon'].Icon({name:p.icon,size:20,color:theme.text})})};
-  local('@/components/ui/segmented-control');local('@/components/ui/controls');local('@/components/ui/progress-bar');local('@/components/ui/text-field');
-  deps['@/components/ui/charts']={CategoryDonut:p=>jsx('CategoryDonut',{...p,children:[p.centerLabel,p.centerValue,p.centerMeta]}),useRamp:()=>['#1F6B52','#488269','#779E89','#A7BFAC','#C8D8C9'],useCategoricalPalette:()=>['#1F6B52','#B4503C','#A07B2A','#3B7A8C','#7A4E76'],ProgressBar:deps['@/components/ui/progress-bar'].ProgressBar,CompositionBar:p=>jsx('CompositionBar',p),PairedBars:p=>jsx('PairedBars',p),TrendCurve:p=>jsx('TrendCurve',p),HistoryStrip:p=>jsx('HistoryStrip',p)};
+  local('@/components/ui/segmented-control');local('@/components/ui/progress-bar');local('@/components/ui/text-field');
+  deps['@/components/ui/charts']={useRamp:()=>['#1F6B52','#488269','#779E89','#A7BFAC','#C8D8C9'],ProgressBar:deps['@/components/ui/progress-bar'].ProgressBar};
   deps['@/components/ui/period-pill']={SectionHeader:p=>jsx('SectionHeader',p)};
   for(const [module,name] of [['period-sheet','PeriodSheet'],['entry-detail-sheet','EntryDetailSheet'],['card-payment-sheet','CardPaymentSheet'],['bill-detail-sheet','BillDetailSheet'],
     ['card-detail-sheet','CardDetailSheet'],['transaction-filter-sheet','TransactionFilterSheet'],['ui/amount-sheet','AmountSheet'],['ui/choice-sheet','ChoiceSheet'],['ui/confirm-sheet','ConfirmSheet'],['ui/category-chips','CategoryChips'],['limit-sheet','LimitSheet']]) {
@@ -248,7 +266,7 @@ function createHarness(options = {}) {
   local('@/lib/coin-math','src/lib/coin-math.ts');local('@/components/ui/coins/coin-motion','src/components/ui/coins/coin-motion.ts');
   local('@/lib/spending-calendar-tiles','src/lib/spending-calendar-tiles.ts');local('@/components/ui/coins/coin-disc');local('@/components/ui/coins/coin-stack');local('@/components/ui/coins/coin-token');
   local('@/components/ui/band/band-segmented');local('@/components/ui/band/band-chip');local('@/components/ui/band/share-bar');
-  local('@/components/ui/band/glyph-tile');local('@/components/ui/band/status-bar');local('@/components/ui/band/e-button');
+  local('@/components/ui/band/glyph-tile');local('@/components/ui/band/status-bar');local('@/components/ui/band/e-button');local('@/components/ui/controls');
   // Transfers' select mode: the tick box its rows and group rows draw.
   local('@/components/transfers/transfer-select-mark');
   // The category creation form uses the real field/button and band palette;
@@ -262,19 +280,18 @@ function createHarness(options = {}) {
   // Bills and Accounts in language E: the band pieces they use, their pure
   // layout figures and the band's own copy run from source.
   local('@/lib/money-places-band','src/lib/money-places-band.ts');
-  for(const name of ['pin-timeline'])local(`@/components/ui/band/${name}`);
   local('@/components/money-places/key-value-rows');local('@/components/bills/bill-history-tiles');
   local('@/components/transaction-row');local('@/components/reference-home-summary');
   local('@/components/spending/spending-overview');local('@/components/spending/spending-trends');local('@/components/spending/spending-calendar');
   local('@/components/bills/bills-segment-control');local('@/components/bills/payment-agenda');local('@/components/bills/bills-timeline');local('@/components/wallet/balance-overview');local('@/components/wallet/account-groups');
   deps['react-native-safe-area-context']={useSafeAreaInsets:()=>({top:0,bottom:10,left:0,right:0})};
   deps['@/components/ui/tab-bar-metrics']={useTabBarMetrics:()=>({measuredHeight:78,setMeasuredHeight(){}})};
+  require('./tab-gesture-harness.cjs')(deps);
   local('@/components/tab-bar');
   // Home v3: the Spent hero, the transactions list and the Needs you pill
   // from source, and the saved layout every case starts from (home-v3-harness.cjs).
   require('./home-v3-harness.cjs').installHomeV3(deps,{load,jsx,language:lang,events,options,globals:{Date:Clock}});
   function loadDetail() {
-    deps['@/lib/fx'].formatOriginalCurrency=(f,c)=>c+' '+amount(f);
     // Reading a stored original is pure; use the shipping reader.
     deps['@/lib/fx'].originalMoneyOf=require('../build/fx.js').originalMoneyOf;
     deps['@/lib/sms-parser']={overrideFitsDirection:()=>false};
@@ -286,6 +303,8 @@ function createHarness(options = {}) {
       answer:async args=>{events.push(['answer',args]);return options.answerResult??'saved';}})};
     local('@/lib/transfer-answer','src/lib/transfer-answer.ts');
     local('@/components/transfers/transfer-answer-choices');
+    local('@/lib/refund-comparison','src/lib/refund-comparison.ts');
+    local('@/components/refund-comparison');
     local('@/components/entry-detail-sheet');
   }
   const renderDetail=(transaction=state.transactions[1],props={})=>{hookIndex=0;loadDetail();return deps['@/components/entry-detail-sheet'].EntryDetailSheet({transaction,onClose:()=>events.push(['close']),...props});};

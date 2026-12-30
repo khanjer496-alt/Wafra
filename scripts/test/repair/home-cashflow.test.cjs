@@ -3,8 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHarness, walk, text } = require('./reference-harness.cjs');
+const { EVERY_SECTION } = require('./home-v3-harness.cjs');
 const find = (tree, id) => walk(tree).find(node => node.props?.testID === id);
-// The money overview (switched on in these cases) carries the same three ids as the Spent hero above it.
+// The overview owns the period figures when the Spent hero is switched off.
+const standaloneOverview = { ...EVERY_SECTION, hidden: ['hero'] };
 const overview = tree => find(tree, 'home-section-overview');
 
 for (const language of ['en', 'ar']) {
@@ -14,7 +16,7 @@ for (const language of ['en', 'ar']) {
       ['zero', 0, 0], ['no income recorded', 0, 1459316],
     ]) {
       test(`${language}/${theme}: ${name} exposes exact income, spending and net without a bank balance`, () => {
-        const h = createHarness({ language, theme, largeText: true, width: 320 });
+        const h = createHarness({ homeWidgets: standaloneOverview, language, theme, largeText: true, width: 320 });
         const amount = fils => h.deps['@/lib/ledger-money'].formatMinorUnits(fils, h.state.ledgerMoney);
         const previous = h.deps['@/lib/dashboard-projection'].projectDashboard();
         h.deps['@/lib/dashboard-projection'].projectDashboard = () => ({ ...previous,
@@ -51,8 +53,8 @@ for (const language of ['en', 'ar']) {
 }
 
 test('changing the shared reporting period changes all three Home figures together', () => {
-  const current = createHarness({ period: { mode: 'month', key: '2026-09' } });
-  const previous = createHarness({ period: { mode: 'month', key: '2026-08' } });
+  const current = createHarness({ homeWidgets: standaloneOverview, period: { mode: 'month', key: '2026-09' } });
+  const previous = createHarness({ homeWidgets: standaloneOverview, period: { mode: 'month', key: '2026-08' } });
   for (const h of [current, previous]) {
     const amount = fils => h.deps['@/lib/ledger-money'].formatMinorUnits(fils, h.state.ledgerMoney);
     const expected = h.deps['@/lib/dashboard-projection'].projectDashboard().hero;
@@ -66,7 +68,7 @@ test('changing the shared reporting period changes all three Home figures togeth
 });
 
 test('Home keeps transfer uncertainty and raw cash movement out of the primary dashboard', () => {
-  const h = createHarness({ language: 'en', period: { mode: 'all' } });
+  const h = createHarness({ homeWidgets: standaloneOverview, language: 'en', period: { mode: 'all' } });
   const previous = h.deps['@/lib/dashboard-projection'].projectDashboard();
   h.deps['@/lib/dashboard-projection'].projectDashboard = () => ({ ...previous,
     hero: {

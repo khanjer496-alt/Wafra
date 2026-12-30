@@ -50,7 +50,6 @@ import { BandCount } from '@/components/capture/band-count';
 import { ThemedText } from '@/components/themed-text';
 import { SupplementImports } from '@/components/supplement-imports';
 import { HistoryDetailsSheet } from '@/components/ios-message-setup/history-details-sheet';
-import { Button } from '@/components/ui/controls';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
 import { StatTile, statTileColors } from '@/components/ui/band/stat-tile';
@@ -66,6 +65,7 @@ import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import {
   buildImportPlan,
   countInboxMessages,
@@ -83,6 +83,7 @@ import {
   discardIosHistorySession,
   loadIosHistorySession,
   persistIosHistoryReviewCandidates,
+  IosHistoryImportError,
   type LoadedIosHistorySession,
 } from '@/lib/ios-history-import';
 import {
@@ -127,14 +128,19 @@ import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import { createPrivateAlertFormatSession } from '@/lib/private-alert-format-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { activeCountryDateOrder } from '@/lib/country';
-import { prepareUniversalReviewAlert, type ReviewEntry } from '@/lib/alert-review-tray';
+import { prepareUniversalReviewAlert, requiresReviewRetention, reviewClaimSourceKeys, reviewReceiptReleasesPage, settleReviewStage, type ReviewEntry } from '@/lib/alert-review-tray';
+import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { isDeliberateOtherTitle, PARSER_VERSION } from '@/lib/sms-parser';
 import { collectLegacyReviewSourceKeys } from '@/lib/review-source-bindings';
 import { buildTrackedBillBatch, ImportMoneyError } from '@/lib/import-plan';
+import { inboxNamesFor } from '@/lib/inbox-names';
+import { pasteOnlyDisclosure } from '@/lib/import-processing-disclosure';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { detectLaunchMarketFromAlert, ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { pasteSampleForLedger } from '@/lib/paste-sample';
 import { useStore } from '@/lib/store';
+import { countingCaptureLedger, iosHistoryUsagePath } from '@/lib/usage-counts';
 import { t, tf } from '@/lib/i18n';
 import { motionAndroidCopy } from '@/lib/motion-android-copy';
 
@@ -143,6 +149,13 @@ interface PendingInboxResult {
   declined: DeclinedSms[];
   newestTs: number;
   parserRereadComplete: true;
+  assertReviewRetention?: () => void;
+}
+
+class ReviewImportHold extends Error {
+  constructor(readonly reason: 'review-capacity' | 'review-expired' | 'review-changed', readonly count = 1) {
+    super(reason);
+  }
 }
 
 interface PendingPasteSource {
@@ -349,7 +362,12 @@ export default function ImportSmsScreen() {
   }, []);
   const usePagedHistory = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26 &&
     pagedHistoryEnabled(bundledHistory);
-  const { state, getStateSnapshot, getStateGeneration, importBatch, ensureDurable, stageReviewAlerts } = useStore();
+  const { state, getStateSnapshot, getStateGeneration, importBatch, ensureDurable, stageReviewAlerts, recordUsageCounts } = useStore();
+  // Anonymous usage counts (usage-counts.ts) of iPhone History: its new rows and Review items.
+  // Its declines are not counted (a second run over the same messages would count them again),
+  // nor are Android's full inbox re-read (a backfill, not live capture) or a pasted message.
+  const historyCounted = useMemo(() => countingCaptureLedger({ getState: getStateSnapshot, importBatch, stageReviewAlerts, ensureDurable },
+    iosHistoryUsagePath, recordUsageCounts), [ensureDurable, getStateSnapshot, importBatch, recordUsageCounts, stageReviewAlerts]);
   const focused = useIsFocused();
 
   // The sheet reads the ordinary surface tokens; the band is the green flow band.
@@ -453,7 +471,7 @@ export default function ImportSmsScreen() {
   const scanPercent = scanDetail && inboxTotal !== null
     ? Math.min(99, Math.floor((Math.min(inboxPassed ?? 0, inboxTotal) / inboxTotal) * 100))
     : null;
-  const formatCount = (value: number) => value.toLocaleString(state.language === 'ar' ? 'ar-AE' : 'en-US');
+  const formatCount = (value: number) => value.toLocaleString('en-US');
   const [trackedBills, setTrackedBills] = useState<Set<number>>(new Set());
   const [skippedCount, setSkippedCount] = useState(0);
   const [pasteVerdict, setPasteVerdict] = useState<PasteVerdict | null>(null);
@@ -505,6 +523,7 @@ export default function ImportSmsScreen() {
   const [pendingInboxResult, setPendingInboxResult] = useState<PendingInboxResult | null>(null);
   const [pendingScanCommit, setPendingScanCommit] = useState<(() => Promise<void>) | null>(null);
   const [historyAttempt, setHistoryAttempt] = useState(0);
+  const [historyCapacityWaiting, setHistoryCapacityWaiting] = useState(false);
   const [historyCommitState, setHistoryCommitState] = useState<
     | 'idle'
     | 'writing'
@@ -714,6 +733,17 @@ export default function ImportSmsScreen() {
     if (historyCardState === 'running') void openHistoryRun(false);
   };
 
+  const showReviewRetentionHold = (error: unknown): boolean => {
+    if (!(error instanceof ReviewImportHold)) return false;
+    setPlan(null);
+    setHistoryCommitState('idle');
+    setHistoryCapacityWaiting(error.reason === 'review-capacity');
+    setNotice(error.reason === 'review-capacity'
+      ? { title: t('historyImportReviewReady'), body: t('historyReviewCapacityBody') }
+      : { title: t('historyImportFailed'), body: t('genericSourceChanged') });
+    return true;
+  };
+
   const runScan = async () => {
     // The plan's duplicate checks read state.transactions, so scanning before
     // the ledger has loaded imports the whole inbox a second time.
@@ -735,6 +765,14 @@ export default function ImportSmsScreen() {
     setNotice(null);
     setPendingInboxResult(null);
     setPendingScanCommit(null);
+    setPlan(null);
+    setHistoryCapacityWaiting(false);
+    const generation = getStateGeneration();
+    const assertSameLedger = () => {
+      if (!pasteMounted.current || getStateGeneration() !== generation || !getStateSnapshot().hydrated) {
+        throw new ReviewImportHold('review-changed');
+      }
+    };
     try {
       const granted = await requestSmsPermission();
       if (!granted) {
@@ -744,6 +782,7 @@ export default function ImportSmsScreen() {
         });
         return;
       }
+      assertSameLedger();
       // Full history: fingerprints make rescans safe (no duplicates).
       const {
         parsed,
@@ -752,11 +791,32 @@ export default function ImportSmsScreen() {
         newestTs,
         declined,
         inboxHistoryComplete,
+        deferredInboxReviews,
+        skippedKnownInboxReviewSourceKeys = [],
         commit,
       } = await scanInbox(0, state.merchantOverrides, (scanned, found, detail) =>
-        reportScanProgress(scanned, found, detail), undefined, { legacyReviewSourceKeys: collectLegacyReviewSourceKeys(getStateSnapshot()) });
-      const reviewReceipt = stageReviewAlerts(reviewCandidates, undefined, reviewSourceBindings);
-      await reviewReceipt.durable;
+        reportScanProgress(scanned, found, detail), undefined, {
+          legacyReviewSourceKeys: collectLegacyReviewSourceKeys(getStateSnapshot()),
+          knownReviewSourceKeys: reviewClaimSourceKeys(getStateSnapshot().reviewTray, Date.now()),
+          inboxNames: inboxNamesFor(getStateSnapshot()),
+        });
+      assertSameLedger();
+      const reviewReceipt = stageReviewAlerts(reviewCandidates, undefined, reviewSourceBindings, 'hold-source');
+      await settleReviewStage(reviewCandidates, reviewReceipt);
+      const assertReviewRetention = () => {
+        assertSameLedger();
+        const outcomes = reviewReceipt.retention?.() ?? [];
+        const unresolved = reviewCandidates.filter(requiresReviewRetention).map(item =>
+          outcomes.find(entry => entry.sourceKey === canonicalCaptureSourceKey(item.sourceKey, item.observedAt)))
+          .filter(entry => !entry || !reviewReceiptReleasesPage(entry.outcome));
+        const claims = new Set(reviewReceipt.retainedSourceKeys?.() ?? []);
+        if (deferredInboxReviews || unresolved.length ||
+            skippedKnownInboxReviewSourceKeys.some(key => !claims.has(canonicalCaptureSourceKey(key)))) {
+          throw new ReviewImportHold('review-capacity');
+        }
+      };
+      const commitRetained = async () => { assertReviewRetention(); await commit(); };
+      assertReviewRetention();
       // `declined` carried through, exactly as the automatic path does. Without
       // it this screen — the one a user reaches BECAUSE something looks wrong —
       // is the one path that cannot clear a refused transaction the ledger
@@ -765,9 +825,10 @@ export default function ImportSmsScreen() {
       // below commits the source without importing anything.
       const staged = stageWalletNearMatches(
         buildImportPlan(parsed, getStateSnapshot(), newestTs, new Date(), declined),
-        () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items));
+        () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items, undefined, undefined, 'hold-source'));
       const p = staged.plan;
       await staged.settle();
+      assertReviewRetention();
       if (!inboxHistoryComplete) throw new Error('sms_history_incomplete');
       p.batch.parserRereadComplete = true;
       const completedInbox: PendingInboxResult = {
@@ -775,6 +836,7 @@ export default function ImportSmsScreen() {
         declined,
         newestTs,
         parserRereadComplete: true,
+        assertReviewRetention,
       };
       const txLike = parsed.filter((x) => x.kind === 'transaction' || x.kind === 'cardPayment');
       setSkippedCount(Math.max(0, txLike.length - p.txCount));
@@ -782,14 +844,15 @@ export default function ImportSmsScreen() {
       setTrackedBills(new Set());
       if (p.txCount === 0 && p.dueCount === 0 && p.billDues.length === 0 && p.healedCount === 0) {
         await importBatch(p.batch).durable;
-        await commit();
+        await commitRetained();
         setNotice({ title: t('upToDate'), body: t('inboxAlreadyFiled') });
         setPendingScanCommit(null);
       } else {
         setPendingInboxResult(completedInbox);
-        setPendingScanCommit(() => commit);
+        setPendingScanCommit(() => commitRetained);
       }
     } catch (error) {
+      if (showReviewRetentionHold(error)) return;
       if (!(error instanceof ImportMoneyError)) throw error;
       setPlan(null);
       setNotice({ title: t('importMoneyMismatchTitle'), body: t('importMoneyMismatchBody') });
@@ -1049,6 +1112,14 @@ export default function ImportSmsScreen() {
     }
   };
 
+  // Fail closed: an iOS History session is staged with receipts, so a missing
+  // barrier must stop the discard instead of silently skipping the check.
+  const requireHistoryRetentionBarrier = async (loaded: LoadedIosHistorySession | null) => {
+    const barrier = loaded?.verifyReviewRetention;
+    if (!barrier) throw new Error('review_retention_barrier_unavailable');
+    await barrier();
+  };
+
   const applyPlan = async () => {
     if (!plan || applying || (!history && historyOperationLocked.current)) return;
     if (!history) historyOperationLocked.current = true;
@@ -1074,9 +1145,11 @@ export default function ImportSmsScreen() {
             pendingInboxResult.declined,
           )
         : plan;
+      if (!history) pendingInboxResult?.assertReviewRetention?.();
     } catch (error) {
       setApplying(false);
       historyOperationLocked.current = false;
+      if (showReviewRetentionHold(error)) return;
       if (!(error instanceof ImportMoneyError)) throw error;
       setHistoryCommitState(history ? 'source-retained' : 'idle');
       setNotice({ title: t('importMoneyMismatchTitle'), body: t('importMoneyMismatchBody') });
@@ -1086,18 +1159,21 @@ export default function ImportSmsScreen() {
     // the import below and settled before the source is committed/discarded.
     let nearMatchSettle: () => Promise<void>;
     try {
+      const ledger = history ? historyCounted : { stageReviewAlerts };
       const staged = stageWalletNearMatches(
-        currentPlan, () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items));
+        currentPlan, () => getStateSnapshot().reviewTray, (items) => ledger.stageReviewAlerts!(items, undefined, undefined, 'hold-source'));
       currentPlan = staged.plan;
       nearMatchSettle = staged.settle;
-    } catch {
+      if (!history) pendingInboxResult?.assertReviewRetention?.();
+    } catch (error) {
       setApplying(false);
       historyOperationLocked.current = false;
+      if (showReviewRetentionHold(error)) return;
       setHistoryCommitState(history ? 'source-retained' : 'idle');
       setNotice({ title: t('historyStorageFailed'), body: t(history ? 'historyStorageFailedBody' : 'importStorageFailedBody') });
       return;
     }
-    if (pendingInboxResult?.parserRereadComplete) {
+    if (!history && pendingInboxResult?.parserRereadComplete) {
       currentPlan.batch.parserRereadComplete = true;
     }
     if (history) {
@@ -1110,11 +1186,14 @@ export default function ImportSmsScreen() {
             await nearMatchSettle();
             return;
           }
-          const receipt = importBatch(currentPlan.batch);
+          const receipt = historyCounted.importBatch(currentPlan.batch);
           await receipt.durable;
           await nearMatchSettle();
         },
-        discard: discardHistorySession,
+        discard: async () => {
+          await requireHistoryRetentionBarrier(historyResult);
+          await discardHistorySession();
+        },
       });
       if (result === 'busy') {
         setApplying(false);
@@ -1158,8 +1237,9 @@ export default function ImportSmsScreen() {
           // ledger batch of its own.
           await pendingScanCommit();
           setPendingScanCommit(null);
-        } catch {
+        } catch (error) {
           historyOperationLocked.current = false;
+          if (showReviewRetentionHold(error)) { setApplying(false); return; }
           setNotice({
             title: t('notificationCleanupFailedTitle'),
             body: t('notificationCleanupFailedBody'),
@@ -1204,8 +1284,9 @@ export default function ImportSmsScreen() {
       try {
         await pendingScanCommit();
         setPendingScanCommit(null);
-      } catch {
+      } catch (error) {
         historyOperationLocked.current = false;
+        if (showReviewRetentionHold(error)) { setApplying(false); return; }
         setNotice({
           title: t('notificationCleanupFailedTitle'),
           body: t('notificationCleanupFailedBody'),
@@ -1232,7 +1313,10 @@ export default function ImportSmsScreen() {
     if (history) {
       const result = await historyOperationController.finalize({
         save: ensureDurable,
-        discard: discardHistorySession,
+        discard: async () => {
+          await requireHistoryRetentionBarrier(historyResult);
+          await discardHistorySession();
+        },
       });
       if (result === 'busy') {
         setApplying(false);
@@ -1267,8 +1351,9 @@ export default function ImportSmsScreen() {
       try {
         await pendingScanCommit();
         setPendingScanCommit(null);
-      } catch {
+      } catch (error) {
         historyOperationLocked.current = false;
+        if (showReviewRetentionHold(error)) { setApplying(false); return; }
         setNotice({
           title: t('notificationCleanupFailedTitle'),
           body: t('notificationCleanupFailedBody'),
@@ -1306,6 +1391,7 @@ export default function ImportSmsScreen() {
     processedHistory.current = `${history}:${historyAttempt}`;
     let active = true;
     const load = async () => {
+      const historyGeneration = getStateGeneration();
       let coordinatorLoaded = false;
       setScanning(true);
       setProgress(null);
@@ -1313,6 +1399,7 @@ export default function ImportSmsScreen() {
       setPasteVerdict(null);
       setPlan(null);
       setHistoryResult(null);
+      setHistoryCapacityWaiting(false);
       setHistorySourceSummary(null);
       setShowManual(false);
       setHistoryCommitState('idle');
@@ -1331,13 +1418,16 @@ export default function ImportSmsScreen() {
           sessionId: history,
           native,
           overrides: state.merchantOverrides,
+          stageReviews: historyCounted.stageReviewAlerts!,
+          knownReviewSourceKeys: reviewClaimSourceKeys(getStateSnapshot().reviewTray, Date.now()),
+          cancelled: () => !active || getStateGeneration() !== historyGeneration,
           onProgress: ({ scanned, matched }) => {
             if (active) setProgress({ scanned, found: matched });
           },
         });
         if (!active) return;
         coordinatorLoaded = true;
-        await persistIosHistoryReviewCandidates(result.reviewCandidates, stageReviewAlerts);
+        await persistIosHistoryReviewCandidates(result.reviewCandidates, historyCounted.stageReviewAlerts!);
         const shortcutName = result.summary.found === 0 ? await historyShortcutName() : '';
         if (!active) return;
         setHistoryResult(result);
@@ -1345,7 +1435,7 @@ export default function ImportSmsScreen() {
         // can discard the protected history session.
         const stagedHistory = stageWalletNearMatches(
           buildImportPlan(result.parsed, state, 0, new Date(), result.declined),
-          () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items));
+          () => getStateSnapshot().reviewTray, (items) => historyCounted.stageReviewAlerts!(items, undefined, undefined, 'hold-source'));
         await stagedHistory.settle();
         if (!active) return;
         const nextPlan = withoutExistingBillReminders(
@@ -1394,7 +1484,10 @@ export default function ImportSmsScreen() {
           });
           const finalizeResult = await historyOperationController.finalize({
             save: ensureDurable,
-            discard: () => discardIosHistorySession(native, history),
+            discard: async () => {
+              await requireHistoryRetentionBarrier(result);
+              await discardIosHistorySession(native, history);
+            },
           });
           if (!active) return;
           if (finalizeResult === 'busy') return;
@@ -1421,6 +1514,13 @@ export default function ImportSmsScreen() {
           if (error instanceof ImportMoneyError) {
             setHistoryCommitState('source-retained');
             setNotice({ title: t('importMoneyMismatchTitle'), body: t('importMoneyMismatchBody') });
+          } else if (error instanceof IosHistoryImportError && error.code === 'review-capacity') {
+            setHistoryCommitState('source-retained');
+            setHistoryCapacityWaiting(true);
+            setNotice({ title: t('historyImportReviewReady'), body: t('historyReviewCapacityBodyIos') });
+          } else if (error instanceof IosHistoryImportError && error.code === 'review-expired') {
+            setHistoryCommitState('source-retained');
+            setNotice({ title: t('historyImportFailed'), body: t('genericSourceChanged') });
           } else if (coordinatorLoaded) {
             setHistoryCommitState('source-retained');
             setNotice({ title: t('historyImportFailed'), body: t('historyImportFailedBody') });
@@ -1497,6 +1597,10 @@ export default function ImportSmsScreen() {
   // both, and it has an Arabic value. Back asks before discarding an unsaved
   // history review (requestLeaveScreen).
   const importNav: BandNav = { back: requestLeaveScreen, title: t('importBankActivity') };
+  // iOS 15 first run pastes here instead of setting up capture. The onboarding
+  // gate steps aside for this route only, so links onward (teach a format,
+  // review, accuracy) wait until onboarding is finished; Home shows the tray.
+  const firstRun = !state.onboarded;
   const bandTile = statTileColors(band, 'band');
   const mintTile = statTileColors(band, 'accent');
 
@@ -1566,21 +1670,8 @@ export default function ImportSmsScreen() {
           ? t('historyReviewCompact')
           : isSmsScanningAvailable()
           ? t('scanBankAlertsPrivacy')
-          : t('pasteHint')}
+          : t(state.privateMode ? 'importIntroPasteOnly' : 'importIntro')}
       </ThemedText>
-      {/* THE PLATFORM-FAIR LINE. Pasting used to sit behind the
-          paywall, which on a phone with no inbox scan meant an iPhone
-          user paid to do by hand exactly what an Android user got for
-          free and automatically. runParse() no longer gates, and the
-          screen has to SAY so on the platform where pasting is the
-          only path — otherwise the wall is gone and nobody knows.
-          Same key as the paywall's own row, so the two can never
-          disagree about what is free. */}
-      {!history && !isSmsScanningAvailable() && (
-        <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
-          {t('featPasteFreeText')}
-        </ThemedText>
-      )}
       {!history && isSmsScanningAvailable() && (
         <>
           <EButton testID="import-find-alerts" palette={band} icon="search" label={t('findBankAlerts')}
@@ -1634,6 +1725,8 @@ export default function ImportSmsScreen() {
   ) : undefined;
 
   return (
+    // Amounts are being checked before they are saved.
+    <AmountsAlwaysShown>
     <BandScaffold
       band="flow"
       testID="import-sms"
@@ -1644,13 +1737,7 @@ export default function ImportSmsScreen() {
       scrollProps={{ keyboardShouldPersistTaps: 'handled', showsVerticalScrollIndicator: false }}>
       <Stack.Screen options={{ gestureEnabled: !validIosHistorySessionId(history) }} />
       <View style={styles.sheet}>
-        {!history && <>
-          <ImportSteps current={applying ? 'save' : plan !== null && !scanning ? 'review' : 'source'} />
-          <EButton palette={band} variant="quiet" testID="import-teach-format"
-            label={privateAlertFormatCopy(state.language).teachABankFormat}
-            disabled={scanning || applying}
-            onPress={() => router.push('/teach-bank-format')} />
-        </>}
+        {!history && <ImportSteps current={applying ? 'save' : plan !== null && !scanning ? 'review' : 'source'} />}
         {showIosHistoryCard && (
           <Section index={0}>
             <View
@@ -1707,8 +1794,9 @@ export default function ImportSmsScreen() {
                 </View>
               )}
               {!history && usePagedHistory ?
-                <Button label={t('historyStartAction')} icon="calendar"
-                  disabled={historyActionBusy} wrapLabel onPress={() => router.push({ pathname: '/ios-paging-beta', params: { origin: 'import' } })} /> : <Button
+                <EButton palette={band} label={t('historyStartAction')} icon="calendar"
+                  disabled={historyActionBusy} onPress={() => router.push({ pathname: '/ios-paging-beta', params: { origin: 'import' } })} /> : <EButton
+                palette={band}
                 label={
                   historyCardState === 'unsupported'
                     ? t('historyPasteManually')
@@ -1729,37 +1817,38 @@ export default function ImportSmsScreen() {
                   historyCardState === 'review'
                 }
                 onPress={historyCardPrimaryAction}
-                wrapLabel
               />}
               {!usePagedHistory && historyCardState === 'running' && (
-                <Button
+                <EButton
+                  palette={band}
                   label={t('cancel')}
-                  variant="ghost"
+                  variant="quiet"
                   disabled={historyActionBusy}
                   onPress={() => void cancelHistoryHandoff()}
                 />
               )}
               {!usePagedHistory && historyCardState === 'ready' && historyHandoffExpired && (
-                <Button
+                <EButton
+                  palette={band}
                   label={t('historyReinstallAction')}
-                  variant="outline"
+                  variant="secondary"
                   disabled={historyActionBusy}
                   onPress={() => void openHistoryInstall(true)}
-                  wrapLabel
                 />
               )}
               {!history && historyCardState !== 'unsupported' && (
-                <Button
+                <EButton
+                  palette={band}
                   label={showManual ? t('hideManualPaste') : t('historyPasteManually')}
-                  variant="ghost"
+                  variant="quiet"
                   disabled={historyActionBusy}
                   onPress={() => setShowManual((value) => !value)}
-                  wrapLabel
                 />
               )}
-              <Button
+              <EButton
+                palette={band}
                 label={t('historyLearnMore')}
-                variant="ghost"
+                variant="quiet"
                 onPress={() => setHistoryDetailsVisible(true)}
               />
             </View>
@@ -1779,7 +1868,9 @@ export default function ImportSmsScreen() {
                       key={`${row.merchant}-${row.amountMinor}-${row.type}-${i}`}
                       entering={reducedMotion ? undefined : FadeInDown.duration(Motion.change)}>
                       <Row last={i === scanDetail.recentFound.length - 1}>
-                        <MerchantAvatar title={row.merchant} category={row.category} size={36} />
+                        <MerchantAvatar title={row.merchant} category={row.category} size={36}
+                          lookup={merchantLogoScope({ type: row.type, title: row.merchant, category: row.category,
+                            isTransfer: row.isTransfer, viaProcessor: row.viaProcessor, cardPurchase: row.cardPurchase })} />
                         <View style={styles.rowText}>
                           <ThemedText type="small" numberOfLines={1}>{row.merchant}</ThemedText>
                           <ThemedText type="meta" themeColor="textSecondary" numberOfLines={1}>
@@ -1830,16 +1921,20 @@ export default function ImportSmsScreen() {
               ]}
             />
             <View style={styles.parseRow}>
-              <Button
-                inline
-                variant="outline"
+              <EButton
+                palette={band}
+                size="compact"
+                variant="secondary"
                 label={t('parsePastedText')}
                 onPress={() => runParse(text)}
                 disabled={!text.trim()}
+                style={styles.parseAction}
               />
-              <Button
-                inline
-                variant="ghost"
+              <EButton
+                palette={band}
+                size="compact"
+                variant="quiet"
+                style={styles.parseAction}
                 label={t('trySample')}
                 onPress={() => {
                   // In the ledger's own currency: a fixed AED sample was
@@ -1853,6 +1948,10 @@ export default function ImportSmsScreen() {
                 }}
               />
             </View>
+            {/* The statement section below says this together with its own line; local-only mode has no statements. */}
+            {state.privateMode && <ThemedText type="meta" testID="import-paste-privacy" themeColor="textSecondary">
+              {pasteOnlyDisclosure(state.language === 'ar' ? 'ar' : 'en')}
+            </ThemedText>}
             {/* B's screen ended with a "Stop pasting" card linking to the
                 iPhone setup wizard. Deliberately not carried across: the
                 same job is done below by <SupplementImports />, which offers
@@ -1868,9 +1967,9 @@ export default function ImportSmsScreen() {
         {/* The answer to a tap that could not do what it offered. It sits
             above the plan because it is the reason the plan is empty, or the
             reason there is no plan at all. */}
-        {pasteReviewCount > 0 && !scanning ? (
+        {(pasteReviewCount > 0 || historyCapacityWaiting) && !scanning && !firstRun ? (
           <Section index={1}>
-            <Button label={tf('genericReviewCount', { count: pasteReviewCount, s: pasteReviewCount === 1 ? '' : 's' })}
+            <EButton palette={band} label={historyCapacityWaiting ? t('historyReviewAction') : tf('genericReviewCount', { count: pasteReviewCount, s: pasteReviewCount === 1 ? '' : 's' })}
               onPress={() => router.push('/review-alerts')} />
           </Section>
         ) : null}
@@ -1891,9 +1990,10 @@ export default function ImportSmsScreen() {
             </View>
             {validIosHistorySessionId(history) &&
               historyCommitState === 'source-retained' && (
-                <Button
+                <EButton
+                  palette={band}
                   label={t('retryHistoryRead')}
-                  variant="outline"
+                  variant="secondary"
                   onPress={() => setHistoryAttempt((attempt) => attempt + 1)}
                 />
               )}
@@ -1902,16 +2002,18 @@ export default function ImportSmsScreen() {
               historyCommitState === 'source-cleanup-failed' ||
               historyCommitState === 'cancel-cleanup-failed'
             ) && (
-              <Button
+              <EButton
+                palette={band}
                 label={t('deleteStagedMessages')}
-                variant="outline"
+                variant="secondary"
                 onPress={leaveScreen}
               />
             )}
             {historyCommitState === 'storage-failed' && (
-              <Button
+              <EButton
+                palette={band}
                 label={t('retrySecureSave')}
-                variant="outline"
+                variant="secondary"
                 disabled={applying}
                 onPress={retrySecureSave}
               />
@@ -1922,9 +2024,10 @@ export default function ImportSmsScreen() {
               historyCommitState === 'cancel-cleanup-failed' ||
               historyCommitState === 'storage-failed'
             ) && (
-              <Button
+              <EButton
+                palette={band}
                 label={t('leaveImportScreen')}
-                variant="ghost"
+                variant="quiet"
                 onPress={leaveProtectedSessionForExpiry}
               />
             )}
@@ -2034,8 +2137,10 @@ export default function ImportSmsScreen() {
                         </ThemedText>
                       </View>
                       {!history && (
-                        <Button
-                          variant={tracked ? 'ghost' : 'outline'}
+                        <EButton
+                          palette={band}
+                          size="compact"
+                          variant={tracked ? 'quiet' : 'secondary'}
                           label={tracked ? t('tracked') : t('track')}
                           disabled={tracked || applying}
                           onPress={() => void trackReminder(p, i)}
@@ -2108,7 +2213,7 @@ export default function ImportSmsScreen() {
 
             {unreadCount > 0 && (
               <Section index={4}>
-                <Block onPress={() => router.push('/accuracy')}>
+                <Block onPress={firstRun ? undefined : () => router.push('/accuracy')}>
                   <View style={styles.unreadRow}>
                     <Icon name="alert" size={17} color={theme.warning} />
                     <View style={styles.rowText}>
@@ -2154,7 +2259,7 @@ export default function ImportSmsScreen() {
                   <ThemedText type="meta" themeColor="textTertiary">
                     {pasteVerdict.kind === 'filed'
                       ? `${pasteVerdict.count} ${t('alreadyFiledSkipped')}`
-                      : t('pasteHint')}
+                      : t(Platform.OS === 'ios' ? 'pasteHintIos' : Platform.OS === 'android' ? 'pasteHint' : 'pasteHintWeb')}
                   </ThemedText>
                 </View>
               </View>
@@ -2164,12 +2269,18 @@ export default function ImportSmsScreen() {
 
         {!history && !scanning && plan === null && (
           <Section index={2}>
-            <SupplementImports />
+            {/* The band already introduces statements where pasting is the way in. */}
+            <SupplementImports intro={isSmsScanningAvailable()} />
           </Section>
         )}
+        {!history && !firstRun && <EButton palette={band} variant="quiet" testID="import-teach-format"
+          label={privateAlertFormatCopy(state.language).teachABankFormat}
+          disabled={scanning || applying}
+          onPress={() => router.push('/teach-bank-format')} />}
       </View>
       <ConfirmSheet
         visible={historyLeaveSession !== null && historyLeaveSession === history}
+        palette={band}
         onClose={() => setHistoryLeaveSession(null)}
         question={t('historyLeaveReviewTitle')}
         body={t('historyLeaveReviewBody')}
@@ -2183,6 +2294,7 @@ export default function ImportSmsScreen() {
         onClose={() => setHistoryDetailsVisible(false)}
       />
     </BandScaffold>
+    </AmountsAlwaysShown>
   );
 }
 
@@ -2276,6 +2388,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.two + 2,
   },
+  parseAction: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', alignSelf: 'auto' },
   stats: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2300,11 +2413,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.half,
   },
-  trackButton: {
-    minHeight: 48,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three - 2,
-  },
+  trackButton: { alignSelf: 'center' },
   unreadRow: {
     flexDirection: 'row',
     alignItems: 'center',

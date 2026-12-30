@@ -6,6 +6,10 @@ import {
   SEMANTIC_CANDIDATE_LANGUAGE,
 } from '@/lib/bank-alert-semantic-rules';
 import { readMerchantCategoryOverride } from '@/lib/categories';
+import { withoutUnrelatedPendingTransactionStatus } from '@/lib/principal-posting-guards';
+import { withoutNotYou } from '@/lib/stated-outcome';
+import { asksToApprove, countsOfALimit, wonders } from '@/lib/world-alert-doubt';
+import { daysIn, monthAlone } from '@/lib/world-days';
 import {
   evidenceForMeaning,
   meaningFromParsed,
@@ -22,16 +26,24 @@ import {
   withMarketPackForParsing,
 } from '@/lib/markets';
 import {
+  creditNoteBesideDebit,
+  completedDebitBesideCredit,
   hasArabicRefundHeading,
   hasMalformedBankAmount,
+  hasOnlyUnsettledCredit,
   hasUnsettledPrincipal,
   isInformationOnlyAlert,
+  isNonCashNotice,
+  nonPostingReason,
   normalizeArabic,
   parseSms,
+  refundSideNoteVerdict,
+  statesOpenCredit,
   type ParsedSms,
 } from '@/lib/sms-parser';
 import {
   hasAffirmativeSettledMovement,
+  launchPrincipalClassificationSource,
   inspectUnparsedLaunchAlert,
   inspectUnparsedLaunchSemantics,
   type UnparsedLaunchAlertDecision,
@@ -65,11 +77,12 @@ const GENERIC_PURCHASE_TITLES = new Set([
   'Card',
 ]);
 
-const isPostedCardPurchase = (source: string, legacy: ParsedSms): boolean =>
+const isPostedCardPurchase = (source: string, legacy: ParsedSms, fee = false): boolean =>
   legacy.kind === 'transaction' && legacy.type === 'expense' && legacy.card !== null &&
   legacy.card.kind !== 'account' &&
-  legacy.categoryGuess !== 'cash-withdrawal' && legacy.categoryGuess !== 'utilities' &&
-  legacy.categoryGuess !== 'telecom' && legacy.categoryGuess !== 'home-services' &&
+  legacy.categoryGuess !== 'cash-withdrawal' &&
+  // A bill paid by card is read as the bill it is; the fee line beneath a purchase makes no fee of any of them.
+  (fee || (legacy.categoryGuess !== 'utilities' && legacy.categoryGuess !== 'telecom' && legacy.categoryGuess !== 'home-services')) &&
   legacy.cardPaymentSide === undefined &&
   legacy.paymentFlowSide === undefined &&
   (/\b(?:card\b[^.\n]{0,56}\b(?:charged|used)|(?:card\s+|pos\s+)?purchase(?:d)?\b)\b|شراء|دفع بالبطاق[هة]/iu.test(source) ||
@@ -105,16 +118,21 @@ const isCompactCardCreditReturn = (source: string): boolean =>
 /** Preserve an already-proven return of the purchase, not a reversed credit.
  * The card must directly precede the completed-return verb in the opening
  * purchase clause. "Credit Card" is an instrument, not money taken back.
- * parseSms still owns the amount, date, source and non-posting safeguards. */
+ * parseSms still owns the amount, date, source and non-posting safeguards.
+ * FIX4 (CEO 676bbe7a): a dot inside the shop name ("NOON.COM") no longer ends the clause, and the shop may follow the card
+ * ("with Debit Card ending 1234 at NOON.COM has been refunded"), and the Liv/ENBD "Purchase amount ... on your Debit Card"
+ * form may omit the card digits. CEO 1014684b: that form also names the user's own account ("on your account ending 1234
+ * has been refunded"), a refund to the user like "to your card"; the "Purchase of" form still needs a card. Without this the
+ * semantic reader booked the completed refund as a purchase on the launch session and native paths. */
 const isCompletedCardPurchaseReturn = (source: string, legacy: ParsedSms): boolean =>
   legacy.kind === 'transaction' && legacy.type === 'income' &&
   legacy.categoryGuess === 'other' && !legacy.transferHint &&
-  legacy.card !== null && legacy.card.kind !== 'account' &&
-  (/^(?:your\s+)?(?:card\s+|pos\s+)?purchase\s+of\b(?:[^.\n]|\.(?=\d)){0,160}?\b(?:with|using|on)\s+(?:your\s+)?(?:(?:credit|debit|covered)\s+)?card\s+(?:ending(?:\s+with)?\s+)?[x*\d -]{4,32}\s+(?:has\s+been|was)\s+(?:successfully\s+)?(?:reversed|refunded)\b/iu.test(source) ||
+  ((legacy.card !== null && legacy.card.kind !== 'account' &&
+    /^(?:your\s+)?(?:card\s+|pos\s+)?purchase\s+of\b(?:[^.\n]|\.(?=\S)){0,160}?\b(?:with|using|on)\s+(?:your\s+)?(?:(?:credit|debit|covered)\s+)?card\s+(?:ending(?:\s+with)?\s+)?[x*\d -]{4,32}(?:\s+at\s+(?:[^.\n]|\.(?=\S)){1,80}?)?\s+(?:has\s+been|was)\s+(?:successfully\s+)?(?:reversed|refunded)\b/iu.test(source)) ||
     // The Liv/ENBD form names the purchase AMOUNT and its shop before the
     // card: "Purchase amount of AED 120.50 at NOON on your Credit Card ending
     // 1234 has been successfully refunded". Completed wording only.
-    /^purchase\s+(?:amount|amt)\s+of\b(?:[^.\n]|\.(?=\d)){0,160}?\bon\s+your\s+(?:(?:credit|debit|covered|prepaid)\s+)?card(?:\s+(?:ending(?:\s+with)?\s+)?[x*\d -]{4,32})?\s+has\s+been\s+(?:successfully\s+|fully\s+)?refunded\b/iu.test(source)) &&
+    /^purchase\s+(?:amount|amt)\s+of\b(?:[^.\n]|\.(?=\S)){0,160}?\bon\s+your\s+(?:(?:(?:credit|debit|covered|prepaid)\s+)?card|account)(?:\s+(?:ending(?:\s+with)?\s+)?[x*\d -]{4,32})?\s+has\s+been\s+(?:successfully\s+|fully\s+)?refunded\b/iu.test(source)) &&
   !FUTURE_REFUND.test(source);
 /** "…and will be refunded", "will be credited back": a refund not yet made. */
 const FUTURE_REFUND = /\bwill\s+be\s+(?:refunded|reversed|credited)\b/iu;
@@ -165,7 +183,9 @@ const parseSemanticReview = (
   if ('market' in decision.review && decision.review.market !== market) return null;
   const trustedInstitution = 'market' in decision.review;
   const evidence = reviewEvidence(decision.review, trustedInstitution);
-  const meaning = automaticMeaning(source, decision.review, legacy);
+  const classificationSource = decision.review.direction === 'debit'
+    ? launchPrincipalClassificationSource(source, market) : source;
+  const meaning = automaticMeaning(classificationSource, decision.review, legacy);
   if (!meaning) {
     if (!legacy && trustedInstitution && fallback.outcome === 'review') {
       return {
@@ -182,7 +202,7 @@ const parseSemanticReview = (
   // purchase already tied to a specific shop cannot become a salary, own
   // transfer, ATM withdrawal, fee or card settlement merely because that shop
   // (or a later footer) contains one of those words.
-  if (legacy && meaning !== 'card-purchase' && isPostedCardPurchase(source, legacy) &&
+  if (legacy && meaning !== 'card-purchase' && isPostedCardPurchase(source, legacy, meaning === 'fee') &&
     !(meaning === 'fee' && feePostingPrecedesVerb(source)) &&
     !(meaning === 'refund' && decision.review.direction === 'credit' &&
       isCompactCardCreditReturn(source))) {
@@ -236,6 +256,57 @@ const finalFallback = (
   };
 };
 
+const FIRST_SUM = /(?:(?<!\p{L})(?:AED|SAR|SR|Dhs?\.?|USD|EUR|GBP|QAR|KWD|BHD|OMR|EGP|INR|PKR|TRY|JOD)|درهم|ريال|ر\.?\s?س|د\.?\s?إ|[$€£])\s?[\d٠-٩]|(?<![\d٠-٩])[\d٠-٩][\d٠-٩.,٫٬]*\s?(?:(?:AED|SAR|SR|Dhs?)(?!\p{L})|درهم|دراهم|ريال|ر\.?\s?س|د\.?\s?إ)/iu;
+/** "تريد نتفليكس خصم 39.00 ريال", "يمكن للمتجر خصم ما يصل إلى …": what a shop wants to take, tried to take or may take. */
+const WANTS_TO_TAKE = /(?<!\p{L})(?:[تي]ريد|[تي]رغب|[تي]حاول|حاولت?|يمكن|ممكن|[تي]عتزم|[تي]نوي|عايزه?|عاوزه?)\s(?:[^.،؛\n]{0,60}?[\s])?[يت]?(?:خصم|سحب|استقطاع|تحصيل)(?:\s+(?:ما\s+يصل\s+[إا]ل[ىي]|مبلغ|قيمة|حتى|لحد))*\s*$/u;
+/** "You have a transaction to verify", "لديك عملية تنتظر موافقتك": the bank asks before it pays, and tells in a second alert that it paid. */
+const waitsForApproval = (told: string): boolean => {
+  // "Your transaction pending approval is separate! AED 250.00 was debited …": another transaction waits.
+  const source = withoutUnrelatedPendingTransactionStatus(told);
+  const sum = FIRST_SUM.exec(source);
+  return !!sum && (asksToApprove(source.slice(0, sum.index)) || WANTS_TO_TAKE.test(source.slice(0, sum.index)) || wonders(source, { start: sum.index, end: sum.index + sum[0].length }));
+};
+const NAMES_A_CARD = /[*x•]{2,}\s?\d{3,4}(?!\d)|(?:ending|المنتهية|تنتهي)\D{0,12}\d{3,4}(?!\d)/iu;
+const MONEY_SPENT = /(?<!\p{L})(?:spent|spend(?:ing)?|expenses|صرفت|[أا]نفقت|(?:ال)?مصروفات\p{L}*|(?:ال)?[إا]نفاق\p{L}*)(?!\p{L})/iu;
+const IN_THE_MONTH = /(?:(?<!\p{L})(?:in|for|during|throughout|of)\s+(?:the\s+month\s+of\s+)?|(?:في|خلال|عن|لشهر|شهر)\s+)$/iu;
+/** "You spent AED 12,400.00 in September", "مصروفاتك في سبتمبر": a whole month's payments in one figure. */
+const totalsAMonth = (source: string, sum: number): boolean => {
+  const from = Math.max(...['. ', '! ', '\n'].map((end) => source.lastIndexOf(end, sum) + 1)); const end = source.slice(sum).search(/[.!؟?](?:\s|$)|\n/u);
+  const told = source.slice(from, end < 0 ? source.length : sum + end); const month = MONEY_SPENT.test(told) ? monthAlone(told) : null;
+  return !!month && IN_THE_MONTH.test(told.slice(0, month.start)) && !daysIn(told).length;
+};
+/** "You have used AED 1,240.00 of your credit limit", "صرفت ¤ من ميزانيتك": what payments told before have come to. "… deducted from the limit of card ****1234" is one payment. */
+const tellsOfALimit = (source: string): boolean => {
+  const sum = FIRST_SUM.exec(source);
+  if (!sum) return false;
+  const counted = countsOfALimit(source.slice(0, sum.index), source.slice(sum.index + sum[0].length));
+  return counted === 'budget' || ((counted === 'limit' || totalsAMonth(source, sum.index)) && !NAMES_A_CARD.test(source));
+};
+
+/**
+ * "We have received AED 2,490.00 towards your loan account", "تم استلام قسط القرض": the word is the lender's, and the money left the
+ * reader. The regional grammar takes "received" for income; the second reading knows a repayment.
+ */
+const PAID_INTO_A_LOAN = new RegExp([
+  String.raw`(?<!\p{L})(?:received|credited|deposited|applied|posted|paid)(?!\p{L})(?:[^.!?\n]|\.(?=\d)){0,60}?\s(?:towards?|to|into|in|against|on|for)\s+(?:your|the|ur)\s+(?:[\p{L}&'’-]+\s+){0,3}?(?:loan|mortgage|finance|financing|murabaha)(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:received|credited|deposited|applied|posted)(?!\p{L})(?:[^.!?\n]|\.(?=\d)){0,60}?\s(?:your|the|ur)\s+(?:[\p{L}&'’-]+\s+){0,3}?(?:loan|mortgage|finance|financing|murabaha)\s+(?:instal+ments?|emi|re?-?payments?)(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:loan|mortgage|finance|financing|murabaha)\s+(?:instal+ments?|emi|re?-?payments?)(?!\p{L})(?:[^.!?\n]|\.(?=\d)){0,60}?\s(?:received|credited|posted|applied)(?!\p{L})`,
+  String.raw`(?:استلام|استلمنا|إيداع|ايداع|إضافة|اضافة|قيد)(?:[^.!؟\n]|\.(?=\d)){0,60}?(?:(?:لسداد|عن|من|على|لحساب|إلى\s+حساب|الى\s+حساب|في\s+حساب)\s+(?:قسط\s+|أقساط\s+|اقساط\s+)?|قسط\s+|أقساط\s+|اقساط\s+|ل)(?:ال)?(?:قرض|تمويل|مرابحة|رهن)`,
+].join('|'), 'iu');
+
+/**
+ * Whether the regional grammar turned an alert down for what it SAYS (a promise, help text, an offer, a spoiled figure, a
+ * credit still to come), and not because it never learnt the layout. Only the second kind may be read again
+ * (launch-alert-parser.ts, parseSecondReading).
+ */
+export const launchGrammarRefuses = (told: string, sender: string, market: 'AE' | 'SA'): boolean => {
+  // "If you did not do this, contact us." speaks to somebody else.
+  const source = withoutNotYou(told);
+  return isExpectedFutureMoneyNotice(source) || waitsForApproval(source) || tellsOfALimit(source) || isInformationOnlyAlert(source) || isNonCashNotice(source) || nonPostingReason(source) !== null ||
+  withMarketPackForParsing(market, () => hasMalformedBankAmount(source, sender)) || isApplicationPurchaseOffer(source) ||
+  refundSideNoteVerdict(source) !== 'none' || statesOpenCredit(source) || /^(?:blank|refuse)$/.test(creditNoteBesideDebit(source));
+};
+
 /**
  * Deep launch interpretation seam.
  *
@@ -275,6 +346,9 @@ export const interpretBankAlert = ({
   }
   const legacy = withMarketPackForParsing(market, () =>
     parseSms(source, overrides, { sender, observedAt }));
+  if (legacy?.kind === 'transaction' && (waitsForApproval(source) || tellsOfALimit(source) || (legacy.type === 'income' && PAID_INTO_A_LOAN.test(source)))) {
+    return { outcome: 'refuse', meaning: 'unknown', reason: 'non-posting', evidence: [] };
+  }
   // Application/financing copy may be appended to a real purchase alert. The
   // mature regional parser gets first right of refusal: only a message that it
   // did NOT prove as a posting may be suppressed by this sales-offer shape.
@@ -295,6 +369,35 @@ export const interpretBankAlert = ({
         categoryGuess: cashbackCategory, categoryDeliberate: true, categoryPinned: true as const,
       } : {}) }
     : capturedLegacy;
+  // Review 1e2ad89f: a refund sentence with no amount beside the alert's own movement is not a refund credit, so the
+  // semantic reader must not re-read the alert as one (it booked "AED 250.00 was debited ... When a refund is credited to
+  // your card ..." as income). parseSms has already judged such a note: its row stands, and without one Review at most.
+  if (refundSideNoteVerdict(source) !== 'none') {
+    if (usableLegacy) return legacyResult(usableLegacy);
+    const pending = inspectUnparsedLaunchAlert(source, sender);
+    return pending.outcome === 'review'
+      ? finalFallback(pending, null)
+      : { outcome: 'refuse', meaning: 'unknown', reason: 'non-posting', evidence: [] };
+  }
+  // The shared credit-settled veto (CEO 080fa431): parseSms refused a credit that is conditional, negated, pending, sent to
+  // someone else, taken back or only "processed"; the semantic reader must not book it as income. Review at most.
+  if (!usableLegacy && hasOnlyUnsettledCredit(source)) {
+    const pending = inspectUnparsedLaunchAlert(source, sender);
+    return pending.outcome === 'review'
+      ? finalFallback(pending, null)
+      : { outcome: 'refuse', meaning: 'unknown', reason: 'non-posting', evidence: [] };
+  }
+  // Beside a separate debit (oracle D rules) parseSms has judged the credit notes too: the debit stands when every note is
+  // unsettled, and a refusing note leaves Review at most. The semantic reader must not read such a note as a refund credit
+  // (it booked "تم خصم … لم يتم استرداد المبلغ إلى بطاقتك." as income).
+  const noteBesideDebit = creditNoteBesideDebit(source);
+  if (noteBesideDebit === 'blank' || noteBesideDebit === 'refuse') {
+    if (usableLegacy && !(usableLegacy.kind === 'transaction' && usableLegacy.type === 'income')) return legacyResult(usableLegacy);
+    const pending = inspectUnparsedLaunchAlert(source, sender);
+    return pending.outcome === 'review'
+      ? finalFallback(pending, null)
+      : { outcome: 'refuse', meaning: 'unknown', reason: 'non-posting', evidence: [] };
+  }
   const semanticText = normalizeArabic(source).replace(/\s+/gu, ' ');
   if (usableLegacy && isCompletedCardPurchaseReturn(semanticText, usableLegacy)) {
     return legacyResult(usableLegacy, 'refund');
@@ -342,6 +445,17 @@ export const interpretBankAlert = ({
   if (decision.outcome === 'review') {
     const semantic = parseSemanticReview(source, market, fallback, decision, usableLegacy);
     if (semantic) {
+      // A semantic refund label cannot borrow an independently proven debit's
+      // price for an amount-free note. Preserve the mature receipt here too,
+      // before callers that have no pinned ledger currency see the result.
+      // Owned completed returns fail this separate-debit proof and keep their
+      // existing credit/held routes. No nullable currency fallback is relaxed.
+      if (semantic.outcome === 'parsed' && semantic.meaning === 'refund' &&
+        semantic.parsed.kind === 'transaction' && semantic.parsed.type === 'income' &&
+        usableLegacy?.kind === 'transaction' && usableLegacy.type === 'expense' &&
+        withMarketPackForParsing(market, () => completedDebitBesideCredit(source, { sender }))) {
+        return legacyResult(usableLegacy);
+      }
       if (semantic.outcome === 'parsed' && withMarketPackForParsing(market, () =>
         hasUnsettledPrincipal(source, semantic.parsed))) {
         return usableLegacy ? legacyResult(usableLegacy) : finalFallback(fallback, null);

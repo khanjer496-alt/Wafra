@@ -11,6 +11,7 @@ import { isUniversalReviewAlert, type ReviewEntry } from '@/lib/alert-review-tra
  */
 export type ReviewReason =
   | 'apple-pay-duplicate'
+  | 'same-payment'
   | 'notification-replay'
   | 'currency'
   | 'not-a-payment'
@@ -27,6 +28,7 @@ export function reviewReason(item: ReviewEntry, facts: {
   amountChoices: number;
 }): ReviewReason {
   if (item.attentionReason === 'possible-apple-pay-duplicate') return 'apple-pay-duplicate';
+  if (item.attentionReason === 'possible-same-payment') return 'same-payment';
   if (item.attentionReason === 'possible-notification-replay') return 'notification-replay';
   if (isUniversalReviewAlert(item)) {
     if (item.currencyConflict === true) return 'currency';
@@ -50,3 +52,7 @@ export function reviewMerchant(item: ReviewEntry): string | null {
 export function reviewIsPurchase(item: ReviewEntry): boolean {
   return isUniversalReviewAlert(item) ? item.event.family === 'purchase' : item.family === 'purchase';
 }
+
+/** An attention flag has its own warning line on the card. */
+export const reasonIsWarning = (reason: ReviewReason): reason is 'apple-pay-duplicate' | 'same-payment' | 'notification-replay' =>
+  reason === 'apple-pay-duplicate' || reason === 'same-payment' || reason === 'notification-replay';

@@ -66,7 +66,7 @@ export function billDueISO(dueDay: number, key: string): string {
   return dueDateInMonth(key, dueDay);
 }
 
-export type BillStatus = 'paid' | 'overdue' | 'due-soon' | 'upcoming';
+type BillStatus = 'paid' | 'overdue' | 'due-soon' | 'upcoming';
 
 export interface BillWithStatus {
   bill: Bill;
@@ -104,6 +104,11 @@ function normalize(s: string): string {
 function billIdentity(s: string): string {
   return s.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
+
+/** Whether a reminder is about this bill. An account number only one of them names is no difference. */
+export const sameReminder = (a: Pick<Bill, 'title' | 'importIdentity'>, b: Pick<Bill, 'title' | 'importIdentity'>): boolean =>
+  billIdentity(a.title) === billIdentity(b.title) &&
+  (!a.importIdentity || !b.importIdentity || a.importIdentity === b.importIdentity);
 
 function noticeObservedAt(bill: Bill): number | undefined {
   return Number.isSafeInteger(bill.noticeObservedAt) && bill.noticeObservedAt! > 0
@@ -172,7 +177,9 @@ export function mergeImportedBills(existing: Bill[], incoming: Bill[]): Bill[] {
     claimed.add(index);
     const prior = merged[index];
     if (!canRefreshNotice(prior, bill)) continue;
-    const { statedDueDate: _priorDeadline, noticeObservedAt: _priorObservedAt, ...priorFields } = prior;
+    // A bank notice that names the biller is what a reminder made from detected
+    // charges lacked (Bill.logoScope).
+    const { statedDueDate: _priorDeadline, noticeObservedAt: _priorObservedAt, logoScope: _priorScope, ...priorFields } = prior;
     const observedAt = noticeObservedAt(bill) ??
       (bill.statedDueDate === prior.statedDueDate ? noticeObservedAt(prior) : undefined);
     // A manual claim covered the prior expected total. When an accepted bank
@@ -436,7 +443,7 @@ function candidatePayments(
     // stops looking at a bill that says paid, which is the expensive direction
     // of this error. Optional, so a caller with no accounts to hand (tests,
     // the importer) still gets the transfer rule; see ledger.ts.
-    if (!isSpending(t, live, internal) || monthKey(t.date) !== key) continue;
+    if (monthKey(t.date) !== key || !isSpending(t, live, internal)) continue;
     if (t.amountFils < minimumPayment || t.amountFils > bill.amountFils * 1.15) continue;
     // "Account 1849" and "consumer number 1849" can describe one provider's
     // customer, but the same four digits can occur at another provider. Amount

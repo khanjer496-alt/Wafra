@@ -4,6 +4,7 @@ import { openDues } from '@/lib/cards';
 import { getCategory } from '@/lib/categories';
 import { t, tf } from '@/lib/i18n';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
+import { billLogoScope, subscriptionLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 
 import {
   activeSubscriptions,
@@ -18,7 +19,7 @@ import {
 } from '@/lib/subscriptions';
 import type { AppState } from '@/lib/types';
 
-export type OutgoingKind = 'card' | 'bill' | 'subscription';
+type OutgoingKind = 'card' | 'bill' | 'subscription';
 
 export interface Outgoing {
   id: string;
@@ -45,6 +46,8 @@ export interface Outgoing {
   dueId?: string;
   subscription?: Subscription;
   billId?: string;
+  /** From billLogoScope or subscriptionLogoScope; absent means the on-device catalogue only. */
+  logoScope?: MerchantLogoLookup;
 }
 
 type LeavingSoonOptions = {
@@ -125,6 +128,7 @@ export function leavingSoon(
         urgent: daysLeft >= 0 && daysLeft <= 3,
         stale: false,
         billId: bill.id,
+        logoScope: billLogoScope(bill),
       });
     }
   }
@@ -164,6 +168,7 @@ export function leavingSoon(
         urgent: daysLeft >= 0 && daysLeft <= 3,
         stale: false,
         subscription: sub,
+        logoScope: subscriptionLogoScope(sub),
       });
     }
   }

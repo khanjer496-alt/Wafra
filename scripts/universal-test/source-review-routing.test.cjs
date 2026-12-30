@@ -121,27 +121,26 @@ test('history keeps unverified statement debt facts in typed Review without acce
   assert.equal(JSON.stringify(result).includes(statement), false);
 });
 
-test('history keeps an unverified completed repayment in typed Review without an automatic settlement', () => {
-  const result = history(repayment);
-  assert.equal(result.acceptedCount, 0);
-  assert.deepEqual(result.parsed, []);
-  assert.equal(result.reviewCandidates.length, 1);
+// A repayment told as done is added as "Card payment": outside spending and income and marked for checking.
+for (const [source, card] of [
+  [repayment, { last4: '1357', kind: 'credit' }],
+  // The first digits of a card number are nobody's card.
+  [repayment.replace('ending 1357', 'starting with 864275'), null],
+]) test(`history adds an unverified completed repayment as a card payment to check (${card ? 'on its card' : 'on no card'})`, () => {
+  const result = history(source);
+  assert.equal(result.acceptedCount, 1);
+  assert.equal(result.reviewCandidates.length, 0);
   assert.equal(result.ignoredCount, 0);
-  const review = result.reviewCandidates[0];
-  assert.equal(review.kind, 'universal');
-  assert.equal(review.event.decision, 'review');
-  assert.equal(review.event.family, 'card-payment');
-  assert.equal(review.event.status, 'posted');
-  assert.equal(review.event.direction, 'credit');
-  assert.deepEqual(review.event.amount.value, { currency: 'INR', minorUnits: '43010', exponent: 2 });
-  assert.equal(review.event.transactionDate.value, '2026-10-09');
-  assert.deepEqual(review.event.instrument.value, { kind: 'card', last4: '1357' });
-  for (const field of [review.event.amount, review.event.transactionDate, review.event.instrument]) {
-    assert.equal(field.evidence, 'explicit');
-  }
-  assert.equal(review.channel, 'shortcut');
-  assert.equal(Object.hasOwn(review, 'raw'), false);
-  assert.equal(JSON.stringify(result).includes(repayment), false);
+  const [parsed] = result.parsed;
+  assert.equal(parsed.kind, 'transaction');
+  assert.equal(parsed.merchant, 'Card payment');
+  assert.equal(parsed.transferHint, true);
+  assert.ok(parsed.bestEffort);
+  assert.equal(parsed.amountFils, 43010);
+  assert.equal(parsed.currency, 'INR');
+  assert.equal(parsed.date, '2026-10-09');
+  assert.deepEqual(parsed.card, card);
+  assert.equal(JSON.stringify(result).includes(source), false);
 });
 
 for (const source of [statement, repayment]) test('disabled unverified import keeps native obligations out of accepted history', () => {
@@ -153,7 +152,6 @@ for (const source of [
   statement.replace('Total due INR 3280.50', 'Total due USD 3280.50'),
   repayment.replace('received', 'will be received'),
   repayment.replace('received', 'received, but reversed'),
-  repayment.replace('ending 1357', 'starting with 864275'),
 ]) test('history cannot accept unresolved, foreign or non-completed native obligations', () => {
   assert.equal(history(source).acceptedCount, 0);
 });

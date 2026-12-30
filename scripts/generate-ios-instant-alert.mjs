@@ -24,6 +24,10 @@ const PATTERNS = [
   'UNSAFE_TRANSACTION_RE', 'PURCHASE_PREFIX_RE', 'PROMO_FOOTER_RE', 'REFUSE_RE',
   'CREDIT_RE', 'DEBIT_RE', 'AMOUNT_RE', 'UNSAFE_AMOUNT_PREFIX_RE', 'LAST4_RE', 'MERCHANT_RE',
   'PAYMENT_MERCHANT_RE', 'BANK_WORD_RE',
+  // Amounts written with a symbol. UNVERIFIED_SENDER_RE stays on Android: this
+  // reader is given a text, never its sender.
+  'DIRECTION_MARK_RE', 'SPACES_RE', 'SYMBOL_AMOUNT_RE', 'SYMBOL_DEBIT_RE', 'SYMBOL_DEBIT_EU_RE',
+  'SYMBOL_CREDIT_RE', 'SYMBOL_REFUSE_RE', 'SYMBOL_MERCHANT_RE', 'SYMBOL_LAST4_RE',
 ];
 
 const camel = (name) => name.toLowerCase().replace(/_re$/, '')

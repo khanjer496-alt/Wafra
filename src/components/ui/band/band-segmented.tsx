@@ -1,12 +1,18 @@
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import type { BandPalette } from '@/constants/theme';
+import { SpringPressable } from '@/components/ui/spring-pressable';
+import { EASE, Motion, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { tapped } from '@/lib/haptics';
 
-export interface BandSegment<T extends string> {
+const SETTLE = { duration: Motion.tap, easing: Easing.bezier(...EASE) };
+const ONE_LINE = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 } as const;
+
+interface BandSegment<T extends string> {
   value: T;
   label: string;
   accessibilityHint?: string;
@@ -32,21 +38,48 @@ export function BandSegmented<T extends string>({ segments, value, onChange, lab
   testID?: string;
 }) {
   const large = useLargeTextLayout();
+  const { ready, reducedMotion } = useMotionPreference();
+  const animate = ready && !reducedMotion;
+  const previous = useRef(value);
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    const changed = previous.current !== value;
+    previous.current = value;
+    if (!animate) { pulse.value = 0; return; }
+    if (!changed) return;
+    pulse.value = 1;
+    pulse.value = withTiming(0, SETTLE);
+  }, [animate, value, pulse]);
+
+  // Only the rim settles. The solid fill and its label change together, so
+  // even a rapid switch never puts a label over the wrong background.
+  const rim = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+    transform: [{ scaleX: 1 + (large ? 0.012 : 0.025) * pulse.value }, { scaleY: 1 + 0.1 * pulse.value }],
+  }));
   return <View testID={testID} role="tablist" accessibilityRole="tablist" accessibilityLabel={label}
     style={[styles.track, large && styles.stack, { backgroundColor: palette.tile }]}>
     {segments.map((segment) => {
       const active = segment.value === value;
-      return <Pressable key={segment.value} testID={segment.testID} accessibilityRole="tab" accessibilityLabel={segment.label}
+      return <SpringPressable key={segment.value} testID={segment.testID} accessibilityRole="tab" accessibilityLabel={segment.label}
+        tapHaptic={false} scaleTo={1} opacityTo={0.88}
         accessibilityHint={segment.accessibilityHint} accessibilityState={{ selected: active }} aria-selected={active}
         onPress={() => { if (!active) tapped(); onChange(segment.value); }}
         style={[styles.segment, large && styles.segmentLarge]}>
-        {/* The whole 44pt cell is the target; the selected pill is drawn inset within it. */}
-        <View style={[styles.pill, large && styles.pillLarge, { backgroundColor: active ? palette.selected : 'transparent' }]}>
-          <ThemedText type="smallBold" style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
+        {/* The whole 44pt cell is the target; the selected pill is drawn inset within it.
+            Android drops a plain view that draws nothing and, when it gets its fill, makes it again from the
+            changed props alone: without `collapsable` a pill chosen later lost its round corners. */}
+        <View collapsable={false} style={[styles.pill, large && styles.pillLarge, { backgroundColor: active ? palette.selected : 'transparent' }]}>
+          {active && animate && <Animated.View pointerEvents="none" accessible={false}
+            style={[StyleSheet.absoluteFillObject, { borderRadius: large ? 22 : 18, backgroundColor: palette.selected }, rim]} />}
+          {/* Three words side by side: at a larger text size the longest one gives way a little instead of
+              breaking inside itself ("Categorie" over "s"). Stacked, each has the whole width. */}
+          <ThemedText inControl type="smallBold" {...(!large && Platform.OS !== 'web' ? ONE_LINE : undefined)}
+            style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
             {segment.label}
           </ThemedText>
         </View>
-      </Pressable>;
+      </SpringPressable>;
     })}
   </View>;
 }

@@ -72,13 +72,13 @@ export const everydayBandCopyTables = {
     calendarGrid: (period: string) => `الإنفاق اليومي، ${period}`,
     amountLabel: 'المبلغ',
     suggested: 'مقترح',
-    entryType: 'نوع الحركة',
+    entryType: 'نوع العملية',
     merchantLabel: 'التاجر',
     monthlyLimit: 'الحد الشهري',
   },
 };
 
-export type EverydayBandCopy = (typeof everydayBandCopyTables)['en'];
+type EverydayBandCopy = (typeof everydayBandCopyTables)['en'];
 
 export function everydayBandCopy(language: string): EverydayBandCopy {
   return language === 'ar' ? everydayBandCopyTables.ar : everydayBandCopyTables.en;

@@ -1,0 +1,69 @@
+# refunds, reversals, chargebacks: money that comes back
++|GB|GBP|push|Monzo|25.00 GBP|ASOS|You got a £25.00 refund from ASOS
++|GB|GBP|push|Barclays|25.00 GBP|ASOS|ASOS has refunded £25.00 to your card ending 1234.
++|US|USD|push|Chase|45.60 USD|AMAZON|A $45.60 refund from AMAZON was posted to your card ending in 1234.
++|US|USD|push|Capital One|45.60 USD|TARGET|You received a credit of $45.60 from TARGET on card 1234.
++|DE|EUR|push|N26|45.60 EUR|ZALANDO|Zalando hat dir 45,60 € zurückerstattet
++|DE|EUR|push|Sparkasse|45.60 EUR||Gutschrift Kartenzahlung 45,60 € ZALANDO Karte *1234
++|FR|EUR|push|Boursorama|45.60 EUR|ZALANDO|Remboursement de 45,60 € de ZALANDO sur votre carte *1234
++|ES|EUR|push|BBVA|45.60 EUR|ZARA|Devolución de 45,60 € de ZARA en tu tarjeta *1234
++|ES|EUR|push|Santander|45.60 EUR|ZARA|Te han devuelto 45,60 € de tu compra en ZARA
++|IT|EUR|push|Intesa Sanpaolo|45.60 EUR|ZALANDO|Riaccredito di 45,60 € da ZALANDO sulla carta *1234
++|IT|EUR|push|Nexi|45.60 EUR||Storno pagamento di 45,60 € presso ZALANDO carta *1234
++|PT|EUR|push|Millennium bcp|45.60 EUR||Devolução de 45,60 € de WORTEN no cartão *1234
++|BR|BRL|push|Nubank|89.90 BRL||Estorno de R$ 89,90 de AMAZON no cartão final 1234
++|BR|BRL|push|Inter|50.00 BRL||Pix devolvido: você recebeu R$ 50,00 de volta de João
++|MX|MXN|push|BBVA México|450.00 MXN||Devolución por $450.00 de LIVERPOOL a tu tarjeta *1234
++|NL|EUR|push|ING|45.60 EUR|ZALANDO|Terugbetaling van € 45,60 van Zalando op je pas 1234
++|PL|PLN|push|mBank|145.60 PLN|ALLEGRO|Zwrot 145,60 zł z ALLEGRO na kartę *1234
++|CZ|CZK|push|Česká spořitelna|1450.00 CZK||Vrácení platby 1 450,00 Kč od ALZA.CZ na kartu *1234
++|SK|EUR|push|Tatra banka|45.60 EUR||Vrátenie platby 45,60 € ALZA.SK na kartu *1234
++|HU|HUF|push|OTP Bank|12990.00 HUF||Visszatérítés 12 990 Ft EMAG.HU kártya *1234
++|RO|RON|push|BCR|145.60 RON||Rambursare 145,60 RON de la EMAG.RO pe cardul *1234
++|BG|EUR|push|DSK Bank|45.60 EUR||Възстановена сума 45,60 EUR от EMAG.BG по карта *1234
++|GR|EUR|push|Eurobank|45.60 EUR||Επιστροφή χρημάτων 45,60 € από SKROUTZ στην κάρτα *1234
++|TR|TRY|push|Garanti BBVA|450.00 TRY||HEPSIBURADA iade: 450,00 TL 1234 ile biten kartınıza yatırıldı.
++|TR|TRY|push|Akbank|450.00 TRY||1234 ile biten kartınıza TRENDYOL işyerinden 450,00 TL iade yapılmıştır.
++|RU|RUB|push|Т-Банк|1450.00 RUB||Возврат 1 450 ₽ от OZON на карту *1234. Доступно 12 300 ₽
++|RU|RUB|sms|900|1450.00 RUB||MIR-1234 10:15 Возврат покупки 1450р OZON Баланс: 13750р
++|UA|UAH|push|monobank|450.00 UAH||+450.00₴ Скасування. ROZETKA. Баланс 1 650.00₴
++|SE|SEK|push|Swedbank|450.00 SEK||Återbetalning 450,00 kr från ZALANDO till kort *1234
++|NO|NOK|push|DNB|450.00 NOK||Refusjon på 450,00 kr fra ZALANDO til kort *1234
++|DK|DKK|push|Danske Bank|450.00 DKK||Tilbagebetaling på 450,00 kr. fra ZALANDO til kort *1234
++|FI|EUR|push|OP|45.60 EUR||Hyvitys 45,60 € ZALANDO kortille *1234
++|IL|ILS|push|מקס|145.60 ILS||זיכוי בסך 145.60 ₪ מ-ZARA לכרטיס 1234
++|EG|EGP|sms|CIB|450.00 EGP||تم رد مبلغ 450.00 جنيه من جوميا إلى بطاقتك *1234
++|IN|INR|sms|VM-HDFCBK|1450.00 INR|FLIPKART|Refund of Rs.1,450.00 from FLIPKART credited to your HDFC Bank Card XX1234 on 12-OCT-26.
++|IN|INR|sms|AX-ICICIB|1450.00 INR||Dear Customer, reversal of Rs 1,450.00 has been credited to your Acct XX1234 on 12-Oct-26.
++|TH|THB|push|K PLUS|450.00 THB||คืนเงิน 450.00 บาท จาก LAZADA เข้าบัตร *1234
++|VN|VND|push|MoMo|150000.00 VND||Hoàn tiền 150.000đ từ Shopee vào ví của bạn thành công
++|ID|IDR|push|ShopeePay|50000.00 IDR||Refund Rp50.000 dari Shopee telah masuk ke ShopeePay kamu
++|JP|JPY|push|PayPay|1500.00 JPY||Yahoo!ショッピングから1,500円が返金されました
++|KR|KRW|push|신한카드|45600.00 KRW||신한카드(1234) 승인취소 45,600원 쿠팡 10/12 09:14
++|CN|CNY|push|支付宝|45.60 CNY||退款到账：45.60元已退回您的余额 淘宝
++|KE|KES|sms|MPESA|450.00 KES||TJK4AB12CD confirmed. Reversal of transaction TJK3ZZ99AA has been successfully reversed on 12/10/26 at 9:14 AM and Ksh450.00 is credited to your M-PESA account. New M-PESA account balance is Ksh1,684.00.
++|ZA|ZAR|sms|Capitec|89.90 ZAR||Capitec: +R89.90; Refund TAKEALOT; Card *1234; 12/10/2026; Avail R1 324.40
++|AU|AUD|push|CommBank|45.60 AUD||Refund of $45.60 from KMART received to card ending 1234
+# plus and minus, CR and DR, columns
+-|GB|GBP|push|Revolut|12.50 GBP|UBER|-£12.50 Uber
++|GB|GBP|push|Revolut|12.50 GBP||+£12.50 from Alex
+-|DE|EUR|push|comdirect|45.60 EUR|REWE|REWE -45,60 EUR
++|DE|EUR|push|comdirect|1250.00 EUR||Muster GmbH +1.250,00 EUR
+-|CH|CHF|push|Neon|8.40 CHF|COOP|Coop −8.40 CHF
+-|IN|INR|sms|VK-SBIINB|500.00 INR||A/C XX1234 DR Rs.500.00 12-10-26 ATM WDL. Avl Bal Rs.12,300.00
++|IN|INR|sms|VK-SBIINB|15000.00 INR||A/C XX1234 CR Rs.15,000.00 12-10-26 NEFT ACME. Avl Bal Rs.27,300.00
+-|NG|NGN|sms|UBA|2500.00 NGN||Txn: Debit\nAc:2XX..12X\nAmt:NGN 2,500.00\nDes:POS PURCHASE\nDate:12-Oct-2026 09:14\nBal:NGN 12,300.00
++|NG|NGN|sms|UBA|25000.00 NGN||Txn: Credit\nAc:2XX..12X\nAmt:NGN 25,000.00\nDes:TRF FROM ADA OBI\nDate:12-Oct-2026 09:14\nBal:NGN 37,300.00
++|NG|NGN|sms|ZenithBank|25000.00 NGN||Acct:2***1234\nDT:12/10/2026\nNIP/CHINEDU OKAFOR\nCR Amt:25,000.00\nBal:37,300.00
+-|NG|NGN|sms|ZenithBank|2500.00 NGN||Acct:2***1234\nDT:12/10/2026\nPOS/SHOPRITE\nDR Amt:2,500.00\nBal:12,300.00
+-|BD|BDT|sms|DBBL|1500.00 BDT||Your A/C ***1234 debited (ATM) by TK 1,500.00 on 12-10-26. Balance TK 12,300.00
+-|PK|PKR|sms|UBL|1500.00 PKR||Rs. 1,500.00 Debited from A/C ***1234 ATM Cash 12-OCT-26. Avail Bal Rs. 12,300.00
+-|TR|TRY|sms|ISBANK|450.00 TRY||Hesap: 1234 Tutar: -450,00 TL Aciklama: MIGROS Bakiye: 2.300,00 TL
++|TR|TRY|sms|ISBANK|4500.00 TRY||Hesap: 1234 Tutar: +4.500,00 TL Aciklama: EFT AHMET YILMAZ Bakiye: 6.800,00 TL
+-|VN|VND|sms|BIDV|450000.00 VND||TK 1234 tai BIDV -450,000VND vao 09:14 12/10/2026. So du:1,200,000VND. ND: QR CO.OPMART
++|VN|VND|sms|BIDV|4500000.00 VND||TK 1234 tai BIDV +4,500,000VND vao 09:14 12/10/2026. So du:5,700,000VND. ND: LUONG T9
++|VN|VND|sms|VPBank|500000.00 VND||TK 1234 +500,000VND tu BAN QUAN LY TOA NHA. SD 1,700,000VND
+-|UA|UAH|sms|Oschadbank|250.00 UAH||Karta *1234 -250.00UAH ATB 12.10 09:14 Dost: 1200.00UAH
+-|RO|RON|sms|BRD|145.60 RON||Cont *1234 debitat 145,60 RON 12.10.2026 KAUFLAND Sold 1.230,00 RON
+-|IR|IRR|sms|Pasargad|500000.00 IRR||حساب 1234\n-500,000\nمانده 3,400,000\n07/20-09:14
++|IR|IRR|sms|Pasargad|5000000.00 IRR||حساب 1234\n+5,000,000\nمانده 8,400,000\n07/20-09:14

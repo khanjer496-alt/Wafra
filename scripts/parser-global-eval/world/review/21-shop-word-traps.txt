@@ -1,0 +1,100 @@
+# shops whose name is a word the reader uses for something else: real payments, nothing should be lost, cut or changed
+-|GB|GBP|push|Monzo|89.00 GBP|New Balance|You spent £89.00 at New Balance
+-|GB|GBP|push|Barclays|89.00 GBP|New Balance|£89.00 at NEW BALANCE on your card ending 1234
+-|GB|GBP|push|Revolut|89.00 GBP|New Balance|[New Balance] £89.00
+-|US|USD|push|Chase|89.00 USD|New Balance|You made an $89.00 transaction with NEW BALANCE. Card ending 1234
+-|US|USD|sms|24273|89.00 USD|New Balance|Chase: You made an $89.00 transaction with NEW BALANCE on Oct 12, 2026 at 11:50 AM ET with card ending in 1234.
+-|FR|EUR|push|BNP Paribas|89.00 EUR|New Balance|Paiement de 89,00 € chez NEW BALANCE avec votre carte *1234
+-|DE|EUR|push|N26|89.00 EUR|New Balance|[New Balance] -89,00 €
+-|KR|KRW|push|신한카드|89000 KRW|뉴발란스|신한카드(1234)승인 89,000원(일시불)10/12 11:50 뉴발란스
+-|PL|PLN|push|mBank|145.60 PLN|Reserved|Zapłaciłeś kartą *1234 145,60 zł w RESERVED
+-|PL|PLN|push|Revolut|145.60 PLN|Reserved|[Reserved] Zapłacono 145,60 zł
+-|PL|PLN|push|PKO BP|145.60 PLN|Reserved|Płatność kartą 145,60 PLN RESERVED WARSZAWA. Karta *1234
+-|CZ|CZK|push|Air Bank|899.00 CZK|Reserved|Platba kartou *1234: 899 Kč RESERVED
+-|GB|GBP|push|HSBC UK|45.60 GBP|Reserved|£45.60 spent at RESERVED on your card ending 1234
+-|HU|HUF|push|OTP Bank|8990 HUF|Reserved|Kártyás vásárlás: 8 990 Ft RESERVED kártya *1234
+-|GB|GBP|push|Monzo|45.60 GBP|World Duty Free|You spent £45.60 at World Duty Free
+-|GB|GBP|push|Barclays|45.60 GBP|Duty Free|£45.60 at WORLD DUTY FREE on your card ending 1234
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|Duty Free|*1234 kartınızla ATU DUTY FREE'den 450,00 TL harcama yaptınız
+-|FR|EUR|push|BNP Paribas|19.99 EUR|Free Mobile|Prélèvement de 19,99 € par FREE MOBILE
+-|FR|EUR|push|Boursorama|29.99 EUR|Free|Prélèvement FREE TELECOM 29,99 € compte *1234
+-|FR|EUR|push|Revolut|19.99 EUR|Free|[Free Mobile] Payé 19,99 €
+-|CA|CAD|push|TD|45.60 CAD|No Frills|You spent $45.60 at NO FRILLS with card *1234
+-|CA|CAD|push|RBC|45.60 CAD|Save-On-Foods|A purchase of $45.60 was made at SAVE-ON-FOODS on your card *1234
+-|CA|CAD|push|Scotiabank|12.50 CAD|Dollarama|$12.50 at DOLLARAMA 1234 on card *5678
+-|US|USD|push|Bank of America|12.50 USD|Family Dollar|Purchase at FAMILY DOLLAR 1234 $12.50 on card 5678
+-|US|USD|push|Capital One|12.50 USD|Dollar General|$12.50 at DOLLAR GENERAL 5678 on card 1234
+-|US|USD|push|Chase|45.60 USD|Discount Tire|You made a $45.60 transaction with DISCOUNT TIRE. Card ending 1234
+-|US|USD|push|Citi|89.00 USD|H&R Block|$89.00 at H&R BLOCK on card 1234
+-|US|USD|push|Wells Fargo|45.60 USD|Stop & Shop|$45.60 purchase at STOP & SHOP with card 1234
+-|US|USD|push|Chase|12.50 USD|ChargePoint|You made a $12.50 transaction with CHARGEPOINT. Card ending 1234
+-|US|USD|push|Chase|45.60 USD|Total Wine|You made a $45.60 transaction with TOTAL WINE. Card ending 1234
+-|US|USD|push|Capital One|23.40 USD|Dim Sum|$23.40 at DIM SUM PALACE on card 1234
+-|US|USD|push|Discover|45.60 USD|Pay Less|$45.60 at PAY LESS SUPERMARKET on card 1234
+-|US|USD|push|Chase|14.20 USD|Which Wich|You made a $14.20 transaction with WHICH WICH. Card ending 1234
+-|US|USD|push|Apple Wallet|14.20 USD|Free People|[Free People] $14.20
+-|US|USD|push|Chase|89.00 USD|Free People|You made an $89.00 transaction with FREE PEOPLE. Card ending 1234
+-|US|USD|push|Chase|45.60 USD|Forever 21|You made a $45.60 transaction with FOREVER 21. Card ending 1234
+-|US|USD|push|Chase|45.60 USD|Five Below|$45.60 at FIVE BELOW 512 on card 1234
+-|US|USD|push|Chase|9.99 USD|99 Cents|$9.99 at 99 CENTS ONLY STORES on card 1234
+-|GB|GBP|push|Monzo|4.50 GBP|Card Factory|You spent £4.50 at Card Factory
+-|GB|GBP|push|Lloyds Bank|3.00 GBP|Poundland|£3.00 at POUNDLAND 1234 on your card ending 5678
+-|GB|GBP|push|Monzo|45.60 GBP|Next|You spent £45.60 at Next
+-|GB|GBP|push|HSBC UK|45.60 GBP|Next|£45.60 paid to NEXT RETAIL from card *1234
+-|GB|GBP|push|Monzo|23.40 GBP|Bill's|You spent £23.40 at Bill's
+-|GB|GBP|push|Barclays|23.40 GBP|Bills|£23.40 at BILLS RESTAURANT on your card ending 1234
+-|GB|GBP|push|Monzo|30.00 GBP|Cash Converters|You spent £30.00 at Cash Converters
+-|GB|GBP|push|Santander UK|12.00 GBP|Codebreakers|£12.00 at CODEBREAKERS on card ending 1234
+-|BR|BRL|push|Nubank|45.60 BRL|Pague Menos|Compra de R$ 45,60 APROVADA em PAGUE MENOS para o cartão com final 1234.
+-|BR|BRL|push|Itaú|45.60 BRL|Pague Menos|Compra aprovada no seu cartão final 1234 - PAGUE MENOS valor R$ 45,60 em 12/10, às 11h50.
+-|BR|BRL|push|Bradesco|299.00 BRL|Ponto Frio|Compra de R$ 299,00 em PONTO FRIO no cartão final 1234
+-|BR|BRL|push|Nubank|45.60 BRL|Extra|Compra de R$ 45,60 APROVADA em EXTRA para o cartão com final 1234.
+-|BR|BRL|push|Santander|45.60 BRL|Bompreço|Compra de R$ 45,60 no BOMPREÇO com cartão final 1234
+-|MX|MXN|push|BBVA México|245.00 MXN|Farmacias del Ahorro|Compra por $245.00 en FARMACIAS DEL AHORRO con tu tarjeta *1234
+-|MX|MXN|sms|BBVA|245.00 MXN|Farmacias del Ahorro|BBVA: Compra por $245.00 en FARMACIAS DEL AHORRO con tarjeta *1234 el 12/10/2026 11:50
+-|MX|MXN|push|Santander|45.60 MXN|Tiendas 3B|Compra por $45.60 en TIENDAS 3B 1234 con tu tarjeta *5678
+-|ES|EUR|push|BBVA|45.60 EUR|Ahorramas|Compra de 45,60 € en AHORRAMAS con tu tarjeta *1234
+-|ES|EUR|push|Santander|12.50 EUR|Dia|Compra de 12,50 € en DIA con tu tarjeta *1234
+-|IT|EUR|push|Intesa Sanpaolo|45.60 EUR|Due Fratelli|Pagamento di 45,60 € presso DUE FRATELLI con carta *1234
+-|IT|EUR|push|UniCredit|45.60 EUR|Eurospin|Pagamento 45,60 € EUROSPIN carta *1234
+-|IT|EUR|push|Fineco|12.50 EUR|Enjoy|Pagamento 12,50 € ENJOY carta *1234
+-|FR|EUR|push|Revolut|12.50 EUR|Vinci|[Vinci Autoroutes] Payé 12,50 €
+-|FR|EUR|push|BNP Paribas|12.50 EUR|Vinci|Paiement de 12,50 € chez VINCI AUTOROUTES avec votre carte *1234
+-|FR|EUR|push|LCL|45.60 EUR|Point P|Paiement de 45,60 € chez POINT P avec votre carte *1234
+-|FR|EUR|push|Boursorama|45.60 EUR|Bon Marché|Paiement de 45,60 € au BON MARCHE avec votre carte *1234
+-|SG|SGD|push|YouTrip|12.50 SGD|Grab|[Grab] S$12.50
+-|SG|SGD|push|DBS|12.50 SGD|Grab|S$12.50 paid to GRAB with card *1234
+-|SG|SGD|push|Revolut|12.50 SGD|Grab|Grab S$12.50
+-|CH|CHF|push|UBS|4.50 CHF|Valora|Valora CHF 4.50 Karte *1234
+-|CH|CHF|push|Neon|4.50 CHF|Valora|[Valora] CHF 4.50
+-|ID|IDR|sms|BCA|45600 IDR|Alfamart|Nilai transaksi Rp45.600 di ALFAMART berhasil
+-|ID|IDR|push|BCA|45600 IDR|Alfamart|Nilai transaksi: Rp45.600. Merchant: ALFAMART. Kartu *1234
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|Migros|Bonus kartınızla MIGROS'tan 450,00 TL harcama yaptınız
+-|TR|TRY|sms|GARANTI|450.00 TRY|Migros|1234 ile biten Bonus kartinizla MIGROS'tan 450,00 TL harcama yapildi. B001
+-|TR|TRY|push|İş Bankası|450.00 TRY|Migros|Maximum kartınızla MIGROS işyerinden 450,00 TL alışveriş yaptınız
+-|TR|TRY|push|Yapı Kredi|450.00 TRY|Şok|*1234 World kartınızla ŞOK MARKET'ten 450,00 TL harcama yapıldı
+-|NO|NOK|push|DNB|456.00 NOK|Bonus|Varekjøp 456,00 kr BONUS kort *1234
+-|IS|ISK|push|Íslandsbanki|4560 ISK|Bónus|Kortafærsla 4.560 kr. BÓNUS kort *1234
+-|SE|SEK|push|Swedbank|456.00 SEK|Dollarstore|Kortköp 456,00 kr DOLLARSTORE kort *1234
+-|SE|SEK|push|Nordea|456.00 SEK|Dollarstore|DOLLARSTORE 456,00 kr kort *1234
+-|DE|EUR|push|Sparkasse|45.60 EUR|Real|Kartenzahlung 45,60 € bei REAL mit Karte *1234
+-|DE|EUR|push|DKB|45.60 EUR|Morgenstern|Du hast 45,60 € bei MORGENSTERN mit Karte *1234 bezahlt
+-|DE|EUR|push|ING|45.60 EUR|Euronics|Kartenzahlung 45,60 € EURONICS Karte *1234
+-|JP|JPY|push|楽天カード|1100 JPY|100円ショップ|ご利用 1,100円 100円ショップダイソー カード*1234
+-|JP|JPY|push|PayPay|1100 JPY|ダイソー|ダイソー 100円ショップで1,100円支払いました
+-|PE|PEN|push|BCP|45.60 PEN|Wong|Realizaste un consumo de S/ 45.60 en WONG con tu tarjeta *1234
+-|PE|PEN|push|Interbank|45.60 PEN|Sol y Mar|Consumo de S/ 45.60 en SOL Y MAR con tu tarjeta *1234
+-|IN|INR|push|HDFC Bank|450.00 INR|Reliance Smart|Rs.450.00 spent on HDFC Bank Card XX1234 at RELIANCE SMART POINT on 12-10-26
+-|IN|INR|sms|AX-ICICIB|450.00 INR|Credit|INR 450.00 spent on ICICI Bank Card XX1234 on 12-Oct-26 at CREDITMANTRI. Avl Lmt: INR 45,000.00
+-|ZA|ZAR|push|FNB|450.00 ZAR|Pick n Pay|R450.00 paid from cheq a/c..1234 using card..5678 @ Pick n Pay. 12Oct 11:50
+-|ZA|ZAR|push|Capitec|450.00 ZAR|Boxer|You paid R450.00 at BOXER SUPERSTORES with card *1234
+-|AU|AUD|push|CommBank|45.60 AUD|Reject Shop|$45.60 at THE REJECT SHOP on card 1234
+-|AU|AUD|push|NAB|45.60 AUD|Reject Shop|You spent $45.60 at THE REJECT SHOP with card *1234
+-|AU|AUD|push|Westpac|45.60 AUD|Priceline|$45.60 at PRICELINE PHARMACY on card 1234
+-|NZ|NZD|push|ANZ|45.60 NZD|Pak'nSave|You spent $45.60 at PAK'NSAVE with card *1234
+-|NL|EUR|push|ING|45.60 EUR|Kruidvat|Betaald € 45,60 bij KRUIDVAT 1234 met pas *5678
+-|AR|ARS|push|Mercado Pago|4500.00 ARS|Día|Pagaste $4.500,00 en DIA
+-|EG|EGP|push|CIB|450.00 EGP|كارفور|تم خصم 450.00 جنيه من بطاقتك *1234 لدى كارفور
+-|RU|RUB|push|СберБанк|450.00 RUB|Бонус|Покупка 450 ₽ БОНУС МАРКЕТ карта *1234
+-|RU|RUB|push|Т-Банк|450.00 RUB|Верный|Покупка на 450 ₽ в Верный. Карта *1234
+-|UA|UAH|push|monobank|450.00 UAH|Аврора|450.00₴ Аврора\nБаланс 1 200.00₴

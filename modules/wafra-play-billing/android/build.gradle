@@ -17,6 +17,9 @@ android {
 dependencies {
   // Match the billing API already used by the shipped Superwall integration.
   implementation 'com.android.billingclient:billing:8.0.0'
+  // Match expo-superwall. A fresh Play quote must also be purchasable when
+  // its string-ID lookup cached a missing product.
+  implementation 'com.superwall.sdk:superwall-android:2.7.24'
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20250517'
 }

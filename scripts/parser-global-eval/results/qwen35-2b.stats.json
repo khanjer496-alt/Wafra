@@ -1,0 +1,13 @@
+{
+ "model": "Qwen3.5-2B-Q4_K_M.gguf",
+ "model_mb": 1280.8,
+ "sets": {
+  "global": {
+   "n": 176,
+   "failures": 0,
+   "p50_ms": 2707.3,
+   "p95_ms": 5429.4
+  }
+ },
+ "peak_rss_mb": 1416.9
+}

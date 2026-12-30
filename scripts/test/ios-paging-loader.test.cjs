@@ -8,6 +8,7 @@ const coordinator = load(path.join(__dirname, '../../src/lib/ios-history-import.
   '@/lib/alert-review-tray': require('./build/alert-review-tray.js'),
   '@/lib/launch-alert-parser': require('./build/launch-alert-parser.js'),
   '@/lib/historical-import': require('./build/historical-import.js'),
+  '@/lib/format-library-runtime': require('./build/format-library-runtime.js'),
 });
 const records = Array.from({ length: 10001 }, (_, i) => JSON.stringify({
   v: 1, id: i.toString(16).padStart(64, '0'),

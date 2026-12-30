@@ -47,7 +47,8 @@ import {
   subscribeIosCaptureStatusRefresh,
 } from '@/lib/capture';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
-import { installAndroidLiveCaptureLedger } from '@/lib/android-live-background';
+import { androidUsagePath, countingCaptureLedger, iosLiveUsagePath } from '@/lib/usage-counts';
+import { installAndroidLiveCaptureLedger } from '@/lib/android-live-background-api';
 import { syncIosNativeParserContext } from '@/lib/ios-native-parser-context';
 import {
   androidNotificationCaptureEnabled,
@@ -79,6 +80,8 @@ import { historyStatusOnly } from '@/lib/store-selection';
 import { isCaptureTimestamp } from '@/lib/ios-capture-health';
 import { loadIosMessageSetupProgress } from '@/lib/ios-message-onboarding';
 import { createInboxRefreshScheduler } from '@/lib/inbox-refresh-scheduler';
+import { runAfterFirstFrames } from '@/lib/after-first-frames';
+import { createDeferredScan } from '@/lib/deferred-scan';
 import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
 import { historyImportIncomplete } from '@/lib/history-import';
 import type { AppState, IosCaptureWarningState } from '@/lib/types';
@@ -587,6 +590,7 @@ export function useAutoImport(
     hydrated: s.hydrated, onboarded: s.onboarded, captureOptOut: s.captureOptOut,
     androidCaptureSources: s.androidCaptureSources, historyImport: historyStatusOnly(s.historyImport),
     pro: s.pro, founderPro: s.founderPro, complimentaryIssuedAt: s.complimentaryIssuedAt, trialStartTs: s.trialStartTs,
+    proProductId: s.proProductId, proConfirmedAt: s.proConfirmedAt,
     // Read only by the effects that return early unless watchForeground (a
     // constant per caller), so other callers do not follow every import page.
     lastScanTs: watchForeground ? s.lastScanTs : 0,
@@ -616,6 +620,8 @@ export function useAutoImport(
     recordIosCaptureWarning,
     clearIosCaptureWarning,
     postLinkedApplePay,
+    recordUsageCounts,
+    setPro,
   } = useStoreActions();
   // Linked Wallet cards post on their own; the title matches Review's default.
   const postLinkedApplePayForCapture = useCallback(
@@ -624,19 +630,24 @@ export function useAutoImport(
     [postLinkedApplePay],
   );
   const reminderInputsObserved = useRef(false);
-  const captureLedger = useMemo<CaptureLedgerAdapter>(() => ({
+  // Anonymous usage counts ride on the capture ledger (usage-counts.ts).
+  const captureLedger = useMemo<CaptureLedgerAdapter>(() => countingCaptureLedger({
     getState: getStateSnapshot,
     getStateGeneration,
     importBatch,
     stageReviewAlerts,
     ensureDurable,
     setMarket,
-  }), [
+    // For an Android wake that asked Google Play while this owner is mounted.
+    setPro,
+  }, Platform.OS === 'android' ? androidUsagePath : iosLiveUsagePath, recordUsageCounts), [
     ensureDurable,
     getStateGeneration,
     getStateSnapshot,
     importBatch,
+    recordUsageCounts,
     setMarket,
+    setPro,
     stageReviewAlerts,
   ]);
   const captureExecutor = useMemo(
@@ -838,11 +849,13 @@ export function useAutoImport(
     (): Promise<void> => statusRefresh.request(),
     [statusRefresh],
   );
+  // Each time Google Play confirms the plan the window's end moves, even though
+  // `pro` itself did not change; the listener has to hear of it.
   useEffect(() => {
     if (Platform.OS !== 'android' || !state.hydrated) return;
     void syncAndroidNotificationAdmission(getStateSnapshot()).catch(() => {});
   }, [entitlementActive, getStateSnapshot, state.captureOptOut, state.complimentaryIssuedAt, state.hydrated,
-    state.onboarded, syncAndroidNotificationAdmission]);
+    state.onboarded, state.proConfirmedAt, state.proProductId, syncAndroidNotificationAdmission]);
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !watchForeground || androidNotificationAccessPromptShown) return;
@@ -1070,16 +1083,17 @@ export function useAutoImport(
       if (historyRunning && Platform.OS !== 'android') {
         return 'history-import-running';
       }
+      // The OS may still report READ_SMS as granted after the user opted out
+      // inside Wafra. Stop before even asking the native permission module;
+      // the explicit capture-card action is what turns this preference back
+      // on. Before the paywall too: someone who adds by hand only pulled to
+      // refresh, and has no tracking to pay for.
+      if (state.captureOptOut) return 'unavailable';
       // Hard paywall: tracking pauses when the trial ends without Pro.
       if (!isProActive(state)) {
         if (interactive) router.push('/pro');
         return 'not-pro';
       }
-      // The OS may still report READ_SMS as granted after the user opted out
-      // inside Wafra. Stop before even asking the native permission module;
-      // the explicit capture-card action is what turns this preference back
-      // on.
-      if (state.captureOptOut) return 'unavailable';
       if (!isCaptureAvailable()) return 'unavailable';
       const smsSourceEnabled = Platform.OS !== 'android' || androidSmsCaptureEnabled(state);
       const notificationSourceEnabled = Platform.OS === 'android' && androidNotificationCaptureEnabled(state);
@@ -1664,9 +1678,10 @@ export function useAutoImport(
      *
      * Erasing resets the ledger to EMPTY_STATE, whose watermark is 0, and the
      * inbox is the source of truth — a reinstall rebuilds from it, so an
-     * erase has to as well. But nothing was making that rebuild happen. Home
-     * is a tab, so it stays mounted while the user is in Settings and never
-     * remounts; the effect's old deps (`hydrated`, `watchForeground`) do not
+     * erase has to as well. But nothing was making that rebuild happen. This
+     * effect runs only in the tab shell's CaptureOwner (watchForeground), which
+     * stays mounted and is never frozen while the user is in Settings, so it
+     * never remounts either; the effect's old deps (`hydrated`, `watchForeground`) do not
      * move when a ledger is wiped, so it never re-ran; and the one remaining
      * trigger, the resume listener, hit the 30s throttle that an erase does
      * not clear. The user came back to a permanently empty Home.
@@ -1685,6 +1700,14 @@ export function useAutoImport(
     // real scan even if another scan happened less than 30 seconds earlier.
     let initialScanTimer: ReturnType<typeof setTimeout> | null = null;
     let initialScanCancelled = false;
+    // iPhone: the launch scan and every return to `active` used to run at once,
+    // on top of Home's first frames. They now wait for real frames and the
+    // foreground lease like Android's grace does, coalesced so the scan still
+    // runs once after the last request. Live capture signals (onQueueChanged)
+    // are NOT deferred.
+    const iosScan = Platform.OS === 'ios'
+      ? createDeferredScan((run) => runAfterFirstFrames(run), () => scan())
+      : null;
     if (!state.captureOptOut && entitlementActive) {
       const force = state.lastScanTs <= 0 || captureJustEnabled || entitlementJustActivated;
       if (Platform.OS === 'android') {
@@ -1693,6 +1716,8 @@ export function useAutoImport(
             if (!initialScanCancelled && RNAppState.currentState === 'active') scan(force);
           });
         }, ANDROID_INITIAL_SCAN_GRACE_MS);
+      } else if (iosScan) {
+        iosScan.request();
       } else {
         scan(force);
       }
@@ -1717,11 +1742,14 @@ export function useAutoImport(
     }
 
     const sub = RNAppState.addEventListener('change', (next) => {
-      if (next === 'active' && Platform.OS !== 'android') scan();
+      if (next !== 'active') return;
+      if (iosScan) iosScan.request();
+      else if (Platform.OS !== 'android') scan();
     });
     return () => {
       initialScanCancelled = true;
       if (initialScanTimer !== null) clearTimeout(initialScanTimer);
+      iosScan?.cancel();
       sub.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

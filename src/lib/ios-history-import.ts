@@ -1,13 +1,19 @@
+import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import type { CategoryId } from '@/lib/types';
-import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert,
-  isMoneyMovementReview, type ReviewEntry } from '@/lib/alert-review-tray';
-import { createLaunchAlertSession } from '@/lib/launch-alert-parser';
+import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert, prepareUniversalReviewAlert,
+  requiresReviewRetention, reviewReceiptReleasesPage, settleReviewStage, type ReviewStageReceipt, type ReviewEntry } from '@/lib/alert-review-tray';
+import { createLaunchAlertSession, hasBankAlertMoneyHint } from '@/lib/launch-alert-parser';
+import { createConfirmedLayoutSession, type LayoutSource } from '@/lib/confirmed-layout-session';
+import type { ParsedSms } from '@/lib/sms-parser';
 import { MAX_HISTORICAL_RECORDS, parseHistoricalMessageRecords, type HistoricalMessageRecord } from '@/lib/historical-import';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
-import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
+import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode } from '@/lib/markets';
 import { inspectSourceFreeRefusedAlert } from '@/lib/auto-import';
 import { prepareAiEnrichedLocalReview } from '@/lib/local-message-record';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
@@ -28,7 +34,9 @@ export type IosHistoryImportErrorCode =
   | 'record-count-mismatch'
   | 'cancelled'
   | 'native-failure'
-  | 'cleanup-failed';
+  | 'cleanup-failed'
+  | 'review-capacity'
+  | 'review-expired';
 
 const ERROR_MESSAGES: Record<IosHistoryImportErrorCode, string> = {
   'invalid-session': 'The history session identifier is invalid.',
@@ -41,6 +49,8 @@ const ERROR_MESSAGES: Record<IosHistoryImportErrorCode, string> = {
   cancelled: 'The history import was cancelled.',
   'native-failure': 'The history session could not be loaded.',
   'cleanup-failed': 'The history session could not be discarded.',
+  'review-capacity': 'History is waiting for Review space. The source session is retained.',
+  'review-expired': 'Some Review evidence expired; History has not been completed.',
 };
 
 export class IosHistoryImportError extends Error {
@@ -71,12 +81,11 @@ export interface LoadedIosHistorySession {
   parsed: ScannedSms[];
   reviewCandidates: ReviewEntry[];
   declined: DeclinedSms[];
+  /** Re-read bounded chunks at the final discard barrier; no extra payload queue. */
+  verifyReviewRetention?: () => Promise<void>;
 }
 
-export interface IosHistoryReviewStageReceipt {
-  admitted: number;
-  durable: Promise<void>;
-}
+export type IosHistoryReviewStageReceipt = ReviewStageReceipt;
 
 /**
  * Bound a History import's review candidates (sorted oldest first) to the
@@ -91,7 +100,7 @@ export function boundHistoryReviewCandidates(candidates: readonly ReviewEntry[])
   const trimmed = new Set<ReviewEntry>();
   for (const item of candidates) {
     if (overflow <= 0) break;
-    if (!isMoneyMovementReview(item)) {
+    if (!requiresReviewRetention(item)) {
       trimmed.add(item);
       overflow -= 1;
     }
@@ -99,19 +108,33 @@ export function boundHistoryReviewCandidates(candidates: readonly ReviewEntry[])
   return candidates.filter((item) => !trimmed.has(item));
 }
 
-/** Persist source-free review rows before their protected Message source can be discarded. */
+/**
+ * Persist source-free review rows before their protected Message source can be
+ * discarded. The native History session stays until every row is settled, so
+ * this caller holds its source and stages with strict 'hold-source' admission.
+ */
 export async function persistIosHistoryReviewCandidates(
   items: ReviewEntry[],
-  stage: (items: ReviewEntry[]) => IosHistoryReviewStageReceipt,
+  stage: (items: ReviewEntry[], qualifications?: undefined, bindings?: undefined,
+    mode?: 'hold-source') => IosHistoryReviewStageReceipt,
 ): Promise<number> {
   if (items.length === 0) return 0;
-  const receipt = stage(items);
+  const receipt = stage(items, undefined, undefined, 'hold-source');
   if (!Number.isSafeInteger(receipt.admitted) ||
     receipt.admitted < 0 || receipt.admitted > items.length ||
     !(receipt.durable instanceof Promise)) {
     throw new IosHistoryImportError('native-failure');
   }
-  await receipt.durable;
+  const outcomes = await settleReviewStage(items, receipt);
+  const required = items.filter(requiresReviewRetention);
+  for (const item of required) {
+    const result = outcomes.find(entry => entry.sourceKey === canonicalCaptureSourceKey(item.sourceKey, item.observedAt));
+    // Expired is a terminal, counted loss (its tombstone); History continues.
+    // Refused can never be admitted, so it must not stop History either.
+    if (!result || !reviewReceiptReleasesPage(result.outcome)) {
+      throw new IosHistoryImportError('review-capacity');
+    }
+  }
   return receipt.admitted;
 }
 
@@ -208,7 +231,14 @@ export async function loadIosHistorySession(input: {
   now?: Date;
   aiReview?: AiAlertReviewOptions & { maxInferences?: number };
   privateFormatReview?: PrivateAlertFormatSessionOptions;
+  /** Review sources already pending or answered: a taught format never auto-adds them. */
+  knownReviewSourceKeys?: readonly string[];
   cancelled?: () => boolean;
+  /** Stage at most one native chunk at a time; a hold leaves the original session intact. */
+  stageReviews?: (items: ReviewEntry[], qualifications?: undefined, bindings?: undefined,
+    mode?: 'hold-source') => ReviewStageReceipt;
+  /** Internal final-barrier pass: do not duplicate parsed/declined projection arrays. */
+  reviewValidationOnly?: boolean;
 }): Promise<LoadedIosHistorySession> {
   validateSessionId(input.sessionId);
 
@@ -225,11 +255,24 @@ export async function loadIosHistorySession(input: {
     requireActive();
     const aiReview = createAiAlertReviewSession({ ...input.aiReview, cancelled });
     const privateFormats = createPrivateAlertFormatSession({ ...input.privateFormatReview, cancelled });
+    // What the person confirmed in Review about messages worded like one of these comes before every rule.
+    const layouts = createConfirmedLayoutSession(launchSession, { enabled: input.privateFormatReview?.enabled !== false, cancelled });
+    // Balance-chain template induction: notes every bank message of this
+    // import and learns at the end; past messages are never auto-added by it.
+    // Advisory: if it cannot start, the import runs exactly as before.
+    let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
+    try {
+      induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
+        currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+    } catch {
+      induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null, settlements: [], resolved: [], contradicted: [] }) };
+    }
     const parsed: ScannedSms[] = [];
     const reviewCandidates: ReviewEntry[] = [];
     const declined: DeclinedSms[] = [];
     let readRecords = 0;
     let ignored = 0;
+    let stagedReviews = 0;
 
     for (let offset = 0; offset < descriptor.chunkIndices.length; offset += 1) {
       const chunkIndex = descriptor.chunkIndices[offset];
@@ -254,44 +297,128 @@ export async function loadIosHistorySession(input: {
       }
       // Decode source only after the existing decoder has validated this
       // entire chunk, including duplicate IDs. Never retain a raw-record map.
+      const bookedById = new Map(part.parsed.flatMap(row => row.sourceEventId && row.kind === 'transaction' ? [[row.sourceEventId, row] as const] : []));
       const completedIds = new Set([
         ...part.parsed.flatMap(row => row.sourceEventId ?? []),
         ...part.declined.flatMap(row => row.sourceEventId ?? []),
       ]);
+      const refusedIds = new Set(part.declined.flatMap(row => row.sourceEventId ?? []));
       const reviewsBySource = new Map(part.reviewCandidates.map((item, index) => [item.sourceKey, index]));
+      // Review questions a taught format answered: they become ledger rows.
+      const postedReviews = new Set<number>();
+      const knownReviewSources = new Set((input.knownReviewSourceKeys ?? []).map((key) => canonicalCaptureSourceKey(key)));
       for (let index = 0; index < records.length; index += 1) {
         let record: HistoricalMessageRecord | null = null;
         try {
           record = JSON.parse(records[index]) as HistoricalMessageRecord;
-          if (completedIds.has(record.id)) continue;
+          try {
+            if (typeof record.text === 'string' && hasBankAlertMoneyHint(record.text)) {
+              const booked = bookedById.get(record.id);
+              const at = Date.parse(record.receivedAt);
+              induction.note({ source: record.text, observedAt: at,
+                sender: typeof record.sender === 'string' && record.sender.length <= 80 ? record.sender.trim() || null : null,
+                label: booked && booked.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
+                  ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' : 'debit' } : null });
+            }
+          } catch { /* evidence is advisory */ }
           const identity = appleMessageReviewIdentity(record.id);
           if (!identity) continue;
           const reviewIndex = reviewsBySource.get(identity.sourceKey);
           const existing = reviewIndex === undefined ? undefined : part.reviewCandidates[reviewIndex];
-          if (existing && (!isUniversalReviewAlert(existing) || !canEnrichPrivateFormatReview(existing.event))) continue;
           // Match the decoder's fail-open omission of unsafe optional sender
           // metadata; such a sender never becomes a model routing hint.
           const sender = typeof record.sender === 'string' && record.sender.length > 0 && record.sender.length <= 80 &&
             !/[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u.test(record.sender)
             ? record.sender.trim() : '';
           const observedAt = Date.parse(record.receivedAt);
+          const id = record.id;
+          const rowOf = ({ raw: _raw, ...structured }: ParsedSms): ScannedSms => {
+            const day = new Date(observedAt);
+            return { ...structured, date: structured.date ?? [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-'),
+              smsTs: observedAt, channel: 'inbox', sourceEventId: id };
+          };
+          // A message the person already answered in Review, or one still waiting there, keeps that answer.
+          const answered = knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt));
+          const told: LayoutSource = { source: record.text, sender, observedAt, author: sender ? { kind: 'text', sender } : { kind: 'unsigned' } };
+          const confirmed = answered || refusedIds.has(id) ? null : await layouts.read(told);
+          requireActive();
+          if (confirmed && !await induction.vetoes(record.text, sender || null, observedAt).catch(() => true)) {
+            const booked = part.parsed.findIndex((row) => row.sourceEventId === id);
+            if (booked >= 0) part.parsed[booked] = rowOf(confirmed);
+            else part.parsed.push(rowOf(confirmed));
+            if (reviewIndex !== undefined) postedReviews.add(reviewIndex);
+            else if (booked < 0) part.ignoredCount -= 1;
+            continue;
+          }
+          requireActive();
+          if (completedIds.has(id)) continue;
+          // A question keeps the layout of its message, so that the answer can teach it.
+          const withLayout = async (item: ReviewEntry): Promise<ReviewEntry> => {
+            const layout = isUniversalReviewAlert(item) ? await layouts.draft(told) : null;
+            return layout ? { ...item, layout } as ReviewEntry : item;
+          };
+          const incomplete = !!existing && isUniversalReviewAlert(existing) &&
+            (canEnrichPrivateFormatReview(existing.event) || isIncompleteReviewEvent(existing.event));
+          if (existing && !incomplete) {
+            part.reviewCandidates[reviewIndex!] = await withLayout(existing);
+            continue;
+          }
+          // Only an unrecognized message earns the (expensive) model; a
+          // non-financial one may still be a Possible transaction below.
+          let unrecognized = true;
           if (!existing) {
             const refusal = inspectSourceFreeRefusedAlert({ source: record.text, sender,
               observedAt, channel: 'inbox', session: launchSession });
-            if (refusal.kind !== 'ignored' || refusal.reason !== 'unrecognized') continue;
+            if (refusal.kind !== 'ignored' || refusal.reason === 'promotion') continue;
+            unrecognized = refusal.reason === 'unrecognized';
           }
           requireActive();
           const formatContext = { country: getActiveCountry(), dateOrder: activeCountryDateOrder(),
             routedMarket: detectLaunchMarketFromAlert(record.text, sender) ?? detectLaunchMarketFromSender(sender) };
           const match = await privateFormats.read(record.text, sender, observedAt, formatContext);
           requireActive();
-          const learned = match ? privateAlertFormatReviewEvent(record.text, sender, observedAt, match, formatContext) : null;
-          const aiStillEligible = !existing || (isUniversalReviewAlert(existing) && existing.event.family === 'unknown');
+          // "Teach once": an exact match of a format the person taught is added,
+          // marked "Auto-added — check". Never a model reading.
+          let posting = match?.autoAdd
+            ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
+            : null;
+          // Balances that contradict this template keep it in Review.
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) {
+            posting = null;
+            noteFormatLibraryContradiction(match?.templateId);
+          }
+          // iPhone capture does not yet carry "Checking" outcomes back to the ledger: a
+          // little-proven library pattern waits in Review here instead.
+          if (posting && match?.checking === true) posting = null;
+          requireActive();
+          if (posting && !answered) {
+            part.parsed.push(rowOf(posting));
+            if (reviewIndex !== undefined) postedReviews.add(reviewIndex);
+            else part.ignoredCount -= 1;
+            continue;
+          }
+          // As before this change, a learned pre-fill only answers a message the rules could not read.
+          const learned = match && (existing || unrecognized)
+            ? privateAlertFormatReviewEvent(record.text, sender, observedAt, match, formatContext) : null;
+          const aiStillEligible = existing ? isUniversalReviewAlert(existing) && existing.event.family === 'unknown' : unrecognized;
           const event = learned ?? (aiStillEligible ? await aiReview.read(record.text, sender, observedAt) : null);
           requireActive();
-          if (!event) continue;
-          const item = prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing);
-          if (!item) continue;
+          // "Never miss": shown as a Possible transaction with its message; a
+          // learned or model reading only pre-fills it.
+          const proven = await induction.read(record.text, sender || null).catch(() => null);
+          requireActive();
+          const reading = admitPossibleTransaction(record.text, sender || null,
+            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact', observedAt,
+              balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
+          const priorEvent = event ?? (existing && isUniversalReviewAlert(existing) ? existing.event : null);
+          const possible = reading ? prepareUniversalReviewAlert({ ...identity, observedAt, channel: 'shortcut',
+            event: possibleTransactionEvent(reading, priorEvent), possible: { v: 1, text: record.text, sender: sender || null } }) : null;
+          const plain = possible
+            ? existing ? { ...existing, event: possible.event, possible: possible.possible } as ReviewEntry : possible
+            : event ? prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing) : existing ?? null;
+          if (!plain) continue;
+          const item = await withLayout(plain);
+          requireActive();
           if (reviewIndex !== undefined) part.reviewCandidates[reviewIndex] = item;
           else {
             part.reviewCandidates.push({ ...item, expiresAt: Math.max(item.expiresAt, now.getTime() + REVIEW_ALERT_TTL_MS) });
@@ -303,14 +430,27 @@ export async function loadIosHistorySession(input: {
           records[index] = '';
         }
       }
+      for (const index of [...postedReviews].sort((a, b) => b - a)) part.reviewCandidates.splice(index, 1);
       readRecords += records.length;
-      parsed.push(...part.parsed);
-      reviewCandidates.push(...part.reviewCandidates);
-      declined.push(...part.declined);
+      if (!input.reviewValidationOnly) parsed.push(...part.parsed);
+      if (input.stageReviews) {
+        stagedReviews += await persistIosHistoryReviewCandidates(part.reviewCandidates, input.stageReviews);
+        requireActive();
+      } else {
+        const bounded = boundHistoryReviewCandidates([...reviewCandidates, ...part.reviewCandidates]);
+        reviewCandidates.length = 0;
+        for (const item of bounded) reviewCandidates.push(item);
+        // Without a durable stage adapter, stop before collecting another page
+        // of required evidence. A caller must retry using the retained session.
+        if (reviewCandidates.filter(requiresReviewRetention).length > REVIEW_ALERT_CAP) {
+          throw new IosHistoryImportError('review-capacity');
+        }
+      }
+      if (!input.reviewValidationOnly) declined.push(...part.declined);
       ignored += part.ignoredCount;
       input.onProgress?.({
         scanned: readRecords,
-        matched: parsed.length + reviewCandidates.length,
+        matched: parsed.length + reviewCandidates.length + stagedReviews,
       });
       if (offset + 1 < descriptor.chunkIndices.length) await yieldToEventLoop();
     }
@@ -318,6 +458,8 @@ export async function loadIosHistorySession(input: {
     if (readRecords !== descriptor.accepted) {
       throw new IosHistoryImportError('record-count-mismatch');
     }
+    try { await induction.finish(); } catch { /* evidence is advisory */ }
+    requireActive();
     parsed.sort((left, right) => (left.smsTs ?? 0) - (right.smsTs ?? 0));
     reviewCandidates.sort((left, right) => left.observedAt - right.observedAt);
     const boundedReviews = boundHistoryReviewCandidates(reviewCandidates);
@@ -338,7 +480,7 @@ export async function loadIosHistorySession(input: {
         accepted: descriptor.accepted,
         skipped: descriptor.skipped,
         parsed: parsed.length,
-        reviewed: reviewCandidates.length,
+        reviewed: reviewCandidates.length + stagedReviews,
         declined: declined.length,
         ignored,
         duplicates: 0,
@@ -346,6 +488,13 @@ export async function loadIosHistorySession(input: {
       parsed,
       reviewCandidates,
       declined,
+      ...(input.stageReviews && !input.reviewValidationOnly ? {
+        verifyReviewRetention: async () => {
+          requireActive();
+          await loadIosHistorySession({ ...input, onProgress: undefined, reviewValidationOnly: true });
+          requireActive();
+        },
+      } : {}),
     };
   } catch (error) {
     const failure = coordinatorFailure(error);

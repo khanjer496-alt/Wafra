@@ -54,7 +54,12 @@ const execute = (relative, dependencies = {}) => {
   )(
     (request) => dependencies[request] ??
       (request === 'expo-crypto' ? { randomUUID: () => 'ui-capture-attempt-1' } :
+        request === '@/lib/import-processing-disclosure'
+          ? execute('src/lib/import-processing-disclosure.ts') :
         request === './ios-capture-health' ? execute('src/lib/ios-capture-health.ts') :
+        // i18n.ts reads the shared import-processing disclosure (cedfc47); without the
+        // real module the empty stub made `IMPORT_PROCESSING_DISCLOSURE.en` throw.
+        request === '@/lib/import-processing-disclosure' ? execute('src/lib/import-processing-disclosure.ts') :
         request === './ios-setup-availability' || request === '@/lib/ios-setup-availability'
           ? execute('src/lib/ios-setup-availability.ts') : {}),
     loaded,
@@ -135,7 +140,7 @@ eq('iOS message setup: every checklist status has localized VoiceOver copy', [
 eq('iOS message setup: Settings row and page heading stay distinct', [
   translated('iosSetupTitle', 'en'),
   execute('src/lib/ios-shortcut-setup-copy.ts').iosShortcutSetupCopy('en').liveTitle,
-], ['Capture sources', 'Catch new transactions']);
+], ['Alert sources', 'Catch new transactions']);
 
 const futureGuideKeys = [
   'iosMessageGuideMessage',
@@ -364,7 +369,7 @@ eq('iOS local setup: milestone copy covers every durable qualifying outcome',
 eq(
   'iOS local setup: privacy copy states queue retention and no upload precisely',
   translated('iosLocalPrivacyBody', 'en'),
-  'Apple does not give Wafra access to your Messages inbox. A Message automation you create in Shortcuts passes each new Message to Wafra’s protected queue on this iPhone. Apple’s Sender picker lists Contacts only and bank SMS IDs are not Contacts, so the automation runs with an empty Sender for every new message. Wafra checks Content and Sender locally, keeps only supported structured financial results, and uploads no Message data. After a durable local result, Wafra deletes the raw Message. If processing cannot finish, raw Content and Sender stay protected for up to 30 days and are removed on the next capture or queue check.',
+  'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected list on this iPhone. Wafra filters them on this iPhone and uploads no Message data. Once a result is saved, the original is deleted from the list. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed the next time Wafra checks for messages.',
 );
 eq('iOS local setup: migration copy discloses the old upload until retirement',
   translated('iosLocalMigrationBody', 'en'),
@@ -373,11 +378,11 @@ ok(
   'iOS local setup: Arabic privacy copy includes local processing, 30 days, and migration',
   /الآيفون/.test(translated('iosLocalPrivacyBody', 'ar')) &&
     /معرّفات رسائل البنوك ليست جهات اتصال/.test(translated('iosLocalPrivacyBody', 'ar')) &&
-    /بمرسل فارغ لكل رسالة جديدة/.test(translated('iosLocalPrivacyBody', 'ar')) &&
-    /بعد حفظ نتيجة محلية بشكل دائم/.test(
+    /بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة/.test(translated('iosLocalPrivacyBody', 'ar')) &&
+    /بعد حفظ النتيجة تُحذف الرسالة/.test(
       translated('iosLocalPrivacyBody', 'ar'),
     ) &&
-    /٣٠ يوماً/.test(translated('iosLocalPrivacyBody', 'ar')) &&
+    /30 يوماً/.test(translated('iosLocalPrivacyBody', 'ar')) &&
     /لا يرفع/.test(translated('iosLocalPrivacyBody', 'ar')) &&
     /Wafra Capture/.test(translated('iosLocalMigrationBody', 'ar')) &&
     /رفع/.test(translated('iosLocalMigrationBody', 'ar')),
@@ -994,8 +999,8 @@ async function historyCardTests() {
     translated('historySourceCountsRead', 'en'),
     translated('historySourceCountsFiled', 'en'),
   ], [
-    '{understood} understood · {unread} unread or non-financial',
-    '{alreadyFiled} already filed · {notAlreadyFiled} not previously filed',
+    '{understood} read · {unread} not read, or not about money',
+    '{alreadyFiled} already in Wafra · {notAlreadyFiled} not in Wafra yet',
   ]);
   ok(
     'iOS history: source counts render as two rows instead of one paragraph',
@@ -1013,7 +1018,7 @@ async function historyCardTests() {
     'const result = await loadIosHistorySession',
   );
   const historyReviewDurabilityIndex = importScreen.indexOf(
-    'await persistIosHistoryReviewCandidates(result.reviewCandidates, stageReviewAlerts)',
+    'await persistIosHistoryReviewCandidates(result.reviewCandidates, historyCounted.stageReviewAlerts!)',
   );
   const historyPlanIndex = importScreen.indexOf(
     'const nextPlan = withoutExistingBillReminders',
@@ -2030,7 +2035,7 @@ async function historyCardTests() {
       },
       'en',
     ),
-    '5 understood · 2 already filed · 3 understood, not previously filed · 1 unread or non-financial',
+    '5 read · 2 already in Wafra · 3 not in Wafra yet · 1 not read, or not about money',
   );
   eq(
     'iOS history: Arabic source counts name not-previously-filed separately',
@@ -2044,7 +2049,7 @@ async function historyCardTests() {
       },
       'ar',
     ),
-    'فُهمت 5 · سُجّلت سابقاً 2 · فُهمت 3 ولم تُسجّل سابقاً · تعذّرت قراءة 1 أو لم تكن مالية',
+    'قُرئت 5 · موجودة في وفرة 2 · ليست في وفرة بعد 3 · تعذّرت قراءة 1 أو لم تكن مالية',
   );
   eq(
     'iOS history: mixed review copy does not promise a planner disposition',
@@ -2058,7 +2063,7 @@ async function historyCardTests() {
       },
       'en',
     ),
-    '5 understood · 2 already filed · 3 understood, not previously filed · 1 unread or non-financial',
+    '5 read · 2 already in Wafra · 3 not in Wafra yet · 1 not read, or not about money',
   );
   eq(
     'iOS history: zero-plan copy may name the established no-new-entry disposition',
@@ -2072,7 +2077,7 @@ async function historyCardTests() {
       },
       'en',
     ),
-    '10 messages checked · 0 already filed · 10 understood but needed no new entry · 0 unread or non-financial',
+    '10 messages checked · 0 already in Wafra · 10 read, nothing new to add · 0 not read, or not about money',
   );
   eq(
     'iOS history: Arabic zero-plan copy names the established no-new-entry disposition',
@@ -2086,7 +2091,7 @@ async function historyCardTests() {
       },
       'ar',
     ),
-    'فُحصت 10 رسالة · سُجّلت سابقاً 0 · فُهمت 10 ولم تحتج إلى قيد جديد · تعذّرت قراءة 0 أو لم تكن مالية',
+    'فُحصت 10 رسائل · موجودة في وفرة 0 · قُرئت 10 دون شيء جديد يُضاف · تعذّرت قراءة 0 أو لم تكن مالية',
   );
   let cancelCleanupEnglish = '';
   let cancelCleanupArabic = '';
@@ -2104,14 +2109,10 @@ async function historyCardTests() {
   );
   ok(
     'iOS history: cleanup copy describes opportunistic one-hour expiry honestly',
-    /eligible after one hour/i.test(
+    /After one hour, Wafra deletes the copy the next time it checks past messages/.test(
       translated('historySourceCleanupFailed', 'en'),
     ) &&
-      /next time Wafra checks history/i.test(
-        translated('historySourceCleanupFailed', 'en'),
-      ) &&
-      /eligible after one hour/i.test(cancelCleanupEnglish) &&
-      /next time Wafra checks history/i.test(cancelCleanupEnglish),
+      /After one hour, Wafra deletes the copy the next time it checks past messages/.test(cancelCleanupEnglish),
   );
 }
 
@@ -2363,6 +2364,19 @@ async function messageOnboardingProgressTests() {
     },
   );
 }
+
+// iOS 15 cannot run App Intents: the setup screen and onboarding say so in
+// both languages and name the two ways in that still work.
+for (const lang of ['en', 'ar']) {
+  ok(`iOS 15 fallback copy is complete and distinct in ${lang}`,
+    ['iosLocalUnsupported', 'iosLocalUnsupportedBody', 'iosLocalUnsupportedStatement', 'iosLocalUnsupportedPaste',
+      'onboardLiveUnsupportedTitle', 'onboardLiveUnsupportedBody', 'onboardPasteMessagesBody', 'onboardManualIosUnsupportedBody']
+      .every((key) => typeof translated(key, lang) === 'string' && translated(key, lang).length > 0 &&
+        (lang === 'en' || translated(key, 'ar') !== translated(key, 'en'))) &&
+    /iOS 16/.test(translated('iosLocalUnsupported', lang)) && /iOS 16/.test(translated('onboardLiveUnsupportedBody', lang)));
+}
+eq('iOS 15 fallback: the setup title names the requirement, not just a bare sentence',
+  translated('iosLocalUnsupported', 'en'), 'Automatic capture needs iOS 16 or later');
 
 async function main() {
   await messageOnboardingProgressTests();

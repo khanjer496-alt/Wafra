@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -8,8 +9,10 @@ import React, {
   useState,
 } from 'react';
 
+import { useToday } from '@/hooks/use-today';
+import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import { currentMonthPeriod, type Period } from '@/lib/period';
-import { useStore } from '@/lib/store';
+import { useStoreSelector } from '@/lib/store';
 
 interface PeriodContextValue {
   period: Period;
@@ -25,8 +28,13 @@ const PeriodContext = createContext<PeriodContextValue | null>(null);
  * current month, which is what a fresh glance should show.
  */
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
-  const { state } = useStore();
+  const today = useToday();
+  const state = useStoreSelector(({ state }) => ({
+    hydrated: state.hydrated,
+    monthStartDay: state.monthStartDay,
+  }));
   const [period, setPeriodState] = useState<Period>(() => currentMonthPeriod());
+  const previousStartDay = useRef(state.monthStartDay);
 
   /**
    * Whether the user chose this period themselves.
@@ -68,8 +76,18 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
    * looking at March on purpose.
    */
   useEffect(() => {
-    if (!chosenByUser.current) setPeriodState(currentMonthPeriod());
-  }, [state.hydrated, state.monthStartDay]);
+    const boundaryChanged = previousStartDay.current !== state.monthStartDay;
+    previousStartDay.current = state.monthStartDay;
+    if (chosenByUser.current) return;
+    // Preserve expensive dashboard projections on mount and hydration. The
+    // same key can still cover different dates after a salary-day change.
+    const next = currentMonthPeriod(today);
+    setPeriodState(previous =>
+      !boundaryChanged && previous.mode === 'month' && next.mode === 'month' && previous.key === next.key
+        ? previous
+        : next,
+    );
+  }, [state.hydrated, state.monthStartDay, today]);
 
   const value = useMemo(
     () => ({ period, setPeriod, resetPeriod }),
@@ -77,6 +95,27 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;
+}
+
+/**
+ * Keeps a tab nobody can see out of the tap that changes the period.
+ *
+ * Every tab reads this context, so choosing a year on Home also recomputed the
+ * hidden Spending tab in the same turn, which was most of the freeze after the
+ * tap. While `paused`, the tab below keeps the period it last showed and moves
+ * to the new one once the app is idle again. Shown before that, it renders the
+ * live period at once.
+ */
+export function PeriodPauseBoundary({ paused, children }: { paused: boolean; children: React.ReactNode }) {
+  const live = usePeriod();
+  const [shown, setShown] = useState(live);
+  if (!paused && shown !== live) setShown(live);
+  useEffect(() => {
+    if (!paused || shown === live) return undefined;
+    const job = runAfterFirstFrames(() => startTransition(() => setShown(live)), { delayMs: 600 });
+    return () => job.cancel();
+  }, [live, paused, shown]);
+  return <PeriodContext.Provider value={paused ? shown : live}>{children}</PeriodContext.Provider>;
 }
 
 export function usePeriod(): PeriodContextValue {

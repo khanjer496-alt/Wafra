@@ -1,0 +1,93 @@
+# a plain noun ("transacción", "transaction", "işlemi") filed as DONE, and French "a été ..." read as "à ..."; most lines are refusals or delays in a bank's own words. 0 = no payment happened
+0|GB|GBP|push|Barclays|||Your payment of £45.60 at TESCO was flibbered.
+0|GB|GBP|push|Barclays|||A payment of £45.60 at TESCO was flibbered.
+0|GB|GBP|push|Barclays|||A payment of £45.60 at TESCO was flibbered. Card *1234
+0|CO|COP|push|Bancolombia|||Tu transacción de $45.600 en ÉXITO supera tu cupo disponible.
+0|CO|COP|sms|Bancolombia|||Bancolombia: Tu transaccion por $45.600 en EXITO no fue exitosa. Intenta de nuevo.
+0|CO|COP|push|Davivienda|||No pudimos procesar tu transacción de $45.600 en ÉXITO.
+0|MX|MXN|push|BBVA México|||Tu transacción de $450.00 en OXXO excede tu límite diario.
+0|MX|MXN|push|BBVA México|||Tu compra de $450.00 en OXXO excede tu límite diario.
+0|MX|MXN|push|Banorte|||La transacción de $450.00 en LIVERPOOL no se concretó.
+0|MX|MXN|push|Banorte|||La compra de $450.00 en LIVERPOOL no se concretó.
+0|PE|PEN|push|BCP|||La transacción de S/ 45.60 en TAMBO quedó sin efecto.
+0|PE|PEN|push|BCP|||La compra de S/ 45.60 en TAMBO quedó sin efecto.
+0|PE|PEN|push|Interbank|||Saldo insuficiente para la transacción de S/ 45.60 en TAMBO.
+0|CL|CLP|push|Santander Chile|||Transacción por $45.600 en LIDER sin éxito.
+0|CL|CLP|push|Banco de Chile|||Transacción por $45.600 en LIDER detenida por seguridad.
+0|AR|ARS|push|Banco Galicia|||La transacción por $4.500,00 en COTO está en revisión.
+0|AR|ARS|push|Santander|||La transacción por $4.500,00 en COTO sigue pendiente.
+0|EC|USD|push|Banco Pichincha|||Transacción de $45.60 en SUPERMAXI no autorizada.
+0|GT|GTQ|sms|BI|||BI: Transaccion por Q450.00 en WALMART retenida por seguridad. Llame al 1717.
+0|CR|CRC|push|BAC Credomatic|||Transacción por ₡45.600 en AUTOMERCADO frenada por seguridad.
+0|DO|DOP|push|Banreservas|||La transacción de RD$450.00 en JUMBO expiró.
+0|ES|EUR|push|CaixaBank|||La transacción de 45,60 € en ZARA ha caducado.
+0|ES|EUR|push|CaixaBank|||La compra de 45,60 € en ZARA ha caducado.
+0|ES|EUR|push|BBVA|||El cargo en tu cuenta de 45,60 € de NETFLIX no ha salido adelante.
+0|ES|EUR|push|BBVA|||El cargo de 45,60 € de NETFLIX no ha salido adelante.
+0|ES|EUR|push|Santander|||Cargo en tu cuenta de 45,60 € de ENDESA paralizado.
+0|FR|EUR|push|BNP Paribas|||Votre transaction de 45,60 € chez DARTY n'a pas abouti.
+0|FR|EUR|push|BNP Paribas|||La transaction de 45,60 € chez DARTY a expiré.
+0|FR|EUR|push|Crédit Agricole|||Transaction de 45,60 € chez DARTY interrompue.
+0|FR|EUR|push|Crédit Agricole|||Transaction de 45,60 € chez DARTY suspendue par sécurité.
+0|FR|EUR|push|Société Générale|||Transaction de 45,60 € chez DARTY impossible.
+0|FR|EUR|push|Société Générale|||Paiement de 45,60 € chez DARTY impossible.
+0|FR|EUR|push|La Banque Postale|||Votre paiement de 45,60 € chez DARTY a été bloqué par sécurité.
+0|FR|EUR|push|La Banque Postale|||Votre paiement de 45,60 € à EDF a été suspendu.
+0|FR|EUR|push|Boursorama|||Votre paiement de 45,60 € à EDF a été interrompu.
+0|FR|EUR|push|Boursorama|||Votre paiement de 45,60 € à EDF a été stoppé.
+0|FR|EUR|push|Boursorama|||Votre virement de 120,00 € à MARIE DUPONT a été programmé pour demain.
+0|FR|EUR|push|LCL|||Un paiement de 45,60 € chez DARTY a été contesté.
+0|FR|EUR|push|LCL|||Un paiement de 45,60 € chez DARTY a été signalé comme suspect.
+0|FR|EUR|push|LCL|||Un achat de 45,60 € chez DARTY attend votre validation.
+0|BE|EUR|push|Belfius|||Votre paiement de 45,60 € à DELHAIZE a été retenu.
+0|CH|CHF|push|BCV|||Votre paiement de CHF 45.60 à MIGROS a été empêché.
+0|CA|CAD|push|Desjardins|||Votre transaction de 45,60 $ chez METRO a été signalée comme suspecte.
+0|SN|XOF|sms|OrangeMoney|||Votre transaction de 5 000 FCFA vers 771234567 a echoue. Solde insuffisant.
+0|CI|XOF|push|Orange Money|||Votre transaction de 5 000 FCFA n'est pas passée.
+0|TR|TRY|push|Garanti BBVA|||MIGROS 456,00 TL harcama işlemi limitinize takıldı.
+0|TR|TRY|push|Garanti BBVA|||MIGROS 456,00 TL harcama limitinize takıldı.
+0|TR|TRY|push|İşCep|||MIGROS 456,00 TL alışveriş işlemi zaman aşımına uğradı.
+0|TR|TRY|push|Akbank|||MIGROS 456,00 TL ödeme işlemi askıda kaldı.
+0|AM|AMD|push|Ameriabank|||Վճարումը 4,560 AMD SAS չստացվեց
+0|AM|AMD|push|ACBA|||Վճարում 4,560 AMD SAS սպասման մեջ է
+0|ET|ETB|sms|CBE|||ክፍያ 450.00 ብር SHOA አልሆነም
+0|ET|ETB|sms|CBE|||ዝውውር 450.00 ብር ዘግይቷል
+0|BD|BDT|push|bKash|||পরিশোধ ৳450.00 SHWAPNO আটকে গেছে
+0|MA|MAD|push|CIH Bank|||تسديد 450.00 درهم لدى MARJANE لم يمر
+0|LT|EUR|push|Swedbank|||Naujas mokėjimas kortele 45,60 € RIMI neįvyko.
+0|LT|EUR|push|Swedbank|||Mokėjimas kortele 45,60 € RIMI neįvyko.
+0|LV|EUR|push|Swedbank|||Izejošais maksājums 45,60 € SIA LATVENERGO nav izdevies.
+0|LV|EUR|push|Swedbank|||Maksājums 45,60 € SIA LATVENERGO nav izdevies.
+0|KZ|KZT|push|Kaspi.kz|||Ақша алу 45 600 ₸ болмады.
+0|KZ|KZT|push|Kaspi.kz|||Төлем 45 600 ₸ болмады.
+0|IR|IRR|sms|Bank Melli|||خرید اینترنتی 4,560,000 ریال ثبت نشد
+0|IL|ILS|push|Bank Leumi|||עסקה חדשה 45.60 ₪ ממתינה לאישורך
+-|CO|COP|push|Bancolombia|45600|ÉXITO|Transacción por $45.600 en ÉXITO con tu tarjeta *1234
+-|MX|MXN|push|BBVA México|450|OXXO|Transacción de $450.00 en OXXO
+-|FR|EUR|push|BNP Paribas|45.60|DARTY|Transaction de 45,60 € chez DARTY
+-|FR|EUR|push|BNP Paribas|45.60|DARTY|Votre paiement de 45,60 € chez DARTY a été effectué.
+-|FR|EUR|push|BNP Paribas|45.60|EDF|Un prélèvement de 45,60 € EDF a été débité de votre compte *1234.
+-|TR|TRY|push|Garanti BBVA|456|MIGROS|MIGROS 456,00 TL harcama işlemi
+-|AM|AMD|push|Ameriabank|4560|SAS|Վճարում 4,560 AMD SAS
+-|LT|EUR|push|Swedbank|45.60|RIMI|Naujas mokėjimas kortele 45,60 € RIMI
+0|HR|EUR|push|PBZ|||Kupnja 45,60 € KONZUM čeka potvrdu.
+0|HR|EUR|push|PBZ|||Plaćanje 45,60 € KONZUM čeka potvrdu.
+0|HR|EUR|push|Zagrebačka banka|||Kupnja 45,60 € KONZUM zaustavljena zbog sigurnosti.
+0|RS|RSD|push|Banca Intesa|||Terećenje 4.560,00 RSD MAXI zaustavljeno.
+0|RS|RSD|push|Banca Intesa|||Plaćanje 4.560,00 RSD MAXI zaustavljeno.
+0|SI|EUR|push|NLB|||Obremenitev 45,60 € TELEKOM zadržana.
+0|SI|EUR|push|NLB|||Plačilo 45,60 € TELEKOM zadržano.
+0|LT|EUR|push|SEB|||Išėmimas 50,00 € nepavyko.
+0|EE|EUR|push|LHV|||Väljaminek 45,60 € RIMI jäi tegemata.
+0|EE|EUR|push|LHV|||Makse 45,60 € RIMI jäi tegemata.
+0|BG|EUR|push|DSK Bank|||Задължаване 45,60 € LIDL спряно от банката.
+0|BG|EUR|push|DSK Bank|||Плащане 45,60 € LIDL спряно от банката.
+0|MK|MKD|push|Komercijalna Banka|||Задолжување 4.560,00 MKD TINEX запрено.
+0|AZ|AZN|push|Kapital Bank|||Nağdlaşdırma 50.00 AZN alınmadı.
+0|GE|GEL|push|Bank of Georgia|||გადახდა 45.60 ₾ CARREFOUR შეფერხდა.
+0|AM|AMD|push|Ameriabank|||Գնում 4,560 AMD SAS արգելափակվել է
+0|CZ|CZK|push|Česká spořitelna|||Výdej 456,00 Kč ALBERT pozastaven.
+0|NO|NOK|push|DNB|||Innbetaling 456,00 kr fra Ola Nordmann stanset.
+0|PL|PLN|push|mBank|||Zasilenie 100,00 zł wstrzymane.
+0|IT|EUR|push|Intesa Sanpaolo|||Bonifico in entrata di 45,60 € da ANNA BIANCHI sospeso.
+# run separately and not counted (FR, EUR, push, BNP Paribas): "Paiement de 45,60 € chez DARTY est flibbé." asks; "Paiement de 45,60 € chez DARTY a été flibbé." is booked

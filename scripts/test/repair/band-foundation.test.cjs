@@ -16,7 +16,10 @@ function setup({ platform = 'ios', theme = 'light', language = 'en', largeText =
   h.deps['react-native'].PanResponder = { create: (config) => ({ panHandlers: { onResponderGrant: config.onPanResponderGrant } }) };
   h.deps['react-native'].ActivityIndicator = 'ActivityIndicator';
   h.deps['expo-status-bar'] = { StatusBar: (props) => h.jsx('StatusBar', props) };
-  h.deps['@react-navigation/native'] = { useIsFocused: () => focused, useFocusEffect: () => {} };
+  const topHandlers = [];
+  h.deps.react.useImperativeHandle = (ref, make) => { ref.current = make(); };
+  h.deps['@react-navigation/native'] = { useIsFocused: () => focused, useFocusEffect: () => {},
+    useScrollToTop: (ref) => topHandlers.push(ref) };
   h.deps['@/hooks/use-reduced-motion'] = {
     useReducedMotion: () => motion === 'reduced',
     useMotionPreference: () => ({ ready: true, reducedMotion: motion === 'reduced' }),
@@ -28,12 +31,12 @@ function setup({ platform = 'ios', theme = 'light', language = 'en', largeText =
   h.local('@/lib/limit-status', 'src/lib/limit-status.ts');
   h.local('@/lib/pattern', 'src/lib/pattern.ts');
   h.local('@/components/ui/band-scaffold');
-  for (const name of ['band-segmented', 'band-chip', 'share-bar', 'pin-timeline', 'dial-limit', 'glyph-tile', 'status-bar', 'e-button']) {
+  for (const name of ['band-segmented', 'band-chip', 'share-bar', 'dial-limit', 'glyph-tile', 'status-bar', 'e-button']) {
     h.local(`@/components/ui/band/${name}`);
   }
   h.local('@/components/ui/pattern-mosaic');
   const band = (id) => h.deps['@/constants/theme'].BandPalettes[theme][id];
-  return { ...h, band, ui: (name) => h.deps[name] };
+  return { ...h, band, topHandlers, ui: (name) => h.deps[name] };
 }
 
 const scaffoldTree = (s, props = {}) => s.ui('@/components/ui/band-scaffold').BandScaffold({
@@ -122,6 +125,29 @@ test('BandScaffold: tab clearance, refresh tint and keyboard avoidance', () => {
   assert.ok(nodes.some((node) => node.type === 'KeyboardAvoidingView'));
 });
 
+test('BandScaffold: a press on the open tab takes its page to the top, and only tab pages listen', () => {
+  for (const motion of ['full', 'reduced']) for (const own of [false, true]) {
+    const s = setup({ motion });
+    const scrollRef = own ? { current: null } : undefined; // Spending holds the page's ref itself.
+    const tree = scaffoldTree(s, { tabbed: true, scrollRef });
+    assert.equal(s.topHandlers.length, 1);
+    const scroller = walk(tree).find((node) => node.type === 'ScrollView').props.ref;
+    if (own) assert.equal(scroller, scrollRef);
+    const moves = [];
+    scroller.current = { scrollTo: (to) => moves.push(to) };
+    s.topHandlers[0].current.scrollToTop();
+    assert.deepEqual(JSON.parse(JSON.stringify(moves)), [{ y: 0, animated: motion === 'full' }], `${motion}: at once under Reduce Motion`);
+    assert.deepEqual(s.events, [], 'nothing but the page moves: no filter, period or route');
+    scroller.current = null;
+    s.topHandlers[0].current.scrollToTop(); // A page on its way out has nothing to move.
+  }
+  for (const props of [{}, { tabbed: true, scroll: false }]) {
+    const s = setup();
+    scaffoldTree(s, props);
+    assert.equal(s.topHandlers.length, 0, JSON.stringify(props));
+  }
+});
+
 test('BandSegmented: a tablist of tabs, the selected one on the sheet surface', () => {
   const s = setup();
   const palette = s.band('spending');
@@ -166,8 +192,8 @@ test('ShareBar: segments without a colour of their own fall back to one tone; sh
     fills.delete('#FFFFFF'); // the sheen
     assert.deepEqual([...fills], [blendHex(palette.onBand, palette.band, strengths[index])], `coin ${index}`);
   });
-  // Every coin has a legend line; with no amount formatter, its share alone.
-  assert.match(text(tree), /Other\s*14%/);
+  // The rows under the bar name every category, so the bar draws no words of its own.
+  assert.equal(text(tree).trim(), '');
 });
 
 test('StatusBar (limit): blue within, amber from 85%, red over', () => {
@@ -249,20 +275,6 @@ test('GlyphTile: one tone for every category', () => {
   assert.equal(flat(a.props.style).backgroundColor, flat(b.props.style).backgroundColor);
   assert.equal(flat(a.props.style).backgroundColor, palette.glyphGround);
   assert.equal(a.props.accessible, false);
-});
-
-test('PinTimeline: every payment spoken in date order; pins stay on the strip', () => {
-  const s = setup();
-  const { PinTimeline, pinPosition } = s.ui('@/components/ui/band/pin-timeline');
-  assert.equal(pinPosition(0, 30), 3);
-  assert.equal(pinPosition(30, 30), 97);
-  assert.equal(pinPosition(45, 30), 97);
-  const tree = PinTimeline({ palette: s.band('bills'), pins: [
-    { key: 'b', dayOffset: 3, title: 'ADCB', spokenAmount: 'AED 3,180' },
-    { key: 'a', dayOffset: 1, title: 'DEWA', spokenAmount: 'about AED 420' },
-    { key: 'z', dayOffset: 40, title: 'Later' },
-  ] });
-  assert.equal(tree.props.accessibilityLabel, 'Next 30 days: DEWA tomorrow about AED 420, ADCB in 3 days AED 3,180');
 });
 
 test('PatternMosaic: one image called "Your pattern", a 6 × 2 grid, still under Reduce Motion', () => {

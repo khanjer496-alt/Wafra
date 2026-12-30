@@ -36,9 +36,8 @@ const renderBand = (h, overrides = {}) => h.deps['@/components/spending/spending
 });
 
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-const legendLine = (tree, key) => text(walk(tree).find((node) => node.props?.testID === `spending-share-bar-legend-${key}`)).trim();
 
-test('Spending coins keep large totals exact, each in its category colour, with every coin in the legend', () => {
+test('Spending coins keep large totals exact, each in its category colour, and the rows below are the only list', () => {
   const h = createHarness({ width: 390 });
   const tree = renderBand(h);
   const bar = walk(tree).find((node) => node.props?.testID === 'spending-share-bar');
@@ -61,16 +60,14 @@ test('Spending coins keep large totals exact, each in its category colour, with 
     fills.delete('#FFFFFF'); // the sheen
     assert.deepEqual([...fills], [categoryColor(order[index])], `coin ${index} is one colour`);
   });
-  // The legend names every coin with its amount and share, in the rows' own formatting.
-  assert.equal(legendLine(tree, 'dining'), 'Dining AED 325,919.10 · 16.8%');
-  assert.equal(legendLine(tree, 'other'), 'Other AED 141,619.61 · 7.3%');
+  // The rows on the sheet already name every category: no second list, and
+  // nothing under the coins until one is tapped.
+  assert.equal(walk(tree).some((node) => /-(legend|picked)/.test(node.props?.testID ?? '')), false);
   // One accessible image naming the three biggest and counting the rest; the
   // real "Other" category and the pooled rest keep different names.
-  // Shares use the rows' own formatter and denominator, so the legend never
+  // Shares use the rows' own formatter and denominator, so the bar never
   // says "30%" over a row reading 29.4%.
   assert.match(image.props.accessibilityLabel, /Utilities 29.4%, Transport 25.4%, Dining 16.8%, 3 other categories 28.4%/);
-  const legend = walk(tree).find((node) => node.props?.testID === 'spending-share-bar-legend');
-  assert.equal(legend.props.importantForAccessibility, 'no-hide-descendants', 'the legend repeats the summary visually only');
   const withOther = renderBand(h, { rows: [
     { category: 'other', spentFils: 50_000, limitFils: null, ratio: null, remainingFils: null },
     { category: 'dining', spentFils: 30_000, limitFils: null, ratio: null, remainingFils: null },
@@ -84,7 +81,7 @@ test('Spending coins keep large totals exact, each in its category colour, with 
     'The exact total, including cents, remains visible');
 });
 
-test('a tapped coin pops up and dims the other coins and legend lines', () => {
+test('a tapped coin pops up, dims the other coins and is named with its amount and share', () => {
   // The bar's one piece of state is the selected coin's key.
   const h = createHarness({ width: 390, states: { 0: 'dining' } });
   const tree = renderBand(h);
@@ -93,25 +90,25 @@ test('a tapped coin pops up and dims the other coins and legend lines', () => {
   const opacity = (coin) => walk(coin).find((node) => node.props?.testID?.startsWith('spending-share-bar-paint-')).props.style[1].opacity.value;
   assert.deepEqual(coins.map(opacity), [0.32, 0.32, 1, 0.32, 0.32, 0.32], 'the other coins dim');
   assert.equal(coins[2].props.style[1].zIndex, 1, 'the lifted coin rises over its neighbour');
-  const lines = walk(tree).find((node) => node.props?.testID === 'spending-share-bar-legend').props.children;
-  assert.deepEqual(lines.map((line) => flat(line.props.style).opacity), [0.32, 0.32, 1, 0.32, 0.32, 0.32], 'so do the other legend lines');
+  // In the rows' own formatting, and for the eye only: the summary is what is spoken.
+  const line = walk(tree).find((node) => node.props?.testID === 'spending-share-bar-picked');
+  assert.equal(text(line).trim(), 'Dining · AED 325,919.10 · 16.8%');
+  assert.equal(line.props.importantForAccessibility, 'no-hide-descendants');
   // The summary assistive tech hears does not change with a visual selection.
   assert.match(image.props.accessibilityLabel, /Utilities 29.4%, Transport 25.4%, Dining 16.8%, 3 other categories 28.4%/);
-  // A tap on a coin or its legend line selects; a second tap puts it back.
+  // A tap on a coin selects; a second tap puts it back.
   const press = coins[2].props.children.at(-1);
   assert.equal(press.props.accessible, false, 'no screen reader stops on a coin');
   assert.equal(press.props.importantForAccessibility, 'no');
-  for (const target of [press, lines[2]]) {
-    target.props.onPress();
-    const [kind, , update] = h.events.at(-1);
-    assert.equal(kind, 'state');
-    assert.equal(update(null), 'dining');
-    assert.equal(update('dining'), null);
-  }
+  press.props.onPress();
+  const [kind, , update] = h.events.at(-1);
+  assert.equal(kind, 'state');
+  assert.equal(update(null), 'dining');
+  assert.equal(update('dining'), null);
 });
 
 test('past seven categories the smallest share one coin, so the row never runs off the band', () => {
-  const h = createHarness({ width: 320 });
+  const h = createHarness({ width: 320, states: { 0: '__rest' } });
   const many = Array.from({ length: 20 }, (_, index) => ({
     category: `c${index}`, spentFils: (20 - index) * 1_000, limitFils: null, ratio: null, remainingFils: null,
   }));
@@ -125,7 +122,8 @@ test('past seven categories the smallest share one coin, so the row never runs o
   const { CATEGORY_REST } = h.deps['@/lib/category-colors'];
   const rest = walk(tree).find((node) => node.props?.testID === 'spending-share-bar-coin-__rest');
   assert.equal(rest.props.style[1].backgroundColor, CATEGORY_REST, 'the pooled coin is no category\'s colour');
-  assert.equal(legendLine(tree, '__rest'), '14 other categories AED 1,050.00 · 50%');
+  const line = walk(tree).find((node) => node.props?.testID === 'spending-share-bar-picked');
+  assert.equal(text(line).trim(), '14 other categories · AED 1,050.00 · 50%');
   // The spoken summary pools the same way it always has.
   assert.match(image.props.accessibilityLabel, /17 other categories/);
 });
@@ -159,7 +157,7 @@ test('limit captions read "N% of LIMIT limit" and colour amber from 85% and red 
   assert.equal(limitHealth(null), 'ok');
 });
 
-test('Spending share legend agrees with the rows when one category dominates', () => {
+test('Spending shares agree with the rows when one category dominates', () => {
   // Rent 5,500 and a 24.92 ride: whole-number shares read "Rent 100%, Transport 0%"
   // over rows reading 99.5% and 0.5%.
   const h = createHarness({ width: 390 });

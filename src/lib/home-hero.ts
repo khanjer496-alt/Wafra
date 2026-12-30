@@ -9,13 +9,14 @@
  */
 import { monthEndISO, monthStartISO, shiftMonthKey } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
-import { comparablePreviousPeriod, daysInPeriod, elapsedDays, type Period } from '@/lib/period';
-import type { Transaction } from '@/lib/types';
+import { comparablePreviousPeriod, daysInPeriod, elapsedDays, inPeriod, periodScanWindow, type Period } from '@/lib/period';
+import { amountInCategory } from '@/lib/splits';
+import type { CategoryId, Transaction } from '@/lib/types';
 
 export type TrendDirection = 'up' | 'down' | 'same';
 
 /** This month's spending so far against the same days of the month before. */
-export interface SpendTrend {
+interface SpendTrend {
   /** Spending from the month's first day to today (or its last day, once it has ended); later-dated rows are left out. */
   currentFils: number;
   /** Spending over the same number of days from the start of the month before. */
@@ -42,10 +43,80 @@ export interface HeroMonthSeries {
 }
 
 
-/** ISO date `days` after `iso`, noon-anchored so daylight saving cannot move it. */
+/** ISO date `days` after `iso`, using UTC so daylight saving cannot move it. */
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
+type DateRange = Extract<Period, { mode: 'range' }>;
+
+/** Payments behind a tapped day or category. A split counts once, at the amount shown in that view. */
+export function homeSpendingDetails(
+  transactions: readonly Transaction[], period: Period, category: CategoryId | null,
+  live: Set<string>, internal: Set<string>,
+) {
+  const rows: { transaction: Transaction; fils: number }[] = [];
+  let totalFils = 0;
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const transaction = transactions[i]!;
+    if (!inPeriod(transaction.date, period) || !isSpending(transaction, live, internal)) continue;
+    const fils = category === null ? transaction.amountFils : amountInCategory(transaction, category);
+    if (fils === 0) continue;
+    rows.push({ transaction, fils });
+    totalFils += fils;
+  }
+  rows.sort((a, b) => b.transaction.date.localeCompare(a.transaction.date)
+    || (b.transaction.ts ?? 0) - (a.transaction.ts ?? 0));
+  return { totalFils, rows };
+}
+
+/** Two consecutive weeks in one indexed pass, with the last seven days available for drill-down. */
+export function recentSpending(transactions: readonly Transaction[], todayISO: string, live: Set<string>, internal: Set<string>) {
+  const day: DateRange = { mode: 'range', from: todayISO, to: todayISO };
+  const week: DateRange = { mode: 'range', from: addDays(todayISO, -6), to: todayISO };
+  const window: DateRange = { ...week, from: addDays(todayISO, -13) };
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const iso = addDays(todayISO, index - 6);
+    return { iso, weekday: new Date(iso + 'T12:00:00Z').getUTCDay(), fils: 0 };
+  });
+  const byDate = new Map(days.map(item => [item.iso, item]));
+  // Match the selected range even for legacy dates between valid day keys.
+  let previousFils = 0;
+  let weekFils = 0;
+  const { start, end } = periodScanWindow(transactions, window);
+  for (let i = start; i < end; i++) {
+    const row = transactions[i]!;
+    if (row.date < window.from || row.date > todayISO || !isSpending(row, live, internal)) continue;
+    if (row.date < week.from) {
+      previousFils += row.amountFils;
+      continue;
+    }
+    weekFils += row.amountFils;
+    const item = byDate.get(row.date);
+    if (item) item.fils += row.amountFils;
+  }
+  return {
+    day: { period: day, fils: days[6]!.fils }, week: { period: week, fils: weekFils }, days,
+    // An empty earlier window may predate the first import.
+    deltaFils: previousFils > 0 ? weekFils - previousFils : null,
+  };
+}
+
+/** Browse full, non-overlapping days or seven-day windows without moving into the future. */
+export function adjacentSpendRanges(period: Period, todayISO: string) {
+  if (period.mode !== 'range') return null;
+  const days = period.from === period.to ? 1 : addDays(period.from, 6) === period.to ? 7 : 0;
+  if (!days) return null;
+  const shift = (offset: number): DateRange => ({
+    mode: 'range', from: addDays(period.from, offset), to: addDays(period.to, offset),
+  });
+  return {
+    days,
+    previous: period.from >= addDays('1000-01-01', days) ? shift(-days) : null,
+    next: period.to <= addDays(todayISO, -days) ? shift(days) : null,
+  };
 }
 
 /** Inclusive date window a comparison period covers. */
@@ -119,7 +190,7 @@ export function projectHeroMonth(
   return { key, monthDays, cumulative, trend };
 }
 
-export interface SparkPoint { x: number; y: number }
+interface SparkPoint { x: number; y: number }
 
 /**
  * The month's cumulative spending as a line inside `width` × `height`: one
@@ -151,7 +222,7 @@ export function sparklinePath(points: readonly SparkPoint[]): string {
 /* ── Over last month's pace ───────────────────────────────────────────── */
 
 /** Spending so far above the same days of last month ('over'), or not ('within'). */
-export type PaceState = 'within' | 'over';
+type PaceState = 'within' | 'over';
 
 export function paceState(trend: SpendTrend | null): PaceState | null {
   if (!trend) return null;

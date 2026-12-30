@@ -279,7 +279,10 @@ for (const existingSource of ['live','statement']) test(`persisted ${existingSou
   const row=statement('ADCB','a',{card:{kind:'credit',last4:'1234'},statementRowIndex:0});
   const first=apply([row],initial);
   assert.equal(first.plan.txCount,0);
-  assert.deepEqual(JSON.parse(JSON.stringify(first.state.transactions[0].statementOccurrences)),[{importId:'a'.repeat(32),rowIndex:0,date:'2026-08-13',amountFils:2500,type:'expense',title:'CAFE'}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.state.transactions[0].statementOccurrences)), [{
+    importId: 'a'.repeat(32), rowIndex: 0, date: '2026-08-13', amountFils: 2500, type: 'expense', title: 'CAFE',
+    captureInstrument: { kind: 'credit', last4: '1234', bankIdentity: 'adcb' },
+  }]);
   assert.equal(first.state.transactions[0].captureSource,initial.transactions[0].captureSource,'primary capture provenance is retained');
   const restored=JSON.parse(JSON.stringify(first.state));
   const second=apply([{...row,statementRowIndex:1,smsTs:noon-121_000}],restored);
@@ -580,4 +583,202 @@ test('one alert is never claimed by rows from two different statements', () => {
   const reprint = apply([fileRow('9', 0, '2026-09-29', 'STARBUCKS DUBAI MALL DUBAI ARE', 7700, { captureSource: 'csv' })],
     JSON.parse(JSON.stringify(september.state)));
   assert.equal(reprint.plan.txCount, 0);
+});
+
+const batchPurchase = (upload, index, changes = {}) => fileRow(upload, index, '2026-09-15', 'Corner Market', 4500, {
+  bankHint: 'ADCB', captureSource: upload === 'a' ? 'pdf' : 'csv', ...changes,
+});
+
+test('overlapping files in one relay page keep the greatest real count, including through a retry', () => {
+  const rows = [batchPurchase('a', 0), batchPurchase('b', 5), batchPurchase('a', 1),
+    batchPurchase('c', 0), batchPurchase('b', 2), batchPurchase('c', 2), batchPurchase('b', 1)];
+  for (const ordered of [rows, [...rows].reverse()]) {
+    const first = apply(ordered);
+    assert.equal(first.plan.txCount, 3);
+    assert.equal(spendOf(first.state), 13500);
+    const claims = first.state.transactions.map(row => (row.statementOccurrences ?? []).length).sort();
+    assert.deepEqual([...claims], [0, 2, 2]);
+    const saved = JSON.parse(JSON.stringify(first.state));
+    assert.equal(apply(ordered.map(row => ({ ...row, smsTs: noon })), saved).plan.txCount, 0);
+    assert.equal(apply([batchPurchase('a', 2), batchPurchase('a', 3)], saved).plan.txCount, 1);
+  }
+});
+
+test('two reprints can claim a single existing purchase once each, without losing the second purchase', () => {
+  const stored = apply([batchPurchase('a', 0)]).state;
+  const result = apply([batchPurchase('b', 5), batchPurchase('c', 0), batchPurchase('b', 4)], stored);
+  assert.equal(result.plan.txCount, 1);
+  assert.equal(result.state.transactions.find(t => t.id === stored.transactions[0].id).statementOccurrences.length, 2);
+  assert.equal(stored.transactions[0].statementOccurrences, undefined, 'planning did not edit the persisted row');
+});
+
+test('an SMS and two copies of a statement on one page converge in either arrival order', () => {
+  const live = { ...batchPurchase('a', 0), captureSource: undefined, statementImportId: undefined,
+    statementRowIndex: undefined, smsTs: noon - 3600000, channel: 'inbox', sender: 'ADCB' };
+  const pdf = batchPurchase('a', 1);
+  const csv = batchPurchase('b', 2);
+  for (const rows of [[live, pdf, csv], [pdf, live, csv], [pdf, csv, live]]) {
+    const result = apply(rows);
+    assert.equal(result.state.transactions.length, 1);
+    assert.equal(apply([pdf, csv], result.state).plan.txCount, 0);
+  }
+});
+
+test('a bank and a credit card with matching digits remain separate in a mixed page', () => {
+  const bank = { kind: 'account', last4: '1234' };
+  const rows = [batchPurchase('a', 0), batchPurchase('b', 0, { card: bank }), batchPurchase('c', 0, { card: bank })];
+  const result = apply(rows);
+  assert.equal(result.state.transactions.length, 2);
+  assert.equal(new Set(result.state.transactions.map(row => row.accountId)).size, 2);
+  assert.equal(apply([batchPurchase('d', 0, { card: null }), batchPurchase('e', 0, { card: null })]).plan.txCount, 2);
+});
+
+test('card payment receipts on overlapping statements keep one transfer and a durable claim', () => {
+  const receipt = { kind: 'cardPayment', type: 'income', cardPaymentSide: 'receipt', transferHint: true,
+    merchant: 'Card payment' };
+  const rows = [batchPurchase('a', 0, receipt), batchPurchase('b', 3, receipt)];
+  const result = apply(rows);
+  assert.equal(result.state.transactions.length, 1);
+  assert.equal(result.state.transactions[0].isTransfer, true);
+  assert.equal(result.state.transactions[0].statementOccurrences[0].rowIndex, 3);
+});
+
+const bankTransfer = (file, index, reference, balance) => batchPurchase(file, index, {
+  merchant: 'Outgoing transfer', transferHint: true, categoryDeliberate: true, reference,
+  transferEvidence: { version: 1, currency: 'AED', statement: true, attribution: 'source', reference },
+  card: { kind: 'account', last4: '1234' }, snapshotKind: 'balance', snapshotFils: balance,
+});
+
+test('statement transfer repair cannot consume a different reference, balance or ordinal', () => {
+  const first = bankTransfer('a', 0, 'BANK123456', 75000);
+  const stored = apply([first]).state;
+  for (const other of [bankTransfer('b', 0, 'BANK123457', 75000),
+    bankTransfer('b', 1, 'BANK123456', 70500), bankTransfer('a', 1, 'BANK123456', 75000)]) {
+    const next = apply([other], stored);
+    assert.equal(next.plan.txCount, 1);
+    assert.equal(next.state.transactions.length, 2);
+  }
+});
+
+test('one live transfer cannot absorb two identical statement transfers on one page or across pages', () => {
+  const first = bankTransfer('a', 0, 'BANK123456', 75000);
+  const second = { ...first, statementRowIndex: 1, smsTs: first.smsTs + 121000 };
+  const live = { ...first, captureSource: undefined, statementImportId: undefined,
+    statementRowIndex: undefined, transferEvidence: undefined, channel: 'inbox', smsTs: first.smsTs - 5000 };
+  const stored = apply([live]).state;
+  const samePage = apply([first, second], stored);
+  assert.equal(samePage.state.transactions.length, 2);
+  const one = apply([first], stored);
+  assert.equal(one.state.transactions[0].statementOccurrences[0].rowIndex, 0);
+  assert.equal(apply([second], one.state).state.transactions.length, 2);
+  assert.equal(apply([bankTransfer('b', 1, 'BANK123459', 75000)], stored).plan.txCount, 1);
+});
+
+const asLive = (row, seconds = 1) => ({ ...row, captureSource: undefined, statementImportId: undefined,
+  statementRowIndex: undefined, transferEvidence: undefined, channel: 'inbox', smsTs: row.smsTs - 1000 * seconds });
+
+test('a debit alert cannot connect equal purchases printed on different bank accounts', () => {
+  const live = asLive(batchPurchase('a', 0, { card: { kind: 'debit', last4: '4321' } }));
+  const one = batchPurchase('a', 0, { card: { kind: 'account', last4: '1111' } });
+  const other = batchPurchase('b', 0, { card: { kind: 'account', last4: '2222' } });
+  for (const [first, second] of [[one, other], [other, one]]) {
+    const result = apply([live, first, second]);
+    assert.equal(result.state.transactions.length, 2);
+    const saved = JSON.parse(JSON.stringify(apply([live, first]).state));
+    assert.equal(apply([second], saved).plan.txCount, 1);
+    assert.equal(apply([{ ...first, statementImportId: 'e'.repeat(32) }], saved).plan.txCount, 0);
+    const claim = saved.transactions[0].statementOccurrences[0];
+    delete claim.captureInstrument;
+    assert.equal(apply([second], saved).plan.txCount, 1, 'legacy claim without the bank account digits');
+  }
+});
+
+test('a row with missing evidence cannot join two contradictory transfer statements', () => {
+  const a = bankTransfer('a', 0, 'BANK123456', 75000);
+  const weak = { ...bankTransfer('c', 0, undefined, null), snapshotKind: null };
+  for (const b of [bankTransfer('b', 0, 'BANK123457', 75000), bankTransfer('b', 0, 'BANK123456', 70500)]) {
+    for (const first of [weak, asLive(weak)]) {
+      assert.equal(apply([first, a, b]).state.transactions.length, 2);
+      const saved = JSON.parse(JSON.stringify(apply([first, a]).state));
+      assert.equal(apply([b], saved).plan.txCount, 1);
+    }
+  }
+});
+
+test('a retry cannot assign one statement transfer to a second original alert', () => {
+  const first = bankTransfer('a', 0, 'BANK123456', 75000);
+  const weak = { ...first, reference: null, snapshotKind: null, snapshotFils: null };
+  const two = apply([asLive(weak), asLive(weak, 4000)]).state;
+  assert.equal(two.transactions.length, 2);
+  const saved = apply([first], two).state;
+  const retry = apply([first], saved).state;
+  assert.equal(retry.transactions.filter(t => t.statementOccurrences?.length).length, 1);
+  assert.throws(() => apply([{ ...first, merchant: 'Changed payee' }], saved), /financial facts/);
+});
+
+test('an available card balance parsed from text cannot veto a matching account purchase', () => {
+  const debit = asLive(batchPurchase('a', 0, { card: { kind: 'debit', last4: '4321' },
+    raw: 'Avl. card bal is 625.00' }));
+  const bank = batchPurchase('a', 0, { card: { kind: 'account', last4: '1111' },
+    snapshotKind: 'balance', snapshotFils: 75000 });
+  for (const rows of [[debit, bank], [bank, debit]]) {
+    assert.equal(apply(rows).state.transactions.length, 1);
+    assert.equal(apply([rows[1]], apply([rows[0]]).state).state.transactions.length, 1);
+  }
+});
+
+test('backup validation accepts statement evidence and rejects malformed claims', () => {
+  const validate = load('backup-validation').isValidBackupState;
+  const { reducer } = require('../../perf/load-store.cjs').loadStore();
+  const initial = reducer({ hydrated: false, accounts: [], transactions: [] }, { type: 'hydrate', state: base() });
+  const result = apply([bankTransfer('a', 0, 'BANK123456', 75000), bankTransfer('b', 1, 'BANK123456', 75000)], initial);
+  const saved = JSON.parse(JSON.stringify(result.state));
+  const claim = saved.transactions[0].statementOccurrences[0];
+  assert.equal(claim.transferEvidence.reference, 'BANK123456');
+  assert.equal(claim.statedBalanceFils, 75000);
+  assert.equal(validate(saved), true);
+  for (const patch of [{ statedBalanceFils: 0.1 }, { transferEvidence: { version: 1 } },
+    { captureInstrument: { kind: 'account', last4: '123456789' } }, { raw: 'statement' }]) {
+    const bad = { ...saved.transactions[0], statementOccurrences: [{ ...claim, ...patch }] };
+    assert.equal(validate({ ...saved, transactions: [bad] }), false);
+  }
+});
+
+test('a generic SMS cannot connect statements naming two different branches', () => {
+  const live = asLive(batchPurchase('c', 0, { merchant: 'ENOC' }));
+  const one = batchPurchase('a', 0, { merchant: 'ENOC 1023' });
+  const two = batchPurchase('b', 0, { merchant: 'ENOC 1088' });
+  assert.equal(apply([live, one, two]).state.transactions.length, 2);
+  const saved = JSON.parse(JSON.stringify(apply([live, one]).state));
+  assert.equal(apply([two], saved).plan.txCount, 1);
+});
+
+test('real PDF and CSV parsers through relay validation keep a bank, a card and a single repayment', async () => {
+  const { extractPdfStatementRows, parseStatementCsv } = require('../build/imports.js');
+  const { textPdf } = require('../../../server/test/fixtures.cjs');
+  const { isParsedRelayRow, relayRowToScannedSms } = require('../build/relay.cjs');
+  const pdf = await extractPdfStatementRows(textPdf(['Credit Card Statement', 'Account Number XXXX4321',
+    '2026-09-02 MARKET 40.00 DR', '2026-09-05 PAYMENT RECEIVED 500.00 CR']), 'USD');
+  const sheet = parseStatementCsv(['Credit Card Statement', 'Account Number,XXXX4321', 'Date,Description,Debit,Credit',
+    '2026-09-05,PAYMENT RECEIVED,,500.00', '2026-09-02,MARKET,40.00,'].join('\n'), 'USD');
+  const bank = parseStatementCsv(['Checking Account Statement', 'Account Number,XXXX4321',
+    'Date,Description,Debit,Credit', '2026-09-02,MARKET,40.00,'].join('\n'), 'USD');
+  const rows = [pdf, sheet, bank].flatMap((file, index) => file.rows.map(({raw: _raw, ...row}, ordinal) => {
+    const wire = { ...row, captureSource: index === 0 ? 'pdf' : 'csv',
+      statementImportId: String(index).repeat(32), statementRowIndex: ordinal, receivedAt: row.date + 'T12:00:00Z' };
+    assert.equal(isParsedRelayRow(wire), true);
+    return relayRowToScannedSms(wire);
+  }));
+  assert.equal(rows.length, 5);
+  for (const ordered of [rows, [...rows].reverse()]) {
+    const result = apply(ordered, ledger('USD'));
+    assert.equal(result.state.transactions.length, 3);
+    assert.equal(result.state.accounts.length, 2);
+    assert.equal(spendOf(result.state), 8000);
+    const payments = result.state.transactions.filter(t => t.isTransfer);
+    assert.equal(payments.length, 1);
+    assert.equal(payments[0].amountFils, 50000);
+    assert.equal(result.state.accounts.find(a => a.id === payments[0].accountId).cardType, 'credit');
+    assert.equal(apply(ordered, JSON.parse(JSON.stringify(result.state))).plan.txCount, 0);
+  }
 });

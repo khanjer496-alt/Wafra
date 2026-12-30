@@ -21,11 +21,13 @@ struct NativeInstantAlertTests {
 
   private static func expected(_ value: Any?) -> WafraInstantAlertReader.Read? {
     guard let row = value as? [String: Any],
+          let amount = row["amount"] as? String,
           let currency = row["currency"] as? String,
           let figure = row["figure"] as? String,
           let credit = row["credit"] as? Bool
     else { return nil }
     return WafraInstantAlertReader.Read(
+      amount: amount,
       currency: currency,
       figure: figure,
       credit: credit,
@@ -35,6 +37,8 @@ struct NativeInstantAlertTests {
   }
 
   static func main() throws {
+    // The failed names below must survive the precondition that ends a bad run.
+    setvbuf(stdout, nil, _IONBF, 0)
     guard CommandLine.arguments.count == 2 else {
       preconditionFailure("usage: native-instant-alert-tests <fixture.json>")
     }
@@ -46,13 +50,20 @@ struct NativeInstantAlertTests {
 
     check("every generated pattern compiles", WafraInstantAlertReader.isAvailable)
     var banners = 0
+    var slowest = 0.0
     for (index, row) in reads.enumerated() {
       guard let body = row["body"] as? String else { continue }
       let want = expected(row["read"])
+      let start = Date()
       let got = WafraInstantAlertReader.read(body)
+      slowest = max(slowest, Date().timeIntervalSince(start))
       if got != nil { banners += 1 }
       check("message \(index) reads as on Android", got == want)
     }
+    // The fixture ends with texts built to be slow, some just inside the longest
+    // one that is read. This engine is ICU, the one Android runs its patterns on.
+    print("Slowest single text: \(Int(slowest * 1000)) ms")
+    check("no text takes more than two seconds", slowest < 2)
     check("the corpus produces banners, not silence", banners >= 20)
     for row in sensitive {
       guard let body = row["body"] as? String, let flag = row["sensitive"] as? Bool else { continue }

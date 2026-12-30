@@ -69,6 +69,16 @@ test('Categories: the band holds the selected period, total and one-tone share b
   assert.equal(byId(past, 'spending-pace'), undefined);
 });
 
+test('the search icon opens the search page ready to type, from every view, and moves nothing here', () => {
+  for (const view of ['categories', 'calendar', 'compare']) {
+    const h = createHarness({ states: { 0: view } });
+    const scaffold = walk(h.render('flow')).find((node) => node.type === 'BandScaffold');
+    h.events.length = 0;
+    scaffold.props.nav.actions.find((action) => action.testID === 'spending-search').onPress();
+    assert.deepEqual(h.events, [['route', '/transactions?type=expense&focus=search']], view);
+  }
+});
+
 test('Categories rows: glyph tiles in each category\'s colour; limit bars only on rows with a limit; rows without one say so', () => {
   const h = createHarness();
   const tree = h.render('flow');

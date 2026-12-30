@@ -9,6 +9,9 @@
  *   scheduled whenever notifications are allowed — so they are shown as what
  *   notifications turn on — a plain checked list with no card or control
  *   look — never as a toggle that does nothing;
+ * - an alert for each payment Wafra reads comes through the same permission, so
+ *   "Not now" holds it back too and it is listed with them. Settings has its
+ *   switch;
  * - the daily summary is the app's real switch (`dailySummary`, Settings),
  *   the only filled card, marked optional.
  *
@@ -235,6 +238,8 @@ export function RemindersStep({ dailySummary, onDailySummary, onAllow, onNotNow,
       <IncludedItem palette={band} title={words.remindBillsTitle} when={words.remindBillsWhen} testID="onboarding-remind-bills" />
       <View style={[styles.rule, { backgroundColor: band.bandRule }]} />
       <IncludedItem palette={band} title={words.remindCardsTitle} when={words.remindCardsWhen} testID="onboarding-remind-cards" />
+      <View style={[styles.rule, { backgroundColor: band.bandRule }]} />
+      <IncludedItem palette={band} title={words.remindPaymentsTitle} when={words.remindPaymentsWhen} testID="onboarding-remind-payments" />
     </View>
     {/* The one switch, on the band's own tone in both schemes (the primary
         fill inverts between light and dark, so it is not used here). */}

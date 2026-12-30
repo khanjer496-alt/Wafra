@@ -1,10 +1,11 @@
 import { Stack } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ActionIconButton } from '@/components/ui/action-icon-button';
 import type { IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
 import { hasArabicScript } from '@/lib/i18n';
@@ -43,7 +44,7 @@ const HeaderTextAction = ({ action }: { action: HeaderAction }) => (
     style={({ pressed }) => [
       styles.textAction,
       Platform.OS === 'android' && styles.androidTextAction,
-      { opacity: action.disabled ? 0.4 : pressed ? 0.72 : 1 },
+      { opacity: action.disabled ? 0.4 : pressed ? 0.7 : 1 },
     ]}>
     <ThemedText type="linkPrimary">{action.label}</ThemedText>
   </Pressable>

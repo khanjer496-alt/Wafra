@@ -8,7 +8,7 @@ const load = require('./load-typescript.cjs');
 const financialFixture = require('./merchant-spending-fixture.cjs');
 const root = path.resolve(__dirname, '../../..');
 
-function renderDirectory({ largeText = false, language = 'en', transactions } = {}) {
+function renderDirectory({ largeText = false, language = 'en', transactions, query = '' } = {}) {
   const events = [];
   const jsx = (type, props, key) => typeof type === 'function' && !type.boundary ? type(props) : { type: type.boundary ?? type, props, key };
   const boundary = (name) => Object.assign(() => null, { boundary: name });
@@ -23,24 +23,22 @@ function renderDirectory({ largeText = false, language = 'en', transactions } = 
   const deps = {
     ...modules,
     react: { memo: (f) => f, useMemo: (fn) => fn(), useCallback: (fn) => fn, useDeferredValue: (v) => v,
-      useState: (value) => [typeof value === 'function' ? value() : value, (next) => events.push(['state', next])] },
+      useState: (value) => [typeof value === 'function' ? value() : value === '' ? query : value, (next) => events.push(['state', next])] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { FlatList: boundary('FlatList'), Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View', TextInput: 'TextInput',
+    'react-native': { FlatList: boundary('FlatList'), Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View',
       StyleSheet: { create: (s) => s, hairlineWidth: 1 } },
     'expo-router': { useRouter: () => ({ push: (href) => events.push(['route', href]), back() {}, replace() {}, canGoBack: () => true }) },
     '@/components/themed-text': { ThemedText: boundary('Text') },
     '@/components/period-sheet': { PeriodSheet: boundary('PeriodSheet') },
-    '@/components/ui/action-icon-button': { ActionIconButton: boundary('ActionIconButton') },
     '@/components/ui/band-scaffold': { BandScaffold: boundary('BandScaffold'), useBandBottomInset: () => 10, BAND_GUTTER: 20 },
     '@/components/ui/band/band-segmented': { BandSegmented: boundary('BandSegmented') },
     '@/components/ui/band/e-button': { EButton: boundary('EButton') },
     '@/components/ui/icon': { Icon: boundary('Icon') },
-    '@/lib/e2e-font-scale': { scaleTextStyleForE2E: (style) => style },
     '@/components/ui/merchant-avatar': { MerchantAvatar: boundary('Avatar') },
     '@/components/ui/money': { Money: boundary('Money') },
     '@/components/ui/segmented-control': { SegmentedControl: boundary('SegmentedControl') },
     '@/components/ui/states': { SkeletonRows: boundary('SkeletonRows') },
-    '@/components/ui/text-field': { TextField: boundary('TextField') },
+    '@/components/ui/search-field': { SearchField: boundary('SearchField') },
     '@/constants/theme': { Fonts: {}, Spacing: { two: 8 } },
     '@/hooks/use-band': { useBand: () => palette },
     '@/hooks/use-language': { useLanguage: () => language },
@@ -50,6 +48,7 @@ function renderDirectory({ largeText = false, language = 'en', transactions } = 
     '@/lib/merchant-insights': load(path.join(root, 'src/lib/merchant-insights.ts'),
       { ...modules, '@/lib/uncategorised': require('../build/uncategorised.js') }),
     '@/lib/merchant-spending-copy': load(path.join(root, 'src/lib/merchant-spending-copy.ts')),
+    '@/lib/reference-presentation': load(path.join(root, 'src/lib/reference-presentation.ts')),
     '@/lib/period-context': { usePeriod: () => ({ period: { mode: 'month', key: '2026-09' }, setPeriod() {} }) },
     '@/lib/store': { useStore: () => ({ state }) },
   };
@@ -64,14 +63,14 @@ function walk(node) {
 const byId = (tree, id) => walk(tree).find((n) => n.props?.testID === id);
 const textOf = (node) => walk(node).filter((n) => n.type === 'Text').map((n) => [n.props.children].flat(Infinity).join('')).join(' ');
 
-test('the clay band carries the title, the period with its merchant count and the sort', () => {
+test('the page is named beside its way back; the clay band carries the period with its merchant count and the sort', () => {
   const { tree, events } = renderDirectory();
   const screen = byId(tree, 'merchant-directory');
   assert.equal(screen.type, 'BandScaffold');
   assert.equal(screen.props.band, 'spending');
   assert.equal(screen.props.scroll, false, 'the sheet owns the virtualized list');
   const band = walk(screen.props.bandContent);
-  assert.ok(textOf(screen.props.bandContent).includes('Merchants'));
+  assert.equal(screen.props.nav.title, 'Merchants');
   assert.match(textOf(byId(screen.props.bandContent, 'merchant-directory-line')), /· 2 merchants$/);
   const sort = band.find((n) => n.type === 'BandSegmented');
   assert.equal(sort.props.testID, 'merchant-sort');
@@ -101,10 +100,21 @@ test('rows are ranked 1, 2… with the logo tile, "category · N payments" and t
   assert.equal(rendered.find((n) => n.props?.testID === 'merchant-rank').props.children, '1');
   assert.ok(rendered.some((n) => n.type === 'Avatar' && n.props.title === 'Carrefour'), 'merchant logo tiles stay on every row');
   assert.ok(textOf(row).includes('Groceries · 2 payments'));
+  assert.equal(textOf(byId(row, 'merchant-period-share')), '69.1% of spending');
+  assert.match(row.props.accessibilityLabel, /69.1% of spending/);
   assert.equal(rendered.find((n) => n.type === 'Money').props.fils, 143000);
   assert.equal(walk(byId(tree, 'merchant-directory-total')).find((n) => n.type === 'Money').props.fils, 207000);
-  // The search is a compact pill whose name is spoken rather than printed above it.
-  const search = walk(list.props.ListHeaderComponent).find((n) => n.type === 'TextInput');
-  assert.equal(search.props.accessibilityLabel, 'Search merchants');
+  // The shared search box (search-field.test.cjs draws it): its name is spoken, its placeholder says what it matches.
+  const search = walk(list.props.ListHeaderComponent).find((n) => n.type === 'SearchField');
+  assert.equal(search.props.label, 'Search merchants');
   assert.equal(search.props.placeholder, 'Try a shop, restaurant or service');
+});
+
+test('directory search changes the subtotal without turning the matching merchant’s share into 100%', () => {
+  const { tree } = renderDirectory({ query: 'IKEA' });
+  const list = walk(byId(tree, 'merchant-directory').props.children).find(n => n.type === 'FlatList');
+  assert.equal(list.props.data.length, 1);
+  const row = list.props.renderItem({ item: list.props.data[0], index: 0 });
+  assert.equal(textOf(byId(row, 'merchant-period-share')), '30.9% of spending');
+  assert.equal(walk(byId(tree, 'merchant-directory-total')).find(n => n.type === 'Money').props.fils, 64000);
 });

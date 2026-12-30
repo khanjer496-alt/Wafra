@@ -36,7 +36,6 @@ function render({ transactions, capture = false, relay = false, language = 'en',
     '@/components/capture/band-count': { BandCount: 'Count' },
     '@/components/capture/sheet-link-row': { SheetSectionTitle: (p) => jsx('SectionTitle', p) },
     '@/components/entry-detail-sheet': { EntryDetailSheet: 'EntrySheet' },
-    '@/components/settings-band/band-title': { BandTitle: (p) => jsx('BandTitle', p) },
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/components/ui/band-scaffold': { BandScaffold: (p) => jsx('Scaffold', { ...p, children: [p.bandContent, p.children] }) },
     '@/components/ui/band/e-button': { EButton: 'Button' },
@@ -63,7 +62,7 @@ function render({ transactions, capture = false, relay = false, language = 'en',
 const row = (id, title, category, raw, extra = {}) => ({ id, title, category, raw, amountFils: 1000, date: '2026-09-20',
   accountId: 'bank', type: 'expense', source: 'sms', ...extra });
 
-test('the band carries the plain title with the count of formats, and the coverage as tiles', () => {
+test('the page is named beside its way back, and the band carries the count of formats and the coverage as tiles', () => {
   const transactions = [
     row('a', 'Card purchase', 'other', 'Purchase of AED 10.00 at XYZ 123', { parseConfidence: 'low' }),
     row('b', 'Carrefour', 'groceries', 'AED 12.00 spent at CARREFOUR'),
@@ -72,10 +71,9 @@ test('the band carries the plain title with the count of formats, and the covera
   const scaffold = s.all().find((n) => n.type === 'Scaffold');
   assert.equal(scaffold.props.band, 'settings', 'sand band');
   assert.equal(scaffold.props.nav.back, true);
-  const title = s.find('accuracy-title');
-  assert.equal(title.props.title, 'Improve accuracy');
+  assert.equal(scaffold.props.nav.title, 'Improve accuracy');
   const listed = build('accuracy').unreadFormats(transactions, (c) => c);
-  assert.equal(title.props.body, copyApi.accuracyBandCopy('en').toCheck(listed.length), 'the count is the list below');
+  assert.equal(strings(s.find('accuracy-count')).join(''), copyApi.accuracyBandCopy('en').toCheck(listed.length), 'the count is the list below');
   const coverage = build('accuracy').parserCoverage({ transactions, merchantOverrides: {} });
   const tiles = s.all().filter((n) => n.type === 'StatTile');
   assert.ok(tiles.length >= 1);
@@ -89,7 +87,7 @@ test('the band carries the plain title with the count of formats, and the covera
 test('where the message text is never kept there is no count to claim, only the coverage and the reason', () => {
   const transactions = [row('b', 'Carrefour', 'groceries', undefined)];
   const s = render({ transactions, capture: true, relay: true });
-  assert.equal(s.find('accuracy-title').props.body, null);
+  assert.equal(s.find('accuracy-count'), undefined);
   assert.equal(s.find('accuracy-clean'), undefined, 'no green verdict without the text to check against');
   assert.ok(strings(s.find('accuracy-actions')).join(' ').includes(i18n.t('formatsNotKeptIosLocal')));
   assert.equal(s.find('accuracy-share-cards'), undefined, 'customer screens never export card diagnostics');
@@ -111,6 +109,12 @@ test('local correction stays available without diagnostic sharing actions', () =
   assert.equal(s.find('accuracy-share-unread'), undefined);
 });
 
+test('with nothing to check the page says so, and does not ask for messages that need attention', () => {
+  const s = render({ transactions: [row('b', 'Carrefour', 'groceries', 'AED 12.00 spent at CARREFOUR')] });
+  assert.ok(s.find('accuracy-clean'));
+  assert.equal(s.find('accuracy-actions'), undefined);
+});
+
 test('coverage tiles stack at large text', () => {
   const s = render({ transactions: [row('b', 'Carrefour', 'groceries', 'AED 12.00 spent at CARREFOUR')], largeText: true });
   const tiles = s.find('accuracy-coverage-tiles');
@@ -123,7 +127,7 @@ test('English and Arabic band copy carry the same keys, and Arabic counts agree 
   for (const key of Object.keys(en)) {
     assert.equal(typeof ar[key], typeof en[key], key);
     if (typeof en[key] === 'function') assert.equal(ar[key].length, en[key].length, `${key} arity`);
-    const sample = (value) => typeof value === 'function' ? value.length === 3 ? value('X', 3, 5) : value(3) : value;
+    const sample = (value) => typeof value !== 'function' ? value : value.length === 3 ? value('X', 3, 5) : value.length === 2 ? value(3, 5) : value(3);
     assert.ok(!ARABIC.test(sample(en[key])), `${key} en`);
     assert.ok(ARABIC.test(sample(ar[key])), `${key} ar`);
   }
@@ -135,4 +139,22 @@ test('English and Arabic band copy carry the same keys, and Arabic counts agree 
   assert.equal(ar.toCheck(11), '11 صيغة رسالة للمراجعة');
   assert.equal(en.of(505), 'of 505');
   assert.equal(ar.of(1200), 'من 1,200');
+});
+
+test('the sorted sentence is right for none, one, two, some and all, in both languages', () => {
+  const { en, ar } = copyApi.accuracyBandCopyTables;
+  for (const [done, total, english, arabic] of [
+    [0, 0, 'Wafra hasn’t been asked about any purchases yet.', 'لم يُطلب من وفرة تصنيف أي عملية شراء بعد.'],
+    [1, 1, 'Wafra sorted the one purchase it was asked about.', 'صنّف وفرة عملية الشراء الوحيدة التي سُئل عنها.'],
+    [0, 1, 'Wafra didn’t sort the one purchase it was asked about.', 'لم يصنّف وفرة عملية الشراء الوحيدة التي سُئل عنها.'],
+    [2, 2, 'Wafra sorted both purchases it was asked about.', 'صنّف وفرة عمليتي الشراء اللتين سُئل عنهما.'],
+    [1, 2, 'Wafra sorted 1 of the 2 purchases it was asked about.', 'صنّف وفرة واحدة من عمليتي الشراء اللتين سُئل عنهما.'],
+    [0, 2, 'Wafra didn’t sort either of the 2 purchases it was asked about.', 'لم يصنّف وفرة أياً من عمليتي الشراء اللتين سُئل عنهما.'],
+    [250, 250, 'Wafra sorted all 250 purchases it was asked about.', 'صنّف وفرة كل عمليات الشراء التي سُئل عنها، وعددها 250.'],
+    [240, 1250, 'Wafra sorted 240 of the 1,250 purchases it was asked about.', 'صنّف وفرة 240 من عمليات الشراء التي سُئل عنها، وعددها 1,250.'],
+    [0, 12, 'Wafra didn’t sort any of the 12 purchases it was asked about.', 'لم يصنّف وفرة أياً من عمليات الشراء التي سُئل عنها، وعددها 12.'],
+  ]) {
+    assert.equal(en.sorted(done, total), english);
+    assert.equal(ar.sorted(done, total), arabic);
+  }
 });

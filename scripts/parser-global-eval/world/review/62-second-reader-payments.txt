@@ -1,0 +1,301 @@
+# Everyday payments in 122 countries, written by an independent reviewer who had not seen the reader or its other cases. All texts are invented.
+-|DE|EUR|push|Sparkasse|23.49 EUR|REWE|[Kontowecker] Neuer Umsatz auf Konto ...4417: -23,49 EUR, REWE Markt GmbH Köln
+-|DE|EUR|push|N26|8.90 EUR|Lieferando|[Lieferando] Du hast 8,90 € bei Lieferando ausgegeben.
++|DE|EUR|push|ING Banking to go|2874.33 EUR||[Gutschrift] 2.874,33 EUR von Muster Maschinenbau GmbH auf Girokonto ...4412. Lohn/Gehalt 09/2026
+-|DE|EUR|push|Trade Republic|12.30 EUR|dm-drogerie markt|[Kartenzahlung] Du hast 12,30 € bei dm-drogerie markt bezahlt.
+-|DE|EUR|sms|VR Bank|150.00 EUR||Geldautomat: Auszahlung 150,00 EUR am 10.10.2026 um 14:05 Uhr mit Karte ...8831. Ihre VR Bank
+-|FR|EUR|push|Crédit Agricole|34.80 EUR|Carrefour City|[Paiement par carte] Paiement de 34,80 € chez CARREFOUR CITY le 11/10 avec la carte se terminant par 4412.
++|FR|EUR|push|BoursoBank|1950.00 EUR||[Virement reçu] Vous avez reçu un virement de 1 950,00 € de la part de DUPONT SARL.
+-|FR|EUR|push|Lydia|15.00 EUR||Tu as envoyé 15,00 € à Camille Martin.
+-|FR|EUR|push|BNP Paribas Mes Comptes|39.99 EUR|Free Mobile|Prélèvement de 39,99 € de FREE MOBILE sur votre compte chèques n°****7719 le 09/10/2026.
+-|FR|EUR|push|Revolut|4.20 EUR|Boulangerie Paul|[Boulangerie Paul] Vous avez dépensé 4,20 € chez Boulangerie Paul
+-|ES|EUR|sms|BBVA|45.30 EUR|Mercadona|BBVA: Compra de 45,30 EUR en MERCADONA ALCALA con tu tarjeta *4521 el 11/10/2026 a las 18:42h. Si no la reconoces, llama al 900102801
+-|ES|EUR|push|CaixaBankNow|20.00 EUR||[Bizum enviado] Has enviado 20,00 € a Maria G.
++|ES|EUR|push|imagin|12.50 EUR||Has recibido un Bizum de 12,50€ de Carlos R. Concepto: cena
++|ES|EUR|push|Santander España|1640.00 EUR||[Ingreso de nómina] Has recibido tu nómina: 1.640,00 EUR en tu cuenta ****8812.
+-|ES|EUR|push|ING España|62.18 EUR|Iberdrola|[Recibo] Hemos cargado el recibo de IBERDROLA CLIENTES por 62,18 € en tu Cuenta Nómina.
+-|IT|EUR|sms|IntesaSP|27.90 EUR|Esselunga|Pagamento di 27,90 EUR con carta *3321 presso ESSELUNGA MILANO il 11/10/2026 alle 19:05. Info 800303303
+-|IT|EUR|push|Postepay|9.50 EUR|Autogrill|[Pagamento effettuato] Hai speso 9,50 € presso AUTOGRILL con la tua Postepay Evolution.
++|IT|EUR|push|Satispay|10.00 EUR||Giulia ti ha inviato 10,00 €
+-|IT|EUR|push|UniCredit|100.00 EUR||Prelievo bancomat di EUR 100,00 effettuato il 10/10/2026 con la carta *8831.
++|IT|EUR|push|Fineco|1850.00 EUR||[Bonifico ricevuto] Hai ricevuto un bonifico di 1.850,00 EUR da ROSSI SRL. Causale: stipendio settembre
+-|PT|EUR|sms|Millenniumbcp|18.75 EUR|Pingo Doce|Compra 18,75 EUR em PINGO DOCE LISBOA com o cartao *8812 em 11/10/2026 12:41.
+-|PT|EUR|push|MB WAY|10.00 EUR||Enviou 10,00 € para Ana Sousa.
+-|PT|EUR|push|Caixadirecta|43.20 EUR|EDP Comercial|[Débito direto] Débito de 43,20 EUR na conta *7719 a favor de EDP COMERCIAL.
+-|NL|EUR|push|ING Bankieren|14.25 EUR|Albert Heijn|Je hebt € 14,25 betaald bij Albert Heijn 1432 Utrecht.
++|NL|EUR|push|bunq|25.00 EUR||Sanne de Vries heeft je € 25,00 gestuurd.
++|NL|EUR|push|ABN AMRO|2310.45 EUR||[Bijschrijving] € 2.310,45 van Janssen Techniek BV op je rekening. Salaris september
+-|BE|EUR|push|KBC Mobile|32.10 EUR|Colruyt|Je betaalde 32,10 EUR bij COLRUYT GENT met je debetkaart.
+-|BE|EUR|push|Belfius Mobile|16.40 EUR|Delhaize|Paiement de 16,40 EUR par carte chez DELHAIZE IXELLES le 11/10/2026.
++|BE|EUR|push|Payconiq|7.50 EUR||Je ontving € 7,50 van Thomas.
+-|AT|EUR|push|George|21.34 EUR|Spar|[Kartenzahlung] SPAR DANKT 1120 WIEN -21,34 EUR
++|AT|EUR|push|Mein ELBA|1920.00 EUR||Zahlungseingang von Huber Installationen GmbH: 1.920,00 EUR auf Konto ...8812
+-|AT|EUR|sms|BAWAG|45.60 EUR|OMV|Zahlung mit Karte *2207: EUR 45,60 bei OMV TANKSTELLE GRAZ am 11.10.2026 08:14
+-|CH|CHF|push|UBS|28.40 CHF|Migros|Kartenzahlung CHF 28.40, Migros Zürich HB, Karte *4477, 11.10.2026
+-|CH|CHF|push|TWINT|12.00 CHF|Coop|Du hast CHF 12.00 an Coop bezahlt.
++|CH|CHF|push|PostFinance|5430.00 CHF||[Gutschrift] CHF 5'430.00 wurden Ihrem Konto gutgeschrieben. Keller AG, Lohn September
+-|GB|GBP|push|Monzo|4.50 GBP|Pret A Manger|[Pret A Manger] 🥪 You spent £4.50 at Pret A Manger. You've spent £12.80 today.
+-|GB|GBP|push|Barclays|18.99 GBP|Amazon.co.uk|You made a card payment of £18.99 to AMAZON.CO.UK on 11 Oct. Card ending 4431.
++|GB|GBP|push|Starling Bank|350.00 GBP||[Money in] £350.00 from J SMITH. Reference: rent share
+-|GB|GBP|sms|HSBC UK|45.00 GBP|British Gas|HSBC UK: A Direct Debit of £45.00 to BRITISH GAS was taken from account ending 2210 on 09 Oct 2026.
++|GB|GBP|push|Lloyds Bank|2145.67 GBP||£2,145.67 has gone into your account ending 8817 from HARGREAVES LTD.
+-|IE|EUR|push|AIB|12.60 EUR|SuperValu|You spent €12.60 at SUPERVALU RANELAGH with your Debit Card ending 5512.
+-|IE|EUR|push|Revolut|3.80 EUR|Centra|[Centra] Paid €3.80 at Centra\nBalance: €214.11
++|IE|EUR|sms|BOI|1980.00 EUR||BOI: €1,980.00 has been lodged to your current account ending 4410 on 09/10/2026.
+-|PL|PLN|push|mBank|37.20 PLN|Biedronka|Płatność kartą ...4415 na kwotę 37,20 PLN w BIEDRONKA WARSZAWA. Dostępne środki: 1 204,55 PLN
+-|PL|PLN|push|IKO|89.99 PLN|Allegro|[Płatność BLIK] Zapłaciłeś 89,99 zł w Allegro.
++|PL|PLN|sms|ING|5230.00 PLN||Na Twoje konto 10**8821 wpłynęło 5 230,00 PLN od KOWALSKI SP Z O O. Tytuł: wynagrodzenie
+-|PL|PLN|sms|Santander|200.00 PLN||Santander: wypłata z bankomatu 200,00 PLN, karta *1190, 10.10.2026 g. 15:12
++|PL|PLN|push|Revolut|50.00 PLN||[Kasia Nowak] Kasia wysłała Ci 50 zł
+-|CZ|CZK|sms|Ceska sporitelna|249.00 CZK|Albert|Platba kartou 249,00 CZK v ALBERT PRAHA 5 dne 11.10.2026 17:20. Disponibilni zustatek 12 430,10 CZK.
+-|CZ|CZK|push|Air Bank|129.00 CZK|Dr. Max|Zaplatili jste 129 Kč kartou v Dr. Max lékárna.
++|CZ|CZK|push|KB+|32500.00 CZK||Přišla vám platba 32 500,00 Kč od STAVBY NOVAK S.R.O.
+-|SK|EUR|sms|TatraBanka|14.30 EUR|Lidl|Platba kartou *4411 v LIDL BRATISLAVA, suma 14,30 EUR, 11.10.2026 10:22.
++|SK|EUR|push|VÚB|1240.00 EUR||Na váš účet *8812 bola pripísaná suma 1 240,00 EUR od STAVEX s.r.o.
+-|SK|EUR|push|George SK|35.90 EUR|Orange Slovensko|[Úhrada] Odišla platba 35,90 EUR pre Orange Slovensko, a.s.
+-|HU|HUF|sms|OTPBank|4590 HUF|Spar|Kártyás vásárlás: 4 590 HUF, SPAR MAGYARORSZÁG KFT, 2026.10.11. 14:20, kártya vége: 4412. Egyenleg: 122 340 HUF
++|HU|HUF|push|K&H|450000 HUF||Jóváírás: 450 000 Ft érkezett a számlájára. Feladó: Kovács Építő Kft.
+-|HU|HUF|push|Revolut|5290 HUF|Wolt|[Wolt] Fizettél 5 290 Ft-ot itt: Wolt
+-|RO|RON|sms|BT|56.20 RON|Kaufland|Plata 56,20 RON la KAUFLAND CLUJ cu cardul *4411 in 11.10.2026 18:10. Disponibil: 1.230,11 RON
+-|RO|RON|push|Home'Bank|34.50 RON|Mega Image|Ai plătit 34,50 lei la Mega Image.
++|RO|RON|push|George Romania|4800.00 RON||Ai primit 4.800,00 RON de la CONSTRUCT SRL. Detalii: salariu septembrie
+-|BG|EUR|sms|DSK Bank|12.40 EUR|Billa|Плащане с карта *4412: 12,40 EUR в BILLA SOFIA, 11.10.2026 18:11. Разполагаемо: 340,20 EUR
++|BG|EUR|push|UBB Mobile|1150.00 EUR||Получихте превод от 1 150,00 EUR по сметка *8812 от СТРОЙ ООД.
+-|GR|EUR|sms|Eurobank|23.40 EUR|ΣΚΛΑΒΕΝΙΤΗΣ|Αγορά 23,40€ με την κάρτα *4412 σε ΣΚΛΑΒΕΝΙΤΗΣ στις 11/10/2026 18:33.
+-|GR|EUR|push|NBG Mobile Banking|8.50 EUR|Everest|Πληρωμή με κάρτα 8,50 EUR στο EVEREST AE.
++|GR|EUR|push|Piraeus app|1120.00 EUR||Ο λογαριασμός σας *8812 πιστώθηκε με 1.120,00 EUR. Αιτιολογία: ΜΙΣΘΟΔΟΣΙΑ
+-|HR|EUR|sms|PBZ|18.20 EUR|Konzum|Kupnja karticom *4412 u iznosu 18,20 EUR, KONZUM ZAGREB, 11.10.2026 12:40.
++|HR|EUR|push|m-zaba|1350.00 EUR||Uplata na račun *8812: 1.350,00 EUR, uplatitelj GRADNJA D.O.O.
+-|SI|EUR|push|NLB Klikin|22.80 EUR|Mercator|Nakup s kartico *4412: 22,80 EUR, MERCATOR LJUBLJANA
++|SI|EUR|sms|OTP banka|1480.00 EUR||Priliv na vas racun *8812 v visini 1.480,00 EUR, placnik GRADNJE D.O.O., 09.10.2026
+-|RS|RSD|sms|BancaIntesa|2340.00 RSD|Maxi|Placanje karticom *4412: 2.340,00 RSD, MAXI BEOGRAD, 11.10.2026 19:02. Raspolozivo: 45.120,00 RSD
++|RS|RSD|push|Moj mBanking|98500.00 RSD||Priliv na račun *8812: 98.500,00 RSD, nalogodavac GRADNJA DOO, zarada
+-|RS|RSD|sms|NLB KB|10000.00 RSD||Podizanje gotovine na bankomatu: 10.000,00 RSD, kartica *1190, 10.10.2026 13:05
+-|BA|BAM|sms|UniCredit|36.50 BAM|Bingo|Kupovina karticom *4412: 36,50 BAM, BINGO SARAJEVO, 11.10.2026 17:45
+-|MK|MKD|sms|Stopanska|1250.00 MKD|Vero|Плаќање со картичка *4412: 1.250,00 МКД, VERO SKOPJE, 11.10.2026
+-|AL|ALL|sms|BKT|2450.00 ALL|Spar|Blerje me karte *4412 ne SPAR TIRANA, shuma 2,450.00 ALL, 11/10/2026 18:20
+-|ME|EUR|sms|CKB|14.90 EUR|Voli|Kupovina 14,90 EUR, VOLI PODGORICA, kartica *4412, 11.10.2026 18:20
+-|SE|SEK|push|Swedbank|245.00 SEK|ICA Maxi|Kortköp 245,00 kr hos ICA MAXI LINKÖPING
+-|SE|SEK|push|Swish|150.00 SEK||Du har skickat 150 kr till Erik Andersson
++|SE|SEK|push|SEB|28450.00 SEK||Insättning på ditt konto *8812: 28 450,00 kr. Lön
+-|NO|NOK|push|DNB|189.50 NOK|Rema 1000|Varekjøp 189,50 kr hos REMA 1000 GRÜNERLØKKA
++|NO|NOK|push|Vipps|200.00 NOK||Ola Nordmann har sendt deg 200 kr
+-|NO|NOK|push|SpareBank 1|899.00 NOK|Telenor|Du har betalt 899,00 kr til Telenor Norge AS.
+-|DK|DKK|push|Danske Mobilbank|132.75 DKK|Netto|Køb med Dankort: 132,75 kr. hos NETTO ØSTERBRO
+-|DK|DKK|push|MobilePay|100.00 DKK||Du har sendt 100 kr. til Mette Hansen
++|DK|DKK|push|Nordea Mobile|24500.00 DKK||Der er indsat 24.500,00 kr. på din konto *8812. Løn
+-|FI|EUR|push|OP|17.45 EUR|K-Market|Korttiosto 17,45 € K-MARKET KALLIO
++|FI|EUR|push|Nordea|2340.00 EUR||Tilillesi on saapunut 2 340,00 €. Maksaja: Rakennus Oy
+-|FI|EUR|push|MobilePay|12.00 EUR|Kahvila Suomi|Maksoit 12,00 € yritykselle Kahvila Suomi
+-|IS|ISK|push|Landsbankinn|3450 ISK|Bónus|Greiðsla með korti: 3.450 kr. Bónus
+-|EE|EUR|push|Swedbank|11.20 EUR|Rimi|Kaardimakse 11,20 EUR, RIMI TALLINN, kaart *4412
++|EE|EUR|push|SEB Eesti|1640.00 EUR||Sinu kontole laekus 1 640,00 EUR. Maksja: Ehitus OÜ
+-|LV|EUR|push|Swedbank|9.85 EUR|Maxima|Pirkums 9,85 EUR, MAXIMA RIGA, karte *4412
++|LV|EUR|push|SEB Latvija|1120.00 EUR||Jūsu kontā saņemts maksājums 1 120,00 EUR no SIA Buve.
+-|LT|EUR|push|Swedbank|13.40 EUR|Iki|Pirkimas kortele *4412: 13,40 EUR, IKI VILNIUS
++|LT|EUR|push|SEB Lietuva|1380.00 EUR||Gavote 1 380,00 EUR iš UAB Statyba.
+-|UA|UAH|push|monobank|345.60 UAH|Сільпо|[Сільпо] −345,60 ₴\nБаланс 4 230,11 ₴
+-|UA|UAH|sms|PrivatBank|450.00 UAH|ATB-market|450.00UAH ATB-market Kyiv 18:22 Karta *4412 Bal. 2340.50UAH
++|UA|UAH|sms|Oschad|18500.00 UAH||Зарахування 18 500,00 грн на картку *8812. Заробітна плата. Доступно 19 320,15 грн
+-|MD|MDL|sms|maib|185.40 MDL|Linella|Plata cu cardul *4412: 185.40 MDL, LINELLA CHISINAU, 11.10.2026 18:20. Sold: 3210.00 MDL
+-|LU|EUR|push|Spuerkeess|24.30 EUR|Cactus|Paiement carte de 24,30 EUR chez CACTUS BELLE ETOILE le 11/10/2026.
+-|MT|EUR|sms|BOV|28.90 EUR|Lidl|BOV: Your card ending 4412 was used for a purchase of EUR 28.90 at LIDL MALTA on 11/10/2026 at 17:05.
+-|CY|EUR|sms|BankOfCyprus|33.20 EUR|Alphamega|Card *4412: purchase EUR 33,20 at ALPHAMEGA NICOSIA on 11/10/2026 17:22.
+-|TR|TRY|sms|GARANTI|345.90 TRY|Migros|4412 ile biten kartinizla 11.10.2026 18:40'da MIGROS TICARET isyerinde 345,90 TL harcama yapilmistir.
++|TR|TRY|push|Ziraat Mobil|32500.00 TRY||[Maaş ödemesi] Hesabınıza 32.500,00 TL maaş ödemesi yapılmıştır.
+-|TR|TRY|push|İşCep|1000.00 TRY||Ahmet Yılmaz'a 1.000,00 TL FAST ile gönderildi.
+-|TR|TRY|sms|YAPIKREDI|2000.00 TRY||1190 ile biten kartinizla ATM'den 2.000,00 TL cekilmistir. 10.10.2026 13:20
+-|TR|TRY|push|Papara|129.50 TRY|Getir|[Getir] Papara Card ile 129,50 TL harcadın.
+-|GE|GEL|sms|BOG|23.40 GEL|Carrefour|გადახდა: 23.40 GEL, CARREFOUR TBILISI, ბარათი *4412, 11/10/2026 18:20
+-|GE|GEL|push|TBC Bank|12.80 GEL|Wolt|[Payment] 12.80 GEL Wolt, VISA *4412. Balance 230.10 GEL
+-|AM|AMD|sms|Ameriabank|4500.00 AMD|SAS Supermarket|PURCHASE: 4,500.00 AMD, SAS SUPERMARKET, YEREVAN, card *4412, 11.10.2026 19:20. Balance: 120,330.00 AMD
++|AM|AMD|push|Idram|15000 AMD||Դուք ստացել եք 15,000 ֏ Արամ Ս.-ից
+-|AZ|AZN|sms|KapitalBank|18.40 AZN|Bravo|Odenis: 18.40 AZN, BRAVO SUPERMARKET BAKU, kart *4412, 11.10.26 18:05. Balans: 230.11 AZN
++|AZ|AZN|push|ABB mobile|850.00 AZN||*8812 kartınıza 850.00 AZN mədaxil edildi.
+-|EG|EGP|sms|CIB|345.50 EGP|Carrefour|Your credit card ending with #4412 was charged for EGP 345.50 at CARREFOUR MAADI on 11/10/26 at 18:20. Available limit is EGP 12330.00. For inquiries call 19666
++|EG|EGP|sms|NBE|8500.00 EGP||تم إضافة مبلغ 8500.00 جم لحسابكم المنتهي بـ 8812 بتاريخ 01/10/2026 تحويل مرتب
+-|EG|EGP|sms|InstaPay|500.00 EGP||تم تحويل 500 جنيه من حسابك المنتهي بـ 8812 إلى محمد أحمد عن طريق انستاباي.
+-|EG|EGP|sms|VF-Cash|150.00 EGP|فوري|تم دفع 150 جنيه لفوري من محفظة فودافون كاش. رصيد محفظتك الحالي 320.50 جنيه
+-|EG|EGP|sms|QNBALAHLI|1000.00 EGP||تم سحب مبلغ 1000.00 جم من الصراف الآلي ببطاقتكم المنتهية بـ 1190 يوم 10-10-2026
+-|JO|JOD|sms|Arab Bank|12.750 JOD|Careem|عملية شراء بقيمة 12.750 دينار لدى CAREEM باستخدام بطاقتك المنتهية بـ 4412 بتاريخ 11/10/2026
++|JO|JOD|sms|HBTF|650.000 JOD||تم إيداع مبلغ 650.000 دينار في حسابكم *8812 راتب شهر 9
+-|JO|JOD|sms|BankAlEtihad|25.000 JOD||CliQ: You sent JOD 25.000 to SAMER KHALIL from account *8812 on 11/10/2026.
+-|LB|USD|sms|Bank Audi|42.50 USD|Spinneys|Purchase of USD 42.50 at SPINNEYS ACHRAFIEH with your card ending 4412 on 11/10/2026.
+-|KW|KWD|sms|NBK|4.750 KWD|The Sultan Center|KD 4.750 was deducted from your card ending 4412 at THE SULTAN CENTER on 11/10/2026 19:05. Available balance KD 322.110
+-|KW|KWD|sms|KFH|12.500 KWD|لولو هايبرماركت|تم خصم 12.500 د.ك من بطاقتك ****4412 لدى لولو هايبرماركت في 11-10-2026 18:20
++|KW|KWD|sms|Boubyan|1150.000 KWD||تم إيداع راتبك بقيمة 1,150.000 د.ك في حسابك المنتهي بـ 8812
+-|BH|BHD|sms|NBB|8.250 BHD|Lulu Hypermarket|BHD 8.250 spent on your NBB card 4412 at LULU HYPERMARKET on 11/10/2026. Avl bal BHD 210.400
+-|BH|BHD|push|BenefitPay|15.000 BHD||You have successfully transferred BHD 15.000 to ALI HASAN through Fawri+.
++|BH|BHD|sms|BBK|620.000 BHD||Dear customer, BHD 620.000 has been credited to your account ending 8812 on 28/09/2026. Details: SALARY
+-|QA|QAR|sms|QNB|86.50 QAR|Carrefour|Purchase of QAR 86.50 at CARREFOUR VILLAGGIO using card 4412 on 11/10/26 20:11. Balance QAR 3120.00
+-|QA|QAR|sms|CBQ|45.00 QAR|طلبات|تم خصم 45.00 ر.ق من بطاقتك المنتهية بـ 4412 لدى طلبات بتاريخ 11/10/2026
++|QA|QAR|sms|Doha Bank|9500.00 QAR||Your A/C ending 8812 is credited with QAR 9,500.00 on 28/09/2026. Narration: SALARY SEP
+-|OM|OMR|sms|bank muscat|7.350 OMR|Lulu Hypermarket|Your Debit card ending 4412 was used for OMR 7.350 at LULU HYPERMARKET on 11/10/2026 18:20. Available balance OMR 412.220.
++|OM|OMR|sms|NBO|540.000 OMR||تم إيداع 540.000 ر.ع. في حسابكم رقم ***8812 راتب شهر سبتمبر
+-|OM|OMR|sms|SoharIntl|20.000 OMR||OMR 20.000 withdrawn from ATM RUWI using card ***1190 on 10/10/2026.
+-|IQ|IQD|sms|QiCard|25000 IQD|كارفور|عملية شراء بمبلغ 25,000 د.ع من كارفور ببطاقتك *4412 بتاريخ 11/10/2026
+-|IL|ILS|push|ישראכרט|124.90 ILS|שופרסל|בוצעה עסקה בסך 124.90 ₪ בשופרסל דיל בכרטיסך המסתיים ב-4412
+-|IL|ILS|push|bit|50.00 ILS||העברת 50 ₪ לדנה כהן
++|IL|ILS|sms|Hapoalim|9850.00 ILS||חשבונך 8812 זוכה ב-9,850.00 ש"ח בתאריך 09/10/2026. משכורת
+-|MA|MAD|sms|Attijari|245.60 MAD|Marjane|Paiement de 245,60 DH chez MARJANE CASABLANCA par votre carte *4412 le 11/10/2026 a 18:20.
++|MA|MAD|sms|CIH BANK|6500.00 MAD||Virement recu de 6 500,00 DH sur votre compte *8812 le 30/09/2026. Motif: salaire
+-|MA|MAD|sms|BOA|500.00 MAD||Retrait GAB de 500,00 DH effectue le 10/10/2026 a 12:20 avec la carte *1190.
+-|TN|TND|sms|BIAT|45.800 TND|Carrefour Market|Paiement de 45,800 TND chez CARREFOUR MARKET avec la carte *4412 le 11/10/2026.
++|TN|TND|sms|Attijari bank|1850.000 TND||Votre compte *8812 a ete credite de 1 850,000 TND le 30/09/2026.
+-|DZ|DZD|push|BaridiMob|2500.00 DZD|Mobilis|Paiement effectué avec succès : 2 500,00 DA, MOBILIS, 11/10/2026
+-|AE|AED|sms|EmiratesNBD|125.00 AED|Carrefour|Purchase of AED 125.00 with Debit Card ending 4412 at CARREFOUR MOE, DUBAI. Avl Balance is AED 3,210.55.
++|AE|AED|sms|ADCBAlert|12500.00 AED||Your salary of AED 12,500.00 has been credited to your account XXX8812 on 28/09/2026.
+-|AE|AED|sms|FAB|500.00 AED||AED 500.00 has been withdrawn from ATM using your card XXXX1190 on 10/10/2026.
+-|SA|SAR|sms|AlRajhiBank|56.50 SAR|HungerStation|شراء\nبطاقة:4412;مدى-ابل باي\nمبلغ:SAR 56.50\nلدى:HungerStation\nفي:26-10-11 19:20
++|SA|SAR|sms|SNB-AlAhli|9800.00 SAR||إيداع راتب\nمبلغ: 9,800.00 SAR\nإلى حساب: *8812\nفي: 27/09/26 09:00
+-|SA|SAR|sms|AlinmaBank|200.00 SAR||سحب نقدي\nمبلغ: 200.00 SAR\nبطاقة: *1190\nصراف: العليا\nفي: 2026-10-10 13:20
+-|ZA|ZAR|sms|FNB|245.60 ZAR|Checkers|FNB:-) R245.60 reserved for purchase @ Checkers Sandton from FNB card a/c..441200 using card..4412. Avail R3210. 11Oct 18:22
+-|ZA|ZAR|sms|Capitec|89.90 ZAR|Woolworths|Capitec: Purchase -R89.90 Woolworths Food Rosebank; Card *4412; Avail R1 230.45; 11Oct 13:20
++|ZA|ZAR|sms|StdBank|12500.00 ZAR||Standard Bank: R12 500.00 paid into acc..8812 from BUILDCO PTY LTD. 2026-09-25. Avail R13 220.10
+-|ZA|ZAR|sms|Absa|500.00 ZAR||Absa: CHEQ8812, Wthdr, 10/10/26 ATM WITHDRAWAL, MENLYN, R-500.00, Available R2,310.20. Help 0860008600
+-|ZA|ZAR|push|Nedbank Money|399.00 ZAR|Vodacom|You paid R399.00 to VODACOM from account ending 8812.
+-|NG|NGN|sms|GTBank|5500.00 NGN|Shoprite|Acct: ****412\nAmt: NGN5,500.00 DR\nDesc: POS PURCHASE SHOPRITE IKEJA\nAvail Bal: NGN34,220.10\nDate: 2026-10-11 6:22 PM
++|NG|NGN|sms|AccessBank|150000.00 NGN||Credit\nAmt:NGN150,000.00\nAcc:012***812\nDesc:SALARY SEPT 2026\nDate:28/09/2026\nAvail Bal:NGN163,220.00
+-|NG|NGN|push|OPay|10000.00 NGN||[Transfer Successful] You have sent ₦10,000.00 to CHINEDU OKAFOR.
++|NG|NGN|push|PalmPay|3500.00 NGN||You received ₦3,500.00 from ADA OBI
+-|NG|NGN|push|Kuda|2400.00 NGN|Chicken Republic|You just spent ₦2,400.00 at Chicken Republic with your Kuda card.
+-|KE|KES|sms|MPESA|450.00 KES|Naivas Supermarket|TJB4XK9L2M Confirmed. Ksh450.00 paid to NAIVAS SUPERMARKET. on 11/10/26 at 6:20 PM.New M-PESA balance is Ksh2,310.50. Transaction cost, Ksh0.00. Amount you can transact within the day is 499,550.00.
+-|KE|KES|sms|MPESA|1000.00 KES||TJB5MM1Q8R Confirmed. Ksh1,000.00 sent to JANE WANJIKU 0712345678 on 11/10/26 at 7:02 PM. New M-PESA balance is Ksh1,297.50. Transaction cost, Ksh13.00.
++|KE|KES|sms|MPESA|2500.00 KES||TJB6PP2W3E Confirmed.You have received Ksh2,500.00 from PETER MWANGI 0722000111 on 10/10/26 at 9:15 AM New M-PESA balance is Ksh3,810.50.
++|KE|KES|sms|EquityBank|45000.00 KES||Dear Customer, KES 45,000.00 has been credited to your account 0110****8812 on 28/09/2026. Ref: SALARY SEP.
+-|KE|KES|sms|KCB|3000.00 KES||KES 3,000.00 withdrawn at KCB ATM MOI AVENUE on 10-10-2026 using card *1190. Bal KES 12,400.00
+-|GH|GHS|sms|MobileMoney|120.00 GHS|Melcom|Payment made for GHS 120.00 to MELCOM GHANA LTD. Current Balance: GHS 342.10. Reference: shopping. Transaction ID: 33445566778. Fee charged: GHS 0.00
++|GH|GHS|sms|MobileMoney|200.00 GHS||Payment received for GHS 200.00 from KWAME MENSAH Current Balance: GHS 542.10 . Available Balance: GHS 542.10. Reference: 1. Transaction ID: 33445566991. TRANSACTION FEE: 0.00
+-|GH|GHS|sms|GCB|85.00 GHS|KFC|Your GCB account ****8812 has been debited with GHS 85.00 on 11/10/2026. Details: POS PURCHASE KFC OSU. Balance: GHS 1,220.00
+-|TZ|TZS|sms|M-PESA|15000.00 TZS|Shoppers Plaza|TJB4XK9L2M Imethibitishwa. Tsh15,000.00 imelipwa kwa SHOPPERS PLAZA tarehe 11/10/26 saa 6:20 PM. Salio lako jipya la M-PESA ni Tsh42,300.00.
++|TZ|TZS|sms|NMB|650000.00 TZS||Akaunti yako *8812 imepokea TZS 650,000.00 tarehe 28/09/2026. Maelezo: MSHAHARA
+-|TZ|TZS|sms|CRDB|50000.00 TZS||Umetoa TZS 50,000.00 kwenye ATM ya CRDB tarehe 10/10/2026 kwa kadi *1190. Salio TZS 220,000.00
+-|UG|UGX|sms|MTNMobMoney|35000 UGX|Capital Shoppers|You have paid UGX 35,000 to CAPITAL SHOPPERS. Fee: UGX 0. New balance: UGX 120,500. Transaction ID: 22334455667
++|UG|UGX|sms|MTNMobMoney|100000 UGX||You have received UGX 100,000 from SARAH NAKATO 256772000111 on 2026-10-11 10:22. New balance: UGX 220,500.
+-|UG|UGX|sms|Stanbic|200000 UGX||UGX 200,000 was withdrawn from your account ending 8812 at Stanbic ATM Garden City on 10/10/2026.
+-|RW|RWF|sms|M-Money|4500 RWF|Simba Supermarket|TxId: 1122334455. Your payment of 4,500 RWF to SIMBA SUPERMARKET 112233 has been completed at 2026-10-11 18:22:10. Your new balance: 22,300 RWF. Fee was 0 RWF.
+-|ET|ETB|sms|CBE|1200.00 ETB||Dear Abebe your Account 1*****8812 has been debited with ETB 1,200.00. Your Current Balance is ETB 8,430.20. Thank you for Banking with CBE!
++|ET|ETB|sms|CBE|5000.00 ETB||Dear Abebe your Account 1*****8812 has been Credited with ETB 5,000.00 from Kebede Alemu, on 11/10/2026 at 10:22:11. Your Current Balance is ETB 13,430.20.
+-|ET|ETB|sms|telebirr|350.00 ETB|Shoa Supermarket|Dear Sara, You have paid ETB 350.00 for goods purchased from SHOA SUPERMARKET on 11/10/2026 18:20:11. Your transaction number is CJB4XK9L2M. Your current balance is ETB 1,120.00.
+-|ZM|ZMW|sms|AirtelMoney|85.00 ZMW|Shoprite|You have paid ZMW 85.00 to SHOPRITE CAIRO ROAD. TID: PP261011.1822.A11223. Bal: ZMW 210.50
+-|ZW|USD|sms|EcoCash|12.50 USD|OK Zimbabwe|EcoCash: Payment of USD 12.50 to OK ZIMBABWE successful. Txn ID MP261011.1822.A1122. New wallet balance: USD 43.20.
+-|BW|BWP|sms|FNB|145.90 BWP|Choppies|FNB:-) P145.90 paid @ Choppies Main Mall from cheque a/c..8812 using card..4412. Avail P1220. 11Oct 17:20
+-|NA|NAD|sms|BankWindhoek|230.40 NAD|Spar|Bank Windhoek: Purchase N$230.40 at SPAR MAERUA with card 4412 on 11/10/2026. Avail N$1,420.00
+-|MZ|MZN|sms|M-Pesa|650.00 MZN|Shoprite|Confirmado BJB4XK9L2M. Pagaste 650,00MT a SHOPRITE MAPUTO aos 11/10/26 as 6:20 PM. O teu novo saldo M-Pesa e de 2.310,00MT.
+-|AO|AOA|sms|BAI|12500.00 AOA|Kero|Compra de 12.500,00 AOA em KERO TALATONA com o cartao *4412 a 11/10/2026 18:20. Saldo: 84.200,00 AOA
+-|SN|XOF|push|Wave|4500 XOF|Auchan|Paiement de 4.500F à Auchan effectué. Nouveau solde : 22.300F
++|CI|XOF|sms|OrangeMoney|10000 XOF||Vous avez recu 10 000 FCFA de KOUASSI YAO. Nouveau solde: 32 300 FCFA. Ref: CI261011.1822.A11223
+-|CM|XAF|sms|MobileMoney|3500 XAF|Dovv|Vous avez paye 3500 FCFA a DOVV MOKOLO le 2026-10-11 18:22:10. Nouveau solde: 14200 FCFA. Frais: 0 FCFA.
+-|MU|MUR|sms|MCB|1245.00 MUR|Winners|MCB: Rs 1,245.00 debited from your card *4412 at WINNERS CUREPIPE on 11/10/2026 17:20.
+-|MW|MWK|sms|AirtelMoney|12500.00 MWK|Chipiku Stores|You have paid MWK 12,500.00 to CHIPIKU STORES. Your balance is MWK 34,200.00. TID 112233
+-|IN|INR|sms|VM-HDFCBK|450.00 INR|Swiggy|Rs.450.00 spent on HDFC Bank Card x4412 at SWIGGY on 2026-10-11:18:22:10. Not you? Call 18002586161/SMS BLOCK CC 4412 to 7308080808
+-|IN|INR|sms|AD-SBIUPI|120.00 INR|Chai Point|Dear UPI user A/C X8812 debited by 120.0 on date 11Oct26 trf to CHAI POINT Refno 628412345678. If not u? call 1800111109. -SBI
++|IN|INR|sms|JD-ICICIB|75000.00 INR||ICICI Bank Acct XX812 credited with Rs 75,000.00 on 30-Sep-26; NEFT-SALARY-INFOTECH LTD. Avl Bal Rs 88,210.40.
+-|IN|INR|push|Google Pay|250.00 INR|Blue Tokai Coffee|You paid ₹250.00 to Blue Tokai Coffee
+-|IN|INR|sms|AX-AXISBK|2000.00 INR||INR 2000.00 debited from A/c no. XX8812 on 10-10-26 13:20:11 IST at ATM-WDL. Avl Bal INR 14,220.00. - Axis Bank
+-|PK|PKR|sms|HBL|3450.00 PKR|Imtiaz Super Market|Dear Customer, PKR 3,450.00 has been charged on your HBL DebitCard ending 4412 at IMTIAZ SUPER MARKET on 11-OCT-2026 18:22.
+-|PK|PKR|sms|JazzCash|1000.00 PKR||Rs. 1,000.00 sent to ALI RAZA 03001234567. Fee Rs. 0.00. TID: 112233445566. New balance: Rs. 2,340.00
++|PK|PKR|sms|MeezanBank|95000.00 PKR||PKR 95,000.00 received in your A/C *8812 from TEXTILE MILLS PVT LTD via IBFT on 30-SEP-2026.
+-|BD|BDT|sms|bKash|540.00 BDT|Shwapno|Payment Tk 540.00 to SHWAPNO 01711000111 is successful. Balance Tk 1,220.50. TrxID BJB4XK9L2M at 11/10/2026 18:22
++|BD|BDT|sms|bKash|2000.00 BDT||You have received Tk 2,000.00 from 01811000222. Fee Tk 0.00. Balance Tk 3,220.50. TrxID BJB5MM1Q8R at 11/10/2026 19:02
+-|BD|BDT|sms|BRAC BANK|1850.00 BDT|Aarong|Your card ending 4412 has been charged BDT 1,850.00 at AARONG GULSHAN on 11-OCT-26 18:22.
+-|LK|LKR|sms|COMBANK|4520.00 LKR|Keells Super|Purchase at KEELLS SUPER for LKR 4,520.00 on 11/10/26 06:22 PM from card ending #4412.
++|LK|LKR|sms|BOC|120000.00 LKR||Rs 120,000.00 credited to your A/C No XXXXXXXX8812 on 30/09/2026. Salary. Balance Rs 132,440.10
+-|LK|LKR|sms|SAMPATH|10000.00 LKR||LKR 10,000.00 withdrawn from A/C **8812 at SAMPATH ATM NUGEGODA on 10-10-2026 13:20
+-|NP|NPR|push|eSewa|1250.00 NPR|Bhatbhateni Supermarket|Payment of NPR 1,250.00 to Bhatbhateni Supermarket was successful.
+-|MV|MVR|sms|BML|245.00 MVR|STO Supermart|Transaction from 4412 on 11/10/26 at 18:22:10 for MVR245.00 at STO SUPERMART was processed. Reference No:112233445566, Approval Code:112233.
+-|SG|SGD|sms|DBS|18.90 SGD|FairPrice Finest|SGD 18.90 was charged to your DBS card ending 4412 at FAIRPRICE FINEST on 11 OCT 2026. If unauthorised, call 1800 339 6963.
+-|SG|SGD|push|OCBC|50.00 SGD||You have sent SGD 50.00 to TAN WEI MING via PayNow from your account ending 8812.
+-|SG|SGD|push|Grab|7.50 SGD|Ya Kun Kaya Toast|You paid S$7.50 to Ya Kun Kaya Toast with GrabPay.
+-|MY|MYR|sms|CIMB|45.90 MYR|AEON BIG|CIMB: RM45.90 was charged on your card ending 4412 at AEON BIG SUBANG on 11/10/26 18:22. Not you? Call 03-62047788
+-|MY|MYR|push|Touch 'n Go eWallet|12.50 MYR|Mydin|You have paid RM12.50 to MYDIN SUBANG.
++|MY|MYR|push|MAE by Maybank|3800.00 MYR||You've received RM3,800.00 from TEKNIK MAJU SDN BHD. Ref: SALARY SEP
+-|TH|THB|push|K PLUS|185.00 THB|7-Eleven|ชำระเงินสำเร็จ 185.00 บาท ให้ 7-Eleven สาขาสีลม
++|TH|THB|sms|SCB|28500.00 THB||เงินเข้าบัญชี x8812 จำนวน 28,500.00 บาท วันที่ 30/09/26 เงินเดือน
+-|TH|THB|sms|KTC|642.50 THB|Lotus's|ใช้จ่ายผ่านบัตร x4412 ที่ LOTUS'S RAMA 4 จำนวน 642.50 บาท วันที่ 11/10/26 18:22
+-|ID|IDR|push|Gojek|45000 IDR|Kopi Kenangan|[Pembayaran berhasil] Kamu bayar Rp45.000 ke Kopi Kenangan pakai GoPay
+-|ID|IDR|sms|BCA|87500 IDR|Indomaret|Transaksi Kartu Kredit BCA **4412 di INDOMARET sebesar Rp 87.500 tgl 11/10/26 18:22 berhasil. Info 1500888
++|ID|IDR|push|Livin' by Mandiri|7500000 IDR||[Dana masuk] Rp 7.500.000 dari PT MAJU JAYA ke rekening ***8812. Gaji September
+-|PH|PHP|sms|GCash|345.00 PHP|Jollibee|You have paid P 345.00 of GCash to JOLLIBEE AYALA on 10-11-2026 06:22 PM. Ref. No. 112233445. Your new balance is P 1,220.50
++|PH|PHP|sms|GCash|1000.00 PHP||You have received PHP 1,000.00 of GCash from MARIA S. Your new balance is PHP 2,220.50 10-11-2026 07:02 PM. Ref. No. 112233991.
+-|PH|PHP|sms|BDO|1250.75 PHP|SM Supermarket|BDO: PHP 1,250.75 was spent at SM SUPERMARKET using your card ending 4412 on 10/11/26 6:22PM. Not you? Call 8631-8000
+-|VN|VND|sms|Vietcombank|185000 VND||SD TK 0011xxxx812 -185,000VND luc 11-10-2026 18:22:10. SD 3,220,000VND. Ref MBVCB.112233.CIRCLE K
++|VN|VND|push|Techcombank Mobile|15000000 VND||Tài khoản x8812 +15,000,000 VND. Nội dung: LUONG THANG 9. Số dư: 18,220,000 VND
+-|VN|VND|push|MoMo|45000 VND|Highlands Coffee|[Thanh toán thành công] Bạn đã thanh toán 45.000đ cho Highlands Coffee
+-|KH|USD|push|ABA Mobile|8.50 USD|Brown Coffee|You paid $8.50 to BROWN COFFEE from account *812. Trx. ID: 112233445.
+-|MM|MMK|sms|KBZPay|12500 MMK|City Mart|You have paid 12,500 Ks to City Mart. Balance: 84,200 Ks. TrxID 0100112233
+-|HK|HKD|sms|HSBC|328.00 HKD|Wellcome|HSBC: Your credit card ending 4412 was used for HKD 328.00 at WELLCOME on 11 Oct 2026 18:22. Enquiry 27488238
++|HK|HKD|push|PayMe|120.00 HKD||Chan Tai Man paid you HK$120.00
+-|HK|HKD|sms|BOCHK|256.50 HKD|百佳超級市場|你的信用卡(尾號4412)於10月11日在百佳超級市場簽賬港幣256.50元
+-|TW|TWD|sms|國泰世華|485 TWD|全聯福利中心|您的信用卡末四碼4412於10/11 18:22在全聯福利中心消費新臺幣485元
+-|TW|TWD|push|LINE Pay|89 TWD|全家便利商店|[付款完成] 您已在全家便利商店付款 NT$89
++|TW|TWD|push|玉山銀行|48500 TWD||您的帳戶*8812於09/30入帳NT$48,500，摘要：薪資
+-|CN|CNY|sms|95588|86.50 CNY|盒马鲜生|您尾号8812卡10月11日18:22消费人民币86.50元（盒马鲜生），余额2,310.20元。【工商银行】
++|CN|CNY|sms|95555|12500.00 CNY||您账户8812于10月10日09:00收到工资入账人民币12,500.00元，余额14,810.20元。【招商银行】
+-|CN|CNY|sms|95533|300.00 CNY||您尾号1190的储蓄卡10月10日13时20分ATM取款支出人民币300.00元,活期余额1,210.20元。[建设银行]
+-|JP|JPY|push|Vpass|864 JPY|セブン-イレブン|[ご利用のお知らせ] 三井住友カードのご利用がありました。2026/10/11 18:22 セブン-イレブン 864円
+-|JP|JPY|push|PayPay|540 JPY|ローソン|[支払い完了] ローソンに540円支払いました
++|JP|JPY|push|三菱UFJ銀行|285000 JPY||[入金のお知らせ] お客さまの口座に285,000円の入金がありました。摘要：給与
+-|KR|KRW|sms|15447200|12500 KRW|스타벅스|[Web발신]\n신한카드(4412)승인 홍*동 12,500원(일시불)10/11 18:22 스타벅스 누적345,600원
++|KR|KRW|push|카카오뱅크|2850000 KRW||[입금 2,850,000원] (주)한빛건설 → 내 입출금통장(8812)\n잔액 3,012,500원
+-|KR|KRW|push|토스|4800 KRW|CU|CU에서 4,800원 결제했어요
+-|MN|MNT|sms|KhanBank|45000.00 MNT|Emart|Таны 8812 дансны зарлага: 45,000.00 MNT, EMART, 2026-10-11 18:22. Үлдэгдэл: 320,000.00 MNT
+-|KZ|KZT|push|Kaspi.kz|4560 KZT|Магнум|Покупка: 4 560 ₸\nМагнум\nДоступно: 122 340 ₸
++|KZ|KZT|push|Halyk|285000 KZT||Поступление 285 000 ₸ на карту *8812. Зарплата
+-|KZ|KZT|push|Kaspi.kz|10000 KZT||Перевод: 10 000 ₸\nАйгуль С.\nКомиссия: 0 ₸
+-|UZ|UZS|sms|Uzcard|125400.00 UZS|Korzinka|Pokupka: KORZINKA CHILONZOR, summa: 125 400.00 UZS, karta *4412, 11.10.26 18:22, dostupno: 1 220 000.00 UZS
++|UZ|UZS|push|Click Up|500000 UZS||Kartangizga 500 000 so'm tushdi. Karta: *8812
+-|UZ|UZS|push|Payme|50000 UZS|Beeline|[To'lov amalga oshirildi] Beeline, 50 000 so'm
+-|KG|KGS|push|MBANK|850.00 KGS|Глобус|Оплата 850,00 сом, ГЛОБУС, карта *4412. Остаток: 4 230,00 сом
+-|AU|AUD|push|CommBank|24.60 AUD|Woolworths|You spent $24.60 at WOOLWORTHS 1294 with your card ending 4412.
+-|AU|AUD|push|ANZ Plus|12.50 AUD|Guzman y Gomez|[Guzman y Gomez] You paid $12.50 with your ANZ Plus card.
++|AU|AUD|push|NAB|2340.55 AUD||You've been paid $2,340.55 from HARBOUR BUILDERS PTY LTD into your account ending 812.
+-|AU|AUD|push|Westpac|89.00 AUD|Telstra|Your payment of $89.00 to TELSTRA has been made from account ending 812.
++|AU|AUD|push|Up|30.00 AUD||Josh sent you $30.00 🍕
+-|NZ|NZD|push|ANZ goMoney|45.20 NZD|Countdown|$45.20 spent at COUNTDOWN PONSONBY with card ending 4412
++|NZ|NZD|push|ASB|1980.00 NZD||$1,980.00 has been deposited into your account ending 812 from KIWI BUILDERS LTD.
+-|NZ|NZD|sms|Kiwibank|60.00 NZD||Kiwibank: $60.00 was withdrawn from your account ending 812 at an ATM on 10 Oct.
+-|FJ|FJD|sms|M-PAiSA|25.00 FJD|MH Supermarket|You have paid FJD 25.00 to MH SUPERMARKET. New balance: FJD 84.20. Ref: 112233445
+-|US|USD|sms|Chase|45.67 USD|Trader Joe's|Chase acct 4412: You made a $45.67 transaction with TRADER JOE'S #542 on Oct 11, 2026 at 6:22 PM ET.
+-|US|USD|push|Bank of America|12.99 USD|Netflix|Your card ending 4412 was used for a $12.99 purchase at NETFLIX.COM.
++|US|USD|push|Venmo|25.00 USD||Jessica Lee paid you $25.00
++|US|USD|sms|Wells Fargo|2145.33 USD||Wells Fargo: Direct deposit of $2,145.33 posted to account ending 8812 on 10/09/2026.
+-|US|USD|push|Google Wallet|6.45 USD|Starbucks|[Starbucks] $6.45 with Visa •••• 4412
+-|CA|CAD|push|TD|34.12 CAD|Loblaws|You made a purchase of $34.12 at LOBLAWS with your TD card ending in 4412.
++|CA|CAD|push|RBC Mobile|150.00 CAD||Your Interac e-Transfer of $150.00 from MARC TREMBLAY was automatically deposited.
+-|CA|CAD|push|Desjardins|22.45 CAD|Metro|Achat de 22,45 $ chez METRO avec votre carte se terminant par 4412.
+-|MX|MXN|sms|BBVA MEXICO|345.50 MXN|OXXO|BBVA: Compra por $345.50 en OXXO con tarjeta *4412 el 11/10/2026 18:22 hrs.
+-|MX|MXN|push|Nu|189.00 MXN|Uber Eats|[Compra aprobada] Tu compra de $189.00 en UBER EATS fue aprobada con tu tarjeta terminada en 4412.
++|MX|MXN|push|Citibanamex|8500.00 MXN||Recibiste una transferencia SPEI por $8,500.00 de CONSTRUCTORA SA DE CV.
+-|MX|MXN|push|Mercado Pago|120.00 MXN|La Michoacana|Pagaste $120.00 a La Michoacana
+-|MX|MXN|sms|BANORTE|1000.00 MXN||Banorte: Retiro en cajero por $1,000.00 con tarjeta *1190 el 10/10/2026 13:20. Saldo disponible $4,220.10
+-|BR|BRL|push|Nubank|45.90 BRL|iFood|[Compra no crédito aprovada] Compra de R$ 45,90 APROVADA em IFOOD para o cartão com final 4412.
+-|BR|BRL|push|Itaú|100.00 BRL||[Pix enviado] Você enviou um Pix de R$ 100,00 para Maria Silva.
++|BR|BRL|push|Banco do Brasil|350.00 BRL||[Pix recebido] Você recebeu um Pix de R$ 350,00 de João Souza.
++|BR|BRL|push|CAIXA|3250.00 BRL||Crédito de salário no valor de R$ 3.250,00 na conta final 8812 em 05/10/2026.
+-|BR|BRL|push|Bradesco|200.00 BRL||Saque de R$ 200,00 realizado no caixa eletrônico em 10/10/2026. Conta final 8812.
+-|AR|ARS|push|Mercado Pago|12500 ARS|Carrefour Express|Pagaste $ 12.500 a Carrefour Express
+-|AR|ARS|push|Galicia|8990.00 ARS|Farmacity|Hiciste una compra por $ 8.990,00 en FARMACITY con tu tarjeta Visa terminada en 4412.
++|AR|ARS|push|Santander Argentina|450000.00 ARS||Recibiste una transferencia de $ 450.000,00 de OBRAS SRL.
+-|CL|CLP|push|Banco de Chile|12990 CLP|Jumbo|Compra por $12.990 en JUMBO COSTANERA con Tarjeta terminada en 4412 el 11/10/2026 18:22.
++|CL|CLP|push|BancoEstado|850000 CLP||Recibiste una transferencia de $850.000 de CONSTRUCTORA SPA en tu CuentaRUT.
+-|CL|CLP|push|MACH|3500 CLP|Starbucks|Pagaste $3.500 en Starbucks
+-|CO|COP|sms|Bancolombia|45900.00 COP|Exito|Bancolombia: Compraste $45.900,00 en EXITO POBLADO con tu T.Deb *4412, el 11/10/2026 a las 18:22. Dudas? Llamanos al 018000931987.
++|CO|COP|sms|Bancolombia|2450000 COP||Bancolombia: Recibiste una transferencia por $2.450.000 de OBRAS SAS en tu cuenta *8812, el 30/09/2026 a las 09:10.
+-|CO|COP|push|Nequi|15000 COP|Juan Valdez|Pagaste $15.000 en Juan Valdez
+-|PE|PEN|push|BCP|45.90 PEN|Plaza Vea|Realizaste un consumo de S/ 45.90 con tu Tarjeta de Débito BCP en PLAZA VEA.
++|PE|PEN|push|Yape|35.00 PEN||¡Te yapearon! Carlos P. te envió S/ 35.00
++|PE|PEN|sms|Interbank|3200.00 PEN||Interbank: Se abono S/ 3,200.00 en tu Cuenta Sueldo *8812 el 30/09/2026.
+-|UY|UYU|sms|BROU|890.00 UYU|Tienda Inglesa|BROU: Compra por $U 890,00 en TIENDA INGLESA con tarjeta *4412 el 11/10/2026 18:22
+-|PY|PYG|sms|ItauPY|125000 PYG|Superseis|Compra por Gs. 125.000 en SUPERSEIS con tu tarjeta *4412 el 11/10/2026 18:22
+-|BO|BOB|sms|BNB|145.50 BOB|Hipermaxi|Compra por Bs 145,50 en HIPERMAXI con tarjeta *4412 el 11/10/2026 18:22
+-|EC|USD|sms|Pichincha|23.40 USD|Supermaxi|Banco Pichincha: Consumo por USD 23.40 en SUPERMAXI con tarjeta *4412 el 11/10/2026 18:22.
+-|VE|VES|sms|Mercantil|845.50 VES|Farmatodo|Mercantil: Compra por Bs. 845,50 en FARMATODO con TDD *4412 el 11/10/2026
+-|CR|CRC|sms|BAC|12450.00 CRC|Auto Mercado|BAC Credomatic: Compra por CRC 12,450.00 en AUTO MERCADO con tarjeta *4412 el 11/10/2026 18:22
+-|PA|USD|push|Yappy|10.00 USD||Enviaste $10.00 a Luis C. por Yappy
+-|GT|GTQ|sms|BI|245.50 GTQ|La Torre|BI: Consumo por Q.245.50 en LA TORRE con tarjeta *4412 el 11/10/2026 18:22
+-|HN|HNL|sms|Ficohsa|1245.00 HNL|La Colonia|Ficohsa: Compra por L 1,245.00 en LA COLONIA con tarjeta *4412 el 11/10/2026
+-|SV|USD|sms|BancoAgricola|18.75 USD|Super Selectos|Banco Agricola: Compra por $18.75 en SUPER SELECTOS con tarjeta *4412 el 11/10/2026 18:22
+-|DO|DOP|sms|Popular|1245.00 DOP|Bravo|Banco Popular: Consumo por RD$1,245.00 en BRAVO con tarjeta *4412 el 11/10/2026 18:22
+-|JM|JMD|sms|NCB|4520.00 JMD|Hi-Lo Food Stores|NCB: Purchase of JMD 4,520.00 at HI-LO FOOD STORES on 11/10/2026 with card ending 4412.
+-|TT|TTD|sms|RepublicBank|345.00 TTD|Massy Stores|Your card ending 4412 was used for a purchase of TT$345.00 at MASSY STORES on 11/10/2026.

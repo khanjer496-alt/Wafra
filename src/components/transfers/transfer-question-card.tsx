@@ -9,7 +9,8 @@ import { Spacing, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
-import { formatAmount, shortDateWithYear } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { shortDateWithYear } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import type { TransferAnswer } from '@/lib/transfer-answer';
 import { transferActivityCopy, transferMetaLine, unbroken } from '@/lib/transfer-activity-copy';
@@ -38,6 +39,7 @@ export function TransferQuestionCard({ transaction, person, index, total, waitin
   accountLabel?: string; hint?: string;
   palette: BandPalette; busy: boolean; onAnswer: (answer: TransferAnswer) => void;
 }) {
+  const { formatAmount } = useMoneyFormat();
   const words = transferActivityCopy(useLanguage());
   const large = useLargeTextLayout();
   const ledgerMoney = useLedgerMoney();

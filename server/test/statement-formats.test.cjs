@@ -1,6 +1,6 @@
 // Real bank export LAYOUTS, read by the shipping CSV/XLSX/PDF statement code.
 //
-// Every fixture copies a published export layout — the exact header text,
+// The bank fixtures copy published export layouts — the exact header text,
 // delimiter, preamble shape, date spelling and sign convention recorded in the
 // statement-format research (bank help pages, open-source importer fixtures)
 // — with fictional values. No row here comes from a real person's statement.
@@ -555,6 +555,141 @@ const latin1 = (text) => new Uint8Array(Buffer.from(text, 'latin1'));
   ]), 'AED');
   ok('re-review: a lone negative debit worded as a return is not read through the mirrored sign rule',
     !mashreqReturn.rows.some((row) => row.amountFils === 2000), JSON.stringify(brief(mashreqReturn)));
+
+  /* ─────────────── synthetic localized layouts (no bank-specific claims) ─────────────── */
+
+  const yenRecords = [
+    ['取引日', '摘要', 'お支払金額', 'お預り金額', '通貨', '取引状況'],
+    ['２０２６年９月１５日', '喫茶店', '￥１，２３０', '', 'JPY', '処理済'],
+    ['2026/9/16', '給与', '', '¥52,000', 'JPY', '処理済'],
+    ['2026/9/16', '仮払', '800', '', 'JPY', '保留'],
+    ['2026/9/16', '他通貨', '800', '', 'CNY', '処理済'],
+    ['2026/9/16', '精度', '¥3.25', '', 'JPY', '処理済'],
+    ['2026/9/16', '合計', '1230', '', 'JPY', '処理済'],
+  ];
+  for (const [format, result] of [
+    ['CSV', parseStatementCsv(csv(yenRecords), 'JPY')],
+    ['XLSX', await parseStatementXlsx(buildXlsx(yenRecords), 'JPY')],
+  ]) {
+    ok('Japanese ' + format + ': full-width dates, whole yen, posted rows only and no summary',
+      same(brief(result), [['2026-09-15', 1230, 'expense'], ['2026-09-16', 52000, 'income']]) &&
+        result.rejectedRows === 3 && result.totalRows === 5, JSON.stringify(brief(result)));
+  }
+  const yuan = parseStatementCsv(csv([
+    ['交易日期', '交易摘要', '收入金额', '支出金额', '币种', '交易状态', '手续费'],
+    ['2026年9月15日 09:43', '咖啡店', '', '¥12.50', 'CNY', '已入账', ''],
+    ['2026-9-16', '工资', '1,250.00', '', 'CNY', '已入账', ''],
+    ['2026-9-16', '未结算', '', '24.50', 'CNY', '处理中', ''],
+    ['2026-9-16', '手续费另计', '', '45.50', 'CNY', '已入账', '0.25'],
+    ['2026-9-16', '期末余额', '', '25.00', 'CNY', '已入账', ''],
+  ], '\t'), 'CNY');
+  ok('Chinese TSV: credit-first columns, yuan cents and separate fees handled conservatively',
+    same(brief(yuan), [['2026-09-15', 1250, 'expense'], ['2026-09-16', 125000, 'income']]) &&
+      yuan.rejectedRows === 2 && yuan.totalRows === 4, JSON.stringify(brief(yuan)));
+  const won = parseStatementCsv(csv([
+    ['거래일자', '적요', '출금액', '입금액', '통화'],
+    ['2026년 9월 15일', '커피', '₩4,500', '', 'KRW'],
+    ['2026.9.16', '급여', '', '50,000', 'KRW'],
+    ['2026.9.16', '충돌', '200', '200', 'KRW'],
+  ]), 'KRW');
+  ok('Korean CSV: read whole won, reject competing debit and credit amounts',
+    same(brief(won), [['2026-09-15', 4500, 'expense'], ['2026-09-16', 50000, 'income']]) &&
+      won.rejectedRows === 1, JSON.stringify(brief(won)));
+  const rupees = parseStatementCsv(csv([
+    ['Date', 'Description', 'Withdrawal Amount', 'Deposit Amount'],
+    ['१४/०९/२०२६', 'चाय', '₹६०.००', ''],
+    ['१५/०९/२०२६', 'वेतन', '', '₹१,२५,०००.२५'],
+    ['१६/०९/२०२६', 'SHOP', '¥50', ''],
+    ['१७/०९/२०२६', 'SHOP', '₹12.345', ''],
+  ]), 'INR');
+  ok('Devanagari dates and Indian grouping keep exact paise and refuse foreign or imprecise money',
+    same(brief(rupees), [['2026-09-14', 6000, 'expense'], ['2026-09-15', 12500025, 'income']]) &&
+      rupees.rejectedRows === 2, JSON.stringify(brief(rupees)));
+  for (const [currency, date, amount] of [
+    ['AED', '١٤/٠٩/٢٠٢٦', '١٢٣٫٤٥'], ['SAR', '۱۴/۰۹/۲۰۲۶', '۱۲۳٫۴۵'],
+    ['BDT', '১৪/০৯/২০২৬', '১২৩.৪৫'], ['THB', '๑๔/๐๙/๒๐๒๖', '๑๒๓.๔๕'],
+  ]) {
+    const digits = parseStatementCsv(csv([['Date', 'Description', 'Debit', 'Credit'], [date, 'SHOP', amount, '']]), currency);
+    ok(currency + ': localized decimal digits preserve the exact date and minor units',
+      same(brief(digits), [['2026-09-14', 12345, 'expense']]), JSON.stringify(brief(digits)));
+  }
+  const unsure = parseStatementCsv(csv([
+    ['交易日期', '摘要', '支出金額', '收入金額', '幣別'],
+    ['０９/１０/２０２６', '商店', '20.00', '', 'CNY'],
+    ['2026年2月29日', '商店', '20.00', '', 'CNY'],
+    ['2026年9月15日', '商店', '₹20.00', '', 'CNY'],
+  ]), 'CNY');
+  ok('no guess for ambiguous numeric order, invalid calendar date or a conflicting symbol',
+    unsure.rows.length === 0 && unsure.rejectedRows === 3 && unsure.ambiguousDateRows === 1);
+  const datesInText = parseStatementLines([
+    '2026/09/15 EXAMPLE SHOP 12.50 DR',
+    '2026.9.16 EXAMPLE PAY 25.00 CR',
+    '2026年9月17日 EXAMPLE CAFE 50.25 DR',
+    '2026年2月29日 INVALID DAY 18.50 DR',
+  ].join('\n'), 'CNY');
+  ok('year-first statement text uses the same date validation as table exports',
+    same(brief(datesInText), [['2026-09-15', 1250, 'expense'], ['2026-09-16', 2500, 'income'], ['2026-09-17', 5025, 'expense']]) &&
+      datesInText.rejectedRows === 1, JSON.stringify(brief(datesInText)));
+  const creditFirstText = parseStatementLines([
+    '交易日期 摘要 收入金额 支出金额',
+    '2026年9月15日 工资 750.00 -',
+    '2026年9月16日 咖啡 - 25.50',
+  ].join('\n'), 'CNY');
+  ok('a localized credit-first text header prevents an inverted debit-first reading',
+    same(brief(creditFirstText), [['2026-09-15', 75000, 'income'], ['2026-09-16', 2550, 'expense']]),
+    JSON.stringify(brief(creditFirstText)));
+
+  for (const header of [
+    '交易日期 摘要 收入金额 支出金额 收入金额',
+    '交易日期 摘要 收入金额 余额',
+    '交易日期 摘要 收入金额(USD) 支出金额(USD)',
+    '交易日期 摘要 收入金额 支出金额 手续费',
+    '',
+  ]) {
+    const uncertain = parseStatementLines(header + '\n2026年9月15日 示例 750.00 -', 'CNY');
+    ok('no assumed column order for an uncertain localized table: ' + (header || 'missing header'),
+      uncertain.rows.length === 0 && uncertain.rejectedRows === 1, JSON.stringify(brief(uncertain)));
+  }
+
+  const localTable = '交易日期,摘要,收入金额,支出金额\n2026年9月15日,店舗,10.00,';
+  for (const metadata of ['币种: USD', '幣別：ＵＳＤ', '通貨コード,USD', '통화 USD',
+    '帳戶幣別：USD', '账户币种：USD', '口座通貨：USD', '계좌통화：USD']) {
+    ok(metadata + ' cannot relabel foreign money to a CNY ledger',
+      failure(() => rawCsv(metadata + '\n' + localTable, 'CNY')) === 'statement_currency_mismatch');
+  }
+  ok('a localized currency label and full-width colon protect flattened statements too',
+    failure(() => parseStatementLines('通貨：USD\n2026年9月15日 店舗 10.00 DR', 'CNY')) === 'statement_currency_mismatch');
+  ok('only exact document-level labels are currency evidence, never a merchant or a narration',
+    parseStatementCsv('币种：ＣＮＹ\n' + localTable, 'CNY').rows.length === 1 &&
+    parseStatementLines('交易通貨：USD\n2026年9月15日 商店 通貨：USD 10.00 DR', 'CNY').rows.length === 1);
+
+  ok('a date metadata label alone does not invalidate a supported table',
+    parseStatementLines('日期 2026-09-30\n交易日期 摘要 收入金额 支出金额\n2026-09-15 工资 255.30 -', 'CNY').rows[0]?.type === 'income');
+  const localTotals = parseStatementCsv(csv([
+    ['日付', '摘要', '入金額', '出金額'],
+    ['2026年9月15日', '出金合計', '', '¥100'],
+    ['2026年9月15日', '入金合計', '¥100', ''],
+    ['2026年9月15日', '合計金額', '¥100', ''],
+    ['2026年9月15日', '繰越残高', '¥100', ''],
+    ['2026年9月15日', '交易合计', '¥100', ''],
+    ['2026年9月15日', '合計金額商店', '', '¥100'],
+  ]), 'JPY');
+  ok('localized subtotals and carried balances never post beside a similarly named merchant',
+    same(brief(localTotals), [['2026-09-15', 100, 'expense']]) && localTotals.totalRows === 1);
+  for (const [header, row] of [
+    ['交易时间 摘要 收入金额 支出金额', '2026-09-17 工资 255.30 -'],
+    ['交易时间 摘要 交易状态 金额', '2026-09-17 商店 处理中 10.00 DR'],
+    ['序号 交易日期 摘要 收入金额 支出金额', '2026-09-17 工资 255.30 -'],
+    ['交易日期 摘要 交易状态 金额', '2026年9月15日 商店 处理中 10.00 DR'],
+    ['Date Description 交易状态 Amount', '2026-09-15 商店 处理中 10.00 DR'],
+    ['交易日期|摘要|币种|金额', '2026-09-15 商店 USD 10.00 DR'],
+    ['交易日期 摘要 币种 金额', '2026年9月15日 商店 USD 10.00 DR'],
+    ['交易日期 摘要 手续费 金额', '2026年9月15日 商店 1.50 10.00 DR'],
+  ]) {
+    const blocked = parseStatementLines(header + '\n' + row, 'CNY');
+    ok('unsupported localized text layout cannot fall back to a position or DR/CR label: ' + header,
+      blocked.rows.length === 0 && blocked.rejectedRows === 1);
+  }
 
   /* ─────────────── independent-review regressions ─────────────── */
 

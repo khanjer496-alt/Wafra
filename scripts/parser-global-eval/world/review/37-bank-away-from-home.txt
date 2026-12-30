@@ -1,0 +1,53 @@
+# the bank is in another country than the phone and the ledger; the sign is shared: the amount column says whose money it is
+-|US|USD|push|Bancolombia|45000 COP||Compraste $45.000 en EXITO con tu T.Deb *1234
+-|US|USD|push|Nequi|20000 COP||Enviaste $20.000 a Camila Rojas
+-|US|USD|push|BBVA México|450.00 MXN||Compra de $450.00 en OXXO con tu tarjeta *1234
+-|US|USD|push|Banorte|450.00 MXN||Compra por $450.00 en SORIANA tarjeta *1234
+-|US|USD|push|Scotiabank|45.60 CAD||You spent $45.60 at METRO with your card ending 1234
+-|US|USD|push|Tangerine|45.60 CAD||You spent $45.60 at METRO with your card ending 1234
+-|US|USD|push|CommBank|45.60 AUD||You spent $45.60 at Coles with card 1234
+-|US|USD|push|Kiwibank|45.60 NZD||$45.60 paid at COUNTDOWN with card 1234
+-|US|USD|push|DBS|45.60 SGD||You spent $45.60 at NTUC with card 1234
+-|US|USD|push|Banco de Chile|45600 CLP||Compra por $45.600 en LIDER con tu tarjeta *1234
+-|US|USD|push|Galicia|4500.00 ARS||Compra de $4.500,00 en COTO con tu tarjeta *1234
+-|US|USD|push|Mercado Pago|5000.00 ARS||Pagaste $ 5.000 en Carrefour
+-|CA|CAD|push|Chase|24.86 USD||You made a $24.86 transaction with TARGET on card ending 1234
+-|CA|CAD|push|Bank of America|24.86 USD||$24.86 purchase at TARGET with card ending 1234
+-|MX|MXN|push|Chase|24.86 USD||You made a $24.86 transaction with TARGET on card ending 1234
+-|MX|MXN|push|Wells Fargo|24.86 USD||A $24.86 purchase was made at TARGET with card 1234
+-|AU|AUD|push|Kiwibank|45.60 NZD||$45.60 paid at COUNTDOWN with card 1234
+-|NZ|NZD|push|CommBank|45.60 AUD||You spent $45.60 at Coles with card 1234
+-|NZ|NZD|push|Up|45.60 AUD||Coles −$45.60. Balance $412.10
+-|SG|SGD|push|Hang Seng Bank|450.00 HKD||You spent $450.00 at SOGO with card 1234
+-|HK|HKD|push|OCBC|45.60 SGD||You spent $45.60 at NTUC with card 1234
+-|GB|GBP|push|Bank of Cyprus|45.60 EUR||Purchase of 45.60 at ALPHAMEGA with card *1234
+-|GB|GBP|push|CIB|450.00 EGP||£E 450.00 spent at Carrefour with card 1234
+-|GB|GBP|push|HDFC Bank|450.00 INR||Rs.450.00 spent on card XX1234 at SWIGGY
+-|IN|INR|push|HBL|4500.00 PKR||Rs. 4,500.00 spent at IMTIAZ using card *1234
+-|PK|PKR|push|HDFC Bank|450.00 INR||Rs.450.00 spent on card XX1234 at SWIGGY
+-|LK|LKR|sms|VM-HDFCBK|450.00 INR||Rs.450.00 spent on HDFC Bank Card XX1234 at SWIGGY on 12-10-26
+-|NP|NPR|sms|AX-SBIINB|450.00 INR||Your A/C XX1234 debited by Rs.450.00 on 12Oct26 at SWIGGY
+-|SE|SEK|push|Danske Bank|120.00 DKK||Du har betalt 120,00 kr. i NETTO med kort *1234
+-|SE|SEK|push|DNB|120.00 NOK||Du brukte 120,00 kr på REMA 1000 med kort *1234
+-|NO|NOK|push|Swedbank|120.00 SEK||Du har betalat 120,00 kr på ICA med kort *1234
+-|DK|DKK|push|SEB|120.00 SEK||Du har betalat 120,00 kr på ICA med kort *1234
+-|DK|DKK|push|Íslandsbanki|1200 ISK||Þú greiddir 1.200 kr. í KRÓNAN með korti *1234
+-|DE|EUR|push|Česká spořitelna|456.00 CZK||Zaplatili jste 456 Kč v ALBERT kartou *1234
+-|DE|EUR|push|PKO BP|45.60 PLN||Zapłaciłeś 45,60 zł w BIEDRONKA kartą *1234
+-|KW|KWD|push|Bank of Jordan|45.000 JOD||تم خصم 45.000 دينار من بطاقتك *1234 لدى SAFEWAY
+-|JO|JOD|push|KFH|4.500 KWD||تم خصم 4.500 دينار من بطاقتك *1234 لدى LULU
+-|QA|QAR|sms|AlRajhiBank|45.00 SAR||شراء 45.00 ريال لدى PANDA بطاقة *1234
+-|OM|OMR|sms|QNB|45.00 QAR||تم خصم 45.00 ريال من بطاقتك *1234 لدى CARREFOUR
+-|LB|USD|push|Attijari|450.00 MAD||Paiement de 450,00 DH chez MARJANE carte *1234
+-|MA|MAD|push|Emirates NBD|45.00 AED||Dhs 45.00 spent at CARREFOUR with card 1234
+-|CI|XOF|push|Ecobank Cameroun|4500 XAF||Paiement de 4 500 FCFA chez CASINO carte *1234
+-|JP|JPY|push|支付宝|45.60 CNY||你在星巴克付款¥45.60
+-|CN|CNY|push|三井住友銀行|1280 JPY||ローソンで¥1,280ご利用 カード*1234
+-|KZ|KZT|push|Т-Банк|450.00 RUB||Покупка 450 ₽ в Магнит. Карта *1234
+-|TR|TRY|push|Monobank|450.00 UAH||Сільпо 450.00₴. Баланс 1 200.00₴
+-|UG|UGX|sms|KCB|4500.00 KES||Kshs 4,500.00 paid at NAIVAS with card *1234
+-|KE|KES|sms|CRDB|45600 TZS||TSh 45,600 imelipwa SHOPPERS kwa kadi *1234
+-|EC|USD|push|Bancolombia|45000 COP||Compraste $45.000 en EXITO con tu T.Deb *1234
+-|PA|USD|push|Davivienda|45000 COP||Compra por $45.000 en EXITO tarjeta *1234
+-|SV|USD|push|Banrural|75.00 GTQ||Consumo Q75.00 en TEXACO tarjeta 1234
+-|PR|USD|push|Nu México|450.00 MXN||Compra de $450.00 en OXXO con tu tarjeta *1234

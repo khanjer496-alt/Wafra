@@ -10,6 +10,7 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
+import { useAnnouncedError } from '@/hooks/use-announced-error';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -73,6 +74,7 @@ export const TextField = React.forwardRef<TextInput, TextFieldProps>((props, ref
     ...inputProps
   } = props;
 
+  useAnnouncedError(errorText);
   const hasError = invalid || !!errorText;
   const activeDescription = errorText ?? helperText;
   const resolvedLabelledBy = accessibilityLabelledBy ?? labelId;

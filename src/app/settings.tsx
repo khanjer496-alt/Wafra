@@ -1,3 +1,4 @@
+import { Pressable } from '@/components/ui/pressable';
 import { complimentaryCopy } from '@/lib/complimentary-copy';
 /**
  * Settings.
@@ -27,17 +28,15 @@ import {
   Alert,
   AppState as RNAppState,
   I18nManager,
-  Linking,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
 import { BiometricGlyph, useBiometricKind } from '@/components/biometric-glyph';
 import { ProSheet } from '@/components/pro/pro-sheet';
-import { BandTitle } from '@/components/settings-band/band-title';
 import {
   SettingsGroupTitle,
   SettingsIconTile,
@@ -54,11 +53,13 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Block } from '@/components/ui/layout';
+import { SearchField } from '@/components/ui/search-field';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
 import { bandPalette, Fonts, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useAutoImport } from '@/hooks/use-auto-import';
+import { usePaymentAlertSwitch } from '@/hooks/use-payment-alert-switch';
 import {
   getChargeAlertPreference,
   setChargeAlertsEnabled,
@@ -73,14 +74,16 @@ import {
   hasSmsPermission,
   isSmsScanningAvailable,
   openSmsPermissionSettings,
+  openSmsRevocationSettings,
+  openBankNotificationAccessSettings,
   requestSmsDeliveryPermission,
   requestSmsPermission,
 } from '@/lib/auto-import';
-import { APP_LOCK_AUTH_OPTIONS, deviceLockLevel, unlockOutcome } from '@/lib/app-lock';
+import { APP_LOCK_AUTH_OPTIONS, appLockOwnerPrompt, deviceLockLevel, unlockOutcome } from '@/lib/app-lock';
 import { tapped } from '@/lib/haptics';
 import { resolvedAndroidCaptureSources } from '@/lib/android-capture-sources';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
-import { hasNonTrialAccess, isProActive, trialDaysLeft } from '@/lib/purchases';
+import { hasNonTrialAccess, isProActive, proUsableOnThisDevice, trialDaysLeft } from '@/lib/purchases';
 // Deliberately this branch's relay client, not the other one's isRelaySupported/
 // unpairRelay/stopRelayWake trio: the two relay clients speak incompatible wire
 // contracts (four scoped tokens here vs one there), and mixing their entry
@@ -92,10 +95,8 @@ import {
   type RelayConfig,
 } from '@/lib/relay';
 import {
-  getIosInstantAlertsEnabled,
   isCaptureAvailable,
   resumeIosCaptureIfSetUp,
-  setIosInstantAlertsEnabled,
 } from '@/lib/capture';
 import type { OnboardingAlertDelivery } from '@/lib/types';
 import {
@@ -111,6 +112,8 @@ import { settingsCopy } from '@/lib/settings-copy';
 import { settingsECopy } from '@/lib/settings-e-copy';
 import { settingsSectionScrollY } from '@/lib/settings-layout';
 import { widgetsCopy } from '@/lib/widgets-copy';
+import { freeCaptureCopy } from '@/lib/free-capture-copy';
+import { proCopy } from '@/lib/pro-copy';
 import {
   iosCaptureManageIntent,
   iosCaptureSwitchIntent,
@@ -138,6 +141,37 @@ const LANGUAGE_NAMES = { en: 'English', ar: 'العربية' } as const;
 /** The language row's tile glyph: the same letter in either interface language. */
 const LANGUAGE_GLYPH = 'ع';
 
+// Match setting names, section titles and common synonyms. Never index the
+// user's messages, ledger or device names. Arabic vowel marks are optional.
+const searchText = (value: string) => value.toLowerCase()
+  .replace(/[\u0640\u064b-\u065f\u0670\u200e\u200f]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[-\s]+/g, ' ').trim();
+
+// Map customer search terms to the product vocabulary. Keep partial matches
+// as people type, without presenting free capture as a storefront offer.
+const searchAliases = Object.entries({ trial: 'subscription', تجربة: 'اشتراك' })
+  .map(([alias, keyword]) => [searchText(alias), keyword] as const);
+
+function settingsSearch(query: string) {
+  const terms = searchText(query).split(' ').filter(Boolean);
+  return function matches<Key extends string>(heading: string, rows: Record<Key, string[] | false>) {
+    const visible = new Set<Key>();
+    for (const id of Object.keys(rows) as Key[]) {
+      const words = rows[id];
+      if (!Array.isArray(words)) continue;
+      if (terms.length) {
+        const label = searchText([heading, ...words].join(' '));
+        if (!terms.every(term => label.includes(term) || searchAliases.some(
+          ([alias, keyword]) => alias.includes(term) && label.includes(keyword),
+        ))) continue;
+      }
+      visible.add(id);
+    }
+    return visible;
+  };
+}
+
 /** Splits reviewed copy at sentence ends so each statement reads as one point. */
 function privacySentences(text: string): string[] {
   const parts = text.split(/\.\s+/);
@@ -148,15 +182,20 @@ export default function SettingsScreen() {
   // Design language E: Settings wears the sand band.
   const band = useBand('settings');
   const largeText = useLargeTextLayout();
+  const { width, fontScale } = useWindowDimensions();
   const router = useRouter();
   const {
     state,
     setAppLock,
+    setPrivacyPreferences,
     setDailySummary,
     setPrivateMode,
     setCaptureOptOut,
     setBestEffortAutoPost,
     setShareAlertFormats,
+    setShareUsageCounts,
+    setShareProductActivity,
+    setShareMessagePatterns,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -219,7 +258,6 @@ export default function SettingsScreen() {
   const [currencySheetVisible, setCurrencySheetVisible] = useState(false);
   const [countrySheetVisible, setCountrySheetVisible] = useState(false);
 
-  const [instantAlerts, setInstantAlerts] = useState(false);
   const [notificationDeliveryEnabled, setNotificationDeliveryEnabled] = useState(false);
   // Only builds carrying the delivery receiver can post at delivery time.
   const instantAvailable = isSmsScanningAvailable() && SmsReader?.setInstantAlerts != null;
@@ -229,13 +267,11 @@ export default function SettingsScreen() {
   // and on the web by neither, so the notification group's closing hairline
   // has to be drawn under whichever row is actually last.
   const legacyChargeAlertsAvailable = isLegacyShortcutCaptureActive(relay);
-  // iPhone local capture posts its banner from the App Intent, natively, like
-  // Android's delivery receiver. Null until read, or on a binary without it.
-  const [iosInstantAlerts, setIosInstantAlertsState] = useState<boolean | null>(null);
-  const iosInstantAlertsAvailable = Platform.OS === 'ios' && !legacyChargeAlertsAvailable &&
-    iosInstantAlerts !== null;
-  const chargeAlertsAvailable = instantAvailable || notifAvailable || legacyChargeAlertsAvailable ||
-    iosInstantAlertsAvailable;
+  // Whichever of them this phone uses, the row is on only when Wafra's switch
+  // is on and the phone lets the alert through.
+  const paymentAlerts = usePaymentAlertSwitch(legacyChargeAlertsAvailable);
+  const iosPaymentAlertsAvailable = Platform.OS === 'ios' && paymentAlerts.available;
+  const chargeAlertsAvailable = instantAvailable || notifAvailable || iosPaymentAlertsAvailable;
 
   const refreshRelayStatus = useCallback(async (): Promise<void> => {
     const generation = ++relayStatusRefreshGeneration.current;
@@ -273,47 +309,8 @@ export default function SettingsScreen() {
   }, [refreshRelayStatus]);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    let current = true;
-    void getIosInstantAlertsEnabled()
-      .then((enabled) => {
-        if (current) setIosInstantAlertsState(enabled);
-      })
-      .catch(() => {
-        // Unreadable: keep the switch hidden rather than guess its state.
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const toggleIosInstantAlerts = async (enabled: boolean) => {
-    if (enabled) {
-      const allowed = await requestNotificationPermission().catch(() => false);
-      if (!allowed) {
-        Alert.alert(t('notificationsOff'), t('notificationsOffBody'));
-        return;
-      }
-    }
-    setIosInstantAlertsState(enabled);
-    try {
-      await setIosInstantAlertsEnabled(enabled);
-    } catch {
-      // Show what the device actually stored, not what was asked for.
-      setIosInstantAlertsState(!enabled);
-    }
-  };
-
-  useEffect(() => {
     if (!isSmsScanningAvailable()) return;
     hasSmsPermission().then(setSmsGranted).catch(() => {});
-    // The native side owns this one — the receiver reads it from
-    // SharedPreferences long after this screen is gone.
-    try {
-      setInstantAlerts(SmsReader?.getInstantAlerts?.() ?? false);
-    } catch {
-      // An older build without the function: leave it off.
-    }
   }, []);
 
   /* ── Pro gating ─────────────────────────────────────────────────────── */
@@ -335,14 +332,15 @@ export default function SettingsScreen() {
   /* ── Privacy ────────────────────────────────────────────────────────── */
 
   const toggleAppLock = async (enabled: boolean) => {
-    if (!enabled) {
-      setAppLock(false);
-      return;
-    }
     if (Platform.OS === 'web') {
-      Alert.alert(t('notAvailable'), t('appLockPhoneOnly'));
+      // The web build has no native lock to confirm: switching off only clears the preference.
+      if (!enabled) await setAppLock(false).catch(() => Alert.alert(t('notAvailable'), t('privacyPreferenceFailed')));
+      else Alert.alert(t('notAvailable'), t('appLockPhoneOnly'));
       return;
     }
+    // Turning the lock off asks for the same owner authentication as turning
+    // it on, or anyone holding the unlocked phone could switch it off. A
+    // failed or cancelled prompt leaves the setting as it was.
     // Any owner authentication will do — a passcode-only phone included. The
     // gate accepts the passcode (app-lock.ts), so refusing to turn the lock
     // on without biometrics would only be inconsistent.
@@ -354,18 +352,31 @@ export default function SettingsScreen() {
     }
     if (level === 'none') {
       Alert.alert(
-        t('noScreenLock'),
-        t('noScreenLockBody'),
+        t(Platform.OS === 'ios' ? 'noScreenLockIos' : 'noScreenLock'),
+        t(Platform.OS === 'ios' ? 'noScreenLockBodyIos' : 'noScreenLockBody'),
       );
       return;
     }
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: t('confirmAppLock'),
-      ...APP_LOCK_AUTH_OPTIONS,
-    });
+    // While the lock is on, the gate's re-lock listener is live: tell it this
+    // sheet is the owner answering (lock-gate.tsx), not the app being left.
+    appLockOwnerPrompt.begin();
+    let result: LocalAuthentication.LocalAuthenticationResult;
+    try {
+      result = await LocalAuthentication.authenticateAsync({
+        promptMessage: t(enabled ? 'confirmAppLock' : 'confirmDisableAppLock'),
+        ...APP_LOCK_AUTH_OPTIONS,
+      });
+    } finally {
+      appLockOwnerPrompt.end();
+    }
     const outcome = unlockOutcome(result);
-    if (outcome === 'unlocked') setAppLock(true);
-    else if (outcome === 'unavailable') Alert.alert(t('noScreenLock'), t('noScreenLockBody'));
+    if (outcome === 'unlocked') {
+      appLockOwnerPrompt.confirmed();
+      await setAppLock(enabled).catch(() => Alert.alert(t('notAvailable'), t('privacyPreferenceFailed')));
+    } else if (outcome === 'unavailable') {
+      Alert.alert(t(Platform.OS === 'ios' ? 'noScreenLockIos' : 'noScreenLock'),
+        t(Platform.OS === 'ios' ? 'noScreenLockBodyIos' : 'noScreenLockBody'));
+    }
   };
 
   // Older versions offered a global local-only opt-out. Preserve that saved
@@ -379,6 +390,23 @@ export default function SettingsScreen() {
       onConfirm: () => {
         void setPrivateMode(false).catch(() => Alert.alert(t('privacyPreferenceFailed')));
       },
+    });
+  };
+
+  const toggleProductActivity = (enabled: boolean) => {
+    if (state.privateMode) return;
+    const save = () => {
+      if (enabled && getStateSnapshot().privateMode) return;
+      void setShareProductActivity(enabled).catch(() => Alert.alert(
+        copy.productActivity, enabled ? t('privacyPreferenceFailed') : copy.productActivitySaveFailed,
+      ));
+    };
+    if (!enabled) return save();
+    setConfirmation({
+      question: copy.productActivityQuestion,
+      body: copy.productActivityDetail,
+      confirmLabel: copy.productActivityAllow,
+      onConfirm: save,
     });
   };
 
@@ -405,7 +433,8 @@ export default function SettingsScreen() {
         body: t('smsRevokeHint'),
         confirmLabel: t('openPhoneSettings'),
         onConfirm: () => {
-          void Linking.openSettings().catch(() => {});
+          // Withdrawing access must never depend on accepting a grant disclosure.
+          void openSmsRevocationSettings().catch(() => {});
         },
       });
       return;
@@ -492,24 +521,10 @@ export default function SettingsScreen() {
           return;
         }
       }
-      // Android 13 needs the notification permission before anything can be
-      // posted. Asking here rather than at delivery time means the failure is
-      // visible now, instead of as banners that silently never arrive.
-      const allowed = await requestNotificationPermission();
-      if (!allowed) {
-        Alert.alert(
-          t('notificationsOff'),
-          t('notificationsOffBody'),
-        );
-        return;
-      }
     }
-    try {
-      SmsReader?.setInstantAlerts?.(enabled);
-      setInstantAlerts(enabled);
-    } catch {
-      // Nothing to recover: the toggle stays where it was.
-    }
+    // Asks for Android 13's notification permission too, or opens the phone's
+    // settings when it was refused before, so a missing one is visible now.
+    await paymentAlerts.setEnabled(enabled);
   };
 
   /**
@@ -606,18 +621,13 @@ export default function SettingsScreen() {
       // status refresh retries the same source-free preference cleanup.
     });
   }, [chargeAlerts, legacyChargeAlertsAvailable, relay]);
-  const toggleChargeAlerts = async (enabled: boolean) => {
-    setChargeAlerts(enabled);
-    try {
-      await setChargeAlertsEnabled(enabled);
-    } catch {
-      // Put the switch back where it was rather than showing a state the
-      // device did not actually store.
-      setChargeAlerts(!enabled);
-    }
-  };
 
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    // A link back into Capture or Privacy must always reveal its target.
+    if (section) setQuery('');
+  }, [section]);
   const selectedAndroidSources = resolvedAndroidCaptureSources(state);
   const smsSourceReady = smsGranted && selectedAndroidSources.sms;
   const instantAlertSourceReady = smsSourceReady || notifEnabled;
@@ -684,20 +694,12 @@ export default function SettingsScreen() {
       Alert.alert(t('notAvailable'), t('notifsPhoneOnly'));
       return;
     }
-    setConfirmation({
-      question: t('bankAppNotifsTitle'),
-      body: t('notifAccessFull'),
-      confirmLabel: notifEnabled ? t('openSettings') : t('enableAction'),
-      onConfirm: () => {
-        try {
-          pendingNotificationConsent.current = true;
-          pendingNotificationConsent.current = reader.openSettings() === true;
-          if (!pendingNotificationConsent.current) Alert.alert(t('capturePreferenceFailed'));
-        } catch {
-          pendingNotificationConsent.current = false;
-          Alert.alert(t('capturePreferenceFailed'));
-        }
-      },
+    void (async () => {
+      pendingNotificationConsent.current = false;
+      pendingNotificationConsent.current = await openBankNotificationAccessSettings();
+    })().catch(() => {
+      pendingNotificationConsent.current = false;
+      Alert.alert(t('capturePreferenceFailed'));
     });
   };
 
@@ -762,7 +764,7 @@ export default function SettingsScreen() {
 
   /* ── Rows ───────────────────────────────────────────────────────────── */
 
-  const settingsNav: BandNav = { back: true };
+  const settingsNav: BandNav = { back: true, title: t('settingsTitle') };
   const eWords = settingsECopy(state.language);
   // The Pro card is the one dark surface on the sand band: the ink band's own
   // colours, with the mint accent on its action.
@@ -799,11 +801,7 @@ export default function SettingsScreen() {
     />
   );
 
-  /**
-   * The label and its sub-line are part of the target; the switch keeps its
-   * own accessibility state. See SettingsSwitchRow for why the Row itself is
-   * not the Pressable.
-   */
+  /** Rows with a short summary keep the full explanation one tap away. */
   const switchRow = (
     title: string,
     subtitle: string | null,
@@ -811,10 +809,12 @@ export default function SettingsScreen() {
     onChange: (next: boolean) => void,
     last = false,
     icon?: IconName,
+    summary?: string,
   ) => (
     <SettingsSwitchRow
       title={title}
       subtitle={subtitle}
+      summary={summary}
       value={value}
       onChange={onChange}
       last={last}
@@ -887,15 +887,75 @@ export default function SettingsScreen() {
     [state.transactions],
   );
   const lockTitle = biometricKind ? copy.lockTitle[biometricKind] : t('appLockTitle');
+  const showPatterns = Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL;
+  const hasSharedFormats = (state.sharedAlertFormats?.formats.length ?? 0) > 0;
+  const freePeriod = freeCaptureCopy(state.trialStartTs, language);
+  // An iPhone that cannot run automatic capture is sold nothing: its card says
+  // so, with no free-capture date and no "See plans".
+  const proUsable = proUsableOnThisDevice();
   const proSubtitle = state.founderPro
     ? t('founderProActive')
     : hasNonTrialAccess(state)
       ? t('activeOnThisDevice')
-      : trial > 0
-        ? copy.proTrialBody(trial)
-        : t('trialEndedBanner');
-  const proTitle = !hasNonTrialAccess(state) && trial > 0 ? copy.proTrialTitle : copy.proTitle;
-  const proActionLabel = hasNonTrialAccess(state) ? eWords.proDetails : eWords.seePlans;
+      : proUsable ? `${freePeriod.status}\n${freePeriod.after}` : proCopy(language).unsupportedTitle;
+  const proTitle = proUsable && !hasNonTrialAccess(state) && trial > 0 ? copy.proTrialTitle : copy.proTitle;
+  // The full explanation is also on the Pro screen, one tap from this deadline.
+  const proSummary = proUsable && !hasNonTrialAccess(state) && !state.founderPro
+    ? trial > 0 && freePeriod.endLabel ? copy.freeUntil(freePeriod.endLabel) : freePeriod.status
+    : proSubtitle;
+  const proActionLabel = hasNonTrialAccess(state) || !proUsable ? eWords.proDetails : eWords.seePlans;
+
+  const find = settingsSearch(query);
+  const general = find('', {
+    pro: [proTitle, proActionLabel, copy.proTitle, 'subscription plans اشتراك خطط'],
+    access: Platform.OS === 'android' && [complimentaryCopy(state.language).title],
+    help: [copy.dataAndHelp, copy.dataAndHelpDetail, copy.encryptedBackup, copy.backupTitle, copy.restoreTitle,
+      copy.about, copy.unreadAlerts, t('sortShops'), t('sendFeedback'), t('exportExpensePdf'), t('exportCsv'),
+      t('privacyPolicy'), t('termsOfUse'), t('eraseAll'), 'support password delete reset دعم حذف نسخة احتياطية'],
+  });
+  const capture = find(t('settingsImportsHeader'), {
+    sms: isSmsScanningAvailable() && [t('readBankSms'), 'SMS'],
+    history: !!state.historyImport && state.historyImport.status !== 'complete' && [t('historyImportSettingsTitle'), 'SMS'],
+    automatic: Platform.OS === 'ios' && captureAvailable && [t('automaticCapture'), iosCaptureCopy, 'SMS'],
+    status: Platform.OS === 'ios' && captureAvailable && !state.captureOptOut && [detailsWords(state.language).capture.openStatus],
+    recovery: Platform.OS === 'ios' && captureAvailable && captureState === 'queue-warning' && [t('captureIosRecoveryAction')],
+    notifications: notifAvailable && [t('bankAppNotifsTitle')],
+    statement: [t('statementImportTitle'), 'import PDF CSV استيراد كشف'],
+    review: reviewAlertCount > 0 && [words.reviewTitle],
+    autoAdd: [copy.autoAdd, copy.autoAddSummary],
+    delivery: [t('settingsAlertDeliveryTitle'), t('settingsAlertDeliveryHeader')],
+    setup: Platform.OS === 'ios' && [t('iosSetupTitle'), t('iosMessageSettingsDetail'), 'Shortcuts'],
+  });
+  const sharing = find(copy.sharing, {
+    formats: [copy.shareFormats, copy.shareFormatsSummary],
+    counts: [t('usageCountsSettingTitle'), copy.usageSummary, 'analytics statistics إحصائيات تحليلات'],
+    activity: (Platform.OS === 'android' || Platform.OS === 'ios') && [
+      copy.productActivity, copy.productActivitySummary, 'analytics tracking screens checkout إحصائيات تحليلات تتبع الشاشات الدفع',
+    ],
+    patterns: showPatterns && [t('messagePatternsSettingTitle'), copy.patternsSummary],
+    shared: hasSharedFormats && [tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }), t('sharedFormatsClear')],
+  });
+  const notifications = find(t('settingsNotificationsHeader'), {
+    daily: [t('dailySummarySetting')],
+    charges: chargeAlertsAvailable && [t('alertEveryCharge')],
+  });
+  const appearance = find(t('settingsPreferencesHeader'), {
+    theme: [copy.theme, t('themeSystem'), t('themeDark'), t('themeLight'), 'dark mode night داكن ليلي'],
+    language: [t('language'), LANGUAGE_NAMES.en, LANGUAGE_NAMES.ar, 'Language Arabic اللغة'],
+    home: [t('homeCustomizeTitle'), t('homeCustomizeDetail')],
+    widgets: Platform.OS !== 'web' && [widgetWords.settingsTitle],
+  });
+  const region = find(copy.countryAndCurrency, {
+    country: [t('settingsCountryTitle'), 'region منطقة', countryPickerName(state.country ?? null) ?? ''],
+    currency: [t('ledgerCurrencyTitle'), state.ledgerMoney?.currency ?? ledgerCurrencyDisplay()],
+  });
+  const privacy = find(copy.privacyAndSecurity, {
+    lock: [lockTitle, t('appLockTitle'), 'biometrics passcode بصمة رمز'],
+    amounts: [copy.widgetPrivacy, copy.widgetPrivacySummary],
+    trusted: Platform.OS !== 'web' && [copy.trustedRow],
+    details: [t('messagesPrivacy'), 'private mode الوضع الخاص'],
+  });
+  const noMatches = ![general, capture, sharing, notifications, appearance, region, privacy].some(group => group.size);
 
   return (
     <React.Fragment>
@@ -903,8 +963,10 @@ export default function SettingsScreen() {
         band="settings"
         testID="settings-screen"
         nav={settingsNav}
+        keyboardAware
         scrollRef={scrollRef}
-        scrollProps={{ showsVerticalScrollIndicator: false, onContentSizeChange: (_width, height) => {
+        scrollProps={{ showsVerticalScrollIndicator: false, keyboardShouldPersistTaps: 'handled',
+          keyboardDismissMode: Platform.OS === 'ios' ? 'interactive' : 'on-drag', onContentSizeChange: (_width, height) => {
           contentHeight.current = height;
           scrollToRequestedSection();
         } }}
@@ -914,8 +976,9 @@ export default function SettingsScreen() {
             bandContentBottom.current = nativeEvent.layout.y + nativeEvent.layout.height;
             scrollToRequestedSection();
           }}>
-            <BandTitle title={t('settingsTitle')} palette={band} testID="settings-title" />
-            <Pressable
+            <SearchField testID="settings-search" palette={band} onBand label={copy.search}
+              value={query} onChangeText={setQuery} autoCapitalize="none" autoComplete="off" />
+            {general.has('pro') && <Pressable
               testID="settings-pro-card"
               accessibilityRole="button"
               accessibilityLabel={`${proTitle} · ${proSubtitle} · ${proActionLabel}`}
@@ -925,31 +988,35 @@ export default function SettingsScreen() {
               }}
               style={({ pressed }) => [
                 styles.proCard,
-                largeText && styles.proCardStacked,
-                { backgroundColor: proInk.band, opacity: pressed ? 0.9 : 1 },
+                (largeText || width / Math.max(1, fontScale) < 360) && styles.proCardStacked,
+                { backgroundColor: proInk.band, opacity: pressed ? 0.7 : 1 },
               ]}>
               <View style={styles.proText}>
                 <ThemedText type="smallBold" style={[styles.proTitle, { color: proInk.onBand }]}>{proTitle}</ThemedText>
                 <ThemedText type="meta" style={{ color: proInk.onBandSecondary }}>
-                  {proSubtitle}
+                  {proSummary}
                 </ThemedText>
               </View>
               <View style={[styles.proAction, { backgroundColor: proInk.accent }]}>
                 <ThemedText type="smallBold" style={{ color: proInk.onAccent }}>{proActionLabel}</ThemedText>
               </View>
-            </Pressable>
+            </Pressable>}
           </View>
         )}>
-        {Platform.OS === 'android' && <View style={styles.settingsPanel}>
+        {noMatches && <View testID="settings-search-empty" style={styles.searchEmpty}>
+          <ThemedText type="smallBold" accessibilityLiveRegion="polite" style={{ color: band.text }}>{copy.noMatches}</ThemedText>
+          <EButton palette={band} variant="secondary" label={copy.showAll} onPress={() => setQuery('')} />
+        </View>}
+        {general.has('access') && <View style={styles.settingsPanel}>
           {linkRow(complimentaryCopy(state.language).title, null,
             () => router.push('/complimentary-access'), { icon: 'lock', last: true, testID: 'settings-complimentary-access' })}
         </View>}
-        <View testID="settings-imports" onLayout={({ nativeEvent }) => {
+        {capture.size > 0 && <View testID="settings-imports" onLayout={({ nativeEvent }) => {
           importsOffset.current = nativeEvent.layout.y;
           scrollToRequestedSection();
         }} style={styles.settingsPanel}>
           <SettingsGroupTitle title={t('settingsImportsHeader')} palette={band} />
-          {isSmsScanningAvailable() &&
+          {capture.has('sms') &&
             switchRow(
               t('readBankSms'),
               smsSourceReady ? copy.smsAllowed(smsAddedThisMonth) : t('smsOffNoImport'),
@@ -958,7 +1025,7 @@ export default function SettingsScreen() {
               false,
               'mail',
             )}
-          {state.historyImport && state.historyImport.status !== 'complete' ? (
+          {capture.has('history') && state.historyImport ? (
             <View style={[styles.historyImportSettings, { backgroundColor: band.card, borderColor: band.rule }]}>
               <View style={styles.historyImportSettingsCopy}>
                 <ThemedText type="smallBold" style={{ color: band.text }}>{t('historyImportSettingsTitle')}</ThemedText>
@@ -987,7 +1054,7 @@ export default function SettingsScreen() {
               ) : null}
             </View>
           ) : null}
-          {Platform.OS === 'ios' && captureAvailable &&
+          {capture.has('automatic') &&
             iosCaptureSwitchRow(
               state.captureOptOut
                 ? t('captureIosOff')
@@ -1018,11 +1085,10 @@ export default function SettingsScreen() {
                 router.push('/ios-setup');
               },
             )}
-          {Platform.OS === 'ios' && captureAvailable && !state.captureOptOut &&
+          {capture.has('status') &&
             linkRow(detailsWords(state.language).capture.openStatus, null, () => router.push('/capture-health'),
               { icon: 'mail', testID: 'settings-capture-status' })}
-          {Platform.OS === 'ios' && captureAvailable &&
-            captureState === 'queue-warning' && (
+          {capture.has('recovery') && (
               <View style={[styles.historyImportSettings, { backgroundColor: band.card, borderColor: band.rule }]}>
                 <View style={styles.historyImportSettingsCopy}>
                   <ThemedText type="smallBold" style={{ color: band.text }}>{t('captureIosRecoveryAction')}</ThemedText>
@@ -1038,14 +1104,14 @@ export default function SettingsScreen() {
                 />
               </View>
             )}
-          {notifAvailable &&
+          {capture.has('notifications') &&
             linkRow(
               t('bankAppNotifsTitle'),
               notifEnabled ? t('bankPushOn') : copy.optionalOff,
               gated('notifications', onNotificationAccess),
               { pro: true, icon: 'bank' },
             )}
-          {linkRow(
+          {capture.has('statement') && linkRow(
             t('statementImportTitle'),
             // The alert-delivery answer decides which of these sentences is
             // true, so the fix reads as the consequence of what the person
@@ -1058,14 +1124,14 @@ export default function SettingsScreen() {
             () => router.push('/statement-import'),
             { icon: 'receipt' },
           )}
-          {reviewAlertCount > 0 && linkRow(
+          {capture.has('review') && reviewAlertCount > 0 && linkRow(
             words.reviewTitle,
             tf('reviewAlertsSettingsCount', { count: reviewAlertCount }),
             () => router.push('/review-alerts'),
             { icon: 'alert' },
           )}
-          {switchRow(
-            t('autoAddedSettingTitle'),
+          {capture.has('autoAdd') && switchRow(
+            copy.autoAdd,
             t('autoAddedSettingBody'),
             state.bestEffortAutoPost !== false,
             (next) => {
@@ -1073,30 +1139,9 @@ export default function SettingsScreen() {
             },
             false,
             'check',
+            copy.autoAddSummary,
           )}
-          {switchRow(
-            t('shareFormatsSettingTitle'),
-            t('shareFormatsSettingBody'),
-            state.shareAlertFormatsV1 === true,
-            (next) => {
-              setShareAlertFormats(next).catch(() => Alert.alert(t('shareFormatsSettingTitle'), t('shareFormatsSaveFailed')));
-            },
-            false,
-            'bank',
-          )}
-          {(state.sharedAlertFormats?.formats.length ?? 0) > 0 && linkRow(
-            tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),
-            t('sharedFormatsCountBody'),
-            () => setConfirmation({
-              question: tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),
-              body: t('sharedFormatsCountBody'),
-              confirmLabel: t('sharedFormatsClear'),
-              destructive: true,
-              onConfirm: () => { void clearSharedAlertFormats(); },
-            }),
-            { icon: 'trash', value: t('sharedFormatsClear'), testID: 'settings-clear-shared-formats' },
-          )}
-          {linkRow(
+          {capture.has('delivery') && linkRow(
             t('settingsAlertDeliveryTitle'),
             alertsAnswer
               ? t(ALERT_DELIVERY_PRESETS.find((preset) => preset.id === alertsAnswer)!.titleKey)
@@ -1104,33 +1149,97 @@ export default function SettingsScreen() {
             () => setPreferenceSheet('alerts'),
             { icon: 'bolt', last: Platform.OS !== 'ios' },
           )}
-          {Platform.OS === 'ios' && linkRow(
+          {capture.has('setup') && linkRow(
             t('iosSetupTitle'),
             t('iosMessageSettingsDetail'),
             () => router.push('/ios-setup'),
             { icon: 'phone', last: true },
           )}
-        </View>
+        </View>}
 
-        <View style={styles.settingsPanel}>
+        {sharing.size > 0 && <View style={styles.settingsPanel} testID="settings-sharing">
+          <SettingsGroupTitle title={copy.sharing} palette={band} />
+          {state.privateMode && <ThemedText type="meta" style={{ color: band.textSecondary }}>{copy.sharingPaused}</ThemedText>}
+          {sharing.has('formats') && switchRow(
+            copy.shareFormats,
+            copy.shareFormatsDetail,
+            state.shareAlertFormatsV1 === true,
+            (next) => {
+              setShareAlertFormats(next).catch(() => Alert.alert(t('shareFormatsSettingTitle'), t('shareFormatsSaveFailed')));
+            },
+            false,
+            'bank',
+            copy.shareFormatsSummary,
+          )}
+          {/* Private Mode stops usage counts: the switch shows off and cannot change until it is turned off. */}
+          {sharing.has('counts') && <SettingsSwitchRow
+            title={t('usageCountsSettingTitle')}
+            summary={state.privateMode ? undefined : copy.usageSummary}
+            subtitle={state.privateMode ? t('usageCountsPrivateModeNote') : t('usageCountsSettingBody')}
+            value={state.shareUsageCounts !== false && !state.privateMode}
+            disabled={state.privateMode}
+            onChange={(next) => {
+              setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
+            }}
+            icon="chart"
+            last={!sharing.has('activity') && !sharing.has('patterns') && !sharing.has('shared')}
+            testID="settings-usage-counts"
+            palette={band}
+          />}
+          {sharing.has('activity') && <SettingsSwitchRow
+            title={copy.productActivity}
+            summary={state.privateMode ? undefined : copy.productActivitySummary}
+            subtitle={state.privateMode ? t('usageCountsPrivateModeNote') : copy.productActivityDetail}
+            value={state.shareProductActivity === true && !state.privateMode}
+            disabled={state.privateMode}
+            onChange={toggleProductActivity}
+            icon="trend"
+            last={!sharing.has('patterns') && !sharing.has('shared')}
+            testID="settings-product-activity"
+            palette={band}
+          />}
+          {sharing.has('patterns') && switchRow(
+            t('messagePatternsSettingTitle'),
+            t('messagePatternsSettingBody'),
+            state.shareMessagePatterns !== false,
+            (next) => {
+              setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
+            },
+            !hasSharedFormats,
+            'bank',
+            copy.patternsSummary,
+          )}
+          {sharing.has('shared') && linkRow(
+            tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),
+            null,
+            () => setConfirmation({
+              question: tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),
+              body: t('sharedFormatsCountBody'),
+              confirmLabel: t('sharedFormatsClear'),
+              destructive: true,
+              onConfirm: () => { void clearSharedAlertFormats(); },
+            }),
+            { icon: 'trash', value: t('sharedFormatsClear'), testID: 'settings-clear-shared-formats', last: true },
+          )}
+        </View>}
+
+        {notifications.size > 0 && <View style={styles.settingsPanel}>
           <SettingsGroupTitle title={t('settingsNotificationsHeader')} palette={band} />
-          {switchRow(
+          {notifications.has('daily') && switchRow(
             t('dailySummarySetting'),
-            state.dailySummary && notificationDeliveryEnabled ? t('dailySummaryOn') : t('dailySummaryOff'),
+            state.dailySummary && notificationDeliveryEnabled ? t('dailySummaryOn') : null,
             state.dailySummary && notificationDeliveryEnabled,
             (next) => void toggleDailySummary(next),
             !chargeAlertsAvailable,
             'calendar',
           )}
-          {(instantAvailable || notifAvailable) &&
+          {notifications.has('charges') && (instantAvailable || notifAvailable) &&
             switchRow(
               t('alertEveryCharge'),
               instantAlertSourceReady
-                ? instantAlerts
-                  ? t('instantAlertsOn')
-                  : t('instantAlertsOff')
+                ? paymentAlerts.reason ?? t(paymentAlerts.value ? 'instantAlertsOn' : 'instantAlertsOff')
                 : t('instantAlertsNeedBankSource'),
-              instantAlerts && instantAlertSourceReady,
+              paymentAlerts.value && instantAlertSourceReady,
               (next) => {
                 if (!instantAlertSourceReady) {
                   Alert.alert(t('turnOnBankCaptureFirst'), t('turnOnBankCaptureFirstBody'));
@@ -1143,24 +1252,22 @@ export default function SettingsScreen() {
             )}
           {/* iPhone has one per-charge row: the legacy relay's while that
               Shortcut is active, otherwise the local capture banner's. */}
-          {(legacyChargeAlertsAvailable || iosInstantAlertsAvailable) &&
+          {notifications.has('charges') && iosPaymentAlertsAvailable &&
             switchRow(
               t('alertEveryCharge'),
-              legacyChargeAlertsAvailable
-                ? chargeAlerts ? t('chargeAlertsOn') : t('dailySummaryOff')
-                : iosInstantAlerts ? t('instantAlertsOn') : t('instantAlertsOff'),
-              legacyChargeAlertsAvailable ? chargeAlerts : iosInstantAlerts === true,
-              (next) => void (legacyChargeAlertsAvailable
-                ? toggleChargeAlerts(next)
-                : toggleIosInstantAlerts(next)),
+              paymentAlerts.reason ?? (legacyChargeAlertsAvailable
+                ? t(paymentAlerts.value ? 'chargeAlertsOn' : 'dailySummaryOff')
+                : t(paymentAlerts.value ? 'instantAlertsOn' : 'instantAlertsOff')),
+              paymentAlerts.value,
+              (next) => void paymentAlerts.setEnabled(next),
               true,
               'bolt',
             )}
-        </View>
+        </View>}
 
-        <View style={styles.settingsPanel}>
+        {appearance.size > 0 && <View style={styles.settingsPanel}>
           <SettingsGroupTitle title={t('settingsPreferencesHeader')} palette={band} />
-          {linkRow(
+          {appearance.has('theme') && linkRow(
             copy.theme,
             null,
             () => setPreferenceSheet('appearance'),
@@ -1171,7 +1278,7 @@ export default function SettingsScreen() {
                 : t(themeChoice === 'light' ? 'themeLight' : 'themeDark'),
             },
           )}
-          {linkRow(t('language'), null, () => setPreferenceSheet('language'), {
+          {appearance.has('language') && linkRow(t('language'), null, () => setPreferenceSheet('language'), {
             // No globe in the house icon set; the Arabic letter is the
             // language control's glyph in both languages.
             glyph: <ThemedText type="smallBold" style={{ color: band.text }}>{LANGUAGE_GLYPH}</ThemedText>,
@@ -1179,48 +1286,42 @@ export default function SettingsScreen() {
               ? `${t('themeSystem')} · ${LANGUAGE_NAMES[language]}`
               : LANGUAGE_NAMES[language],
           })}
-          {linkRow(
+          {appearance.has('home') && linkRow(
             t('homeCustomizeTitle'),
-            t('homeCustomizeDetail'),
+            null,
             () => router.push('/home-customize'),
             { icon: 'sliders', last: Platform.OS === 'web' },
           )}
           {/* Home Screen widgets exist on iOS and Android only. */}
-          {Platform.OS !== 'web' && linkRow(
+          {appearance.has('widgets') && Platform.OS !== 'web' && linkRow(
             widgetWords.settingsTitle,
             widgetWords.settingsDetail(Platform.OS === 'ios' ? 'ios' : 'android'),
             () => router.push('/widgets'),
-            { icon: 'home', testID: 'settings-widgets' },
+            { icon: 'home', testID: 'settings-widgets', last: true },
           )}
-          {Platform.OS !== 'web' && linkRow(
-            t('settingsViewOnboarding'),
-            t('settingsViewOnboardingDetail'),
-            () => router.setParams({ onboarding: 'preview' }),
-            { icon: 'play', last: true },
-          )}
-        </View>
+        </View>}
 
-        <View testID="settings-region" style={styles.settingsPanel}>
+        {region.size > 0 && <View testID="settings-region" style={styles.settingsPanel}>
           <SettingsGroupTitle title={copy.countryAndCurrency} palette={band} />
-          {linkRow(
+          {region.has('country') && linkRow(
             t('settingsCountryTitle'),
             // An unknown country asks to be set rather than reading as a choice.
-            `${state.country && state.country !== COUNTRY_UNKNOWN
+            state.country && state.country !== COUNTRY_UNKNOWN
               ? countryPickerName(state.country)
-              : t('onboardCountryUnknown')} · ${t('settingsCountryDetail')}`,
+              : t('onboardCountryUnknown'),
             () => setCountrySheetVisible(true),
             { icon: 'plane' },
           )}
-          {ledgerCurrencyLocked ? (
+          {region.has('currency') && (ledgerCurrencyLocked ? (
             <View
               accessible
               style={styles.fixedRow}
-              accessibilityLabel={`${t('ledgerCurrencyTitle')}: ${state.ledgerMoney?.currency ?? ledgerCurrencyDisplay()}`}>
+              accessibilityLabel={`${t('ledgerCurrencyTitle')}: ${state.ledgerMoney?.currency ?? ledgerCurrencyDisplay()}. ${t('ledgerCurrencyPermanentHint')}`}>
               <SettingsIconTile icon="cash" palette={band} />
               <View style={styles.rowText}>
                 <ThemedText type="smallBold" style={[styles.rowTitle, { color: band.text }]}>{t('ledgerCurrencyTitle')}</ThemedText>
                 <ThemedText type="meta" style={{ color: band.textSecondary }}>
-                  {(state.ledgerMoney?.currency ?? ledgerCurrencyDisplay()) + ' · ' + t('ledgerCurrencyPermanentHint')}
+                  {(state.ledgerMoney?.currency ?? ledgerCurrencyDisplay()) + ' · ' + copy.currencyLocked}
                 </ThemedText>
               </View>
               <Icon name="lock" size={14} color={band.textSecondary} />
@@ -1230,27 +1331,37 @@ export default function SettingsScreen() {
             state.ledgerMoney?.currency ?? t('chooseLedgerCurrency'),
             () => setCurrencySheetVisible(true),
             { last: true, icon: 'cash' },
-          )}
-        </View>
+          ))}
+        </View>}
 
-        <View testID="settings-privacy" style={styles.settingsPanel}>
+        {privacy.size > 0 && <View testID="settings-privacy" style={styles.settingsPanel}>
           <SettingsGroupTitle title={copy.privacyAndSecurity} palette={band} />
-          <SettingsSwitchRow
+          {privacy.has('lock') && <SettingsSwitchRow
             title={lockTitle}
-            subtitle={(biometricKind && copy.lockDetail[biometricKind]) || t('appLockDetail')}
+            subtitle={(biometricKind && copy.lockDetail[biometricKind]) || t(Platform.OS === 'ios' ? 'appLockDetailIos' : 'appLockDetail')}
             value={state.appLock}
             onChange={toggleAppLock}
             testID="settings-app-lock"
             palette={band}
             glyph={<BiometricGlyph kind={biometricKind} size={18} color={band.text} />}
-          />
-          {Platform.OS !== 'web' && linkRow(
+          />}
+          {privacy.has('amounts') && <SettingsSwitchRow
+            title={copy.widgetPrivacy}
+            summary={copy.widgetPrivacySummary}
+            icon="home"
+            subtitle={t('hideLockedWidgetAmountsDetail')}
+            value={state.hideWidgetAmountsWhenLocked !== false}
+            onChange={(enabled) => { void setPrivacyPreferences({ hideWidgetAmountsWhenLocked: enabled }).catch(() => Alert.alert(t('notAvailable'), t('privacyPreferenceFailed'))); }}
+            testID="settings-hide-widget-amounts"
+            palette={band}
+          />}
+          {privacy.has('trusted') && Platform.OS !== 'web' && linkRow(
             copy.trustedRow,
             copy.trustedDetail,
             () => router.push('/trusted-devices'),
             { icon: 'phone', testID: 'settings-trusted-devices' },
           )}
-          {linkRow(t('messagesPrivacy'), t('privacyBuiltInDetail'), () => setPrivacyDetailsVisible(true), { last: true, icon: 'lock' })}
+          {privacy.has('details') && linkRow(t('messagesPrivacy'), null, () => setPrivacyDetailsVisible(true), { last: true, icon: 'lock' })}
           {(legacyChargeAlertsAvailable || relay === undefined) && (
             <View style={[styles.privacyCopy, { backgroundColor: band.statusNearSoft }]}>
               <Icon name="alert" size={16} color={band.statusNear} />
@@ -1259,16 +1370,16 @@ export default function SettingsScreen() {
               </ThemedText>
             </View>
           )}
-        </View>
+        </View>}
 
-        <View style={styles.settingsPanel}>
+        {general.has('help') && <View style={styles.settingsPanel}>
           {linkRow(
             copy.dataAndHelp,
             copy.dataAndHelpDetail,
             () => router.push('/settings-data'),
             { last: true, icon: 'download', testID: 'settings-data-and-help' },
           )}
-        </View>
+        </View>}
       </BandScaffold>
 
       <BottomSheet visible={privacyDetailsVisible} onClose={() => setPrivacyDetailsVisible(false)}
@@ -1277,7 +1388,13 @@ export default function SettingsScreen() {
             reviewed paragraph leads with its first sentence, and every other
             sentence is one line under it. None is dropped or reworded. */}
         <View style={styles.privacySheet} testID="settings-privacy-sheet">
-          {[t('privacyBuiltInBody'), t('privacyRetentionExact'), t('privacySecurityExact'), t('privacyLogosBody')].map((body) => {
+          {/* iOS names only iPhone (App Store Review Guideline 2.3.10). */}
+          {[
+            t(Platform.OS === 'ios' ? 'privacyBuiltInBodyIos' : 'privacyBuiltInBody'),
+            t('privacyRetentionExact'),
+            t(Platform.OS === 'ios' ? 'privacySecurityExactIos' : 'privacySecurityExact'),
+            t('privacyLogosBody'),
+          ].map((body) => {
             const [lead, ...points] = privacySentences(body);
             return <View key={lead} style={styles.privacySection}>
               <ThemedText type="smallBold" accessibilityRole="header" style={{ color: band.text }}>{lead}</ThemedText>
@@ -1359,6 +1476,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   content: { gap: Spacing.two },
   bandBody: { gap: 14, paddingBottom: Spacing.two },
+  searchEmpty: { alignItems: 'center', paddingVertical: Spacing.four, gap: Spacing.three },
   // The rows carry their own rules; a group is its title and its rows.
   settingsPanel: { gap: 0 },
   proCard: {
@@ -1371,7 +1489,7 @@ const styles = StyleSheet.create({
   },
   // At the accessibility sizes the action takes its own line under the text.
   proCardStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  proText: { flex: 1, minWidth: 0, gap: 2, alignSelf: 'stretch' },
+  proText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, alignSelf: 'stretch' },
   proTitle: { fontFamily: Fonts.sansSemi, fontSize: 16, lineHeight: 22 },
   proAction: {
     minHeight: 44,

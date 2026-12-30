@@ -5,7 +5,7 @@ In the dedicated personal testing APK, open **Accounts → Settings → Privacy 
 The unencrypted `wafra-personal-review-YYYY-MM-DD.json` contains:
 
 - `sms.messages`: the full sender, text and timestamp of every received SMS still available in the Android inbox, including personal messages and verification codes. Sent and deleted messages, attachments and other apps' inboxes are not included.
-- `backup`: Wafra's normal JSON backup, including recorded transactions, accounts, saved merchant/category corrections and preferences. It excludes purchase entitlements, trial state and the transient review tray. It is not a dump of credential stores.
+- `backup`: Wafra's normal JSON backup, including recorded transactions, accounts, saved merchant/category corrections and preferences. It excludes purchase entitlements, trial state and the questions waiting in Review; the person's answers there go along by message number, time, amount and side, without any text. It is not a dump of credential stores.
 
 Nothing is redacted or uploaded automatically. This combined review file is not itself a restore backup; its nested `backup` object uses the normal Wafra backup format. The ordinary diagnostic report and redacted parser report remain available separately.
 

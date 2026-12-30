@@ -20,7 +20,7 @@ test('Home: Left in budgets carries a coin stack of the share still left, hidden
   // Harness budgets total AED 6,500 with AED 2,630 left: 40% of 8 coins is 3 gold.
   assert.deepEqual(gold(stack, 'home-left-coins'), [true, true, true, false, false, false, false, false]);
   // The spoken label and written figure are unchanged by the drawing.
-  assert.equal(tile.props.accessibilityLabel, 'Left in budgets, AED 2,630. AED 105.20 a day · 25 days left');
+  assert.equal(tile.props.accessibilityLabel, 'Left in budgets, AED 2,630.00. AED 105.20 a day · 25 days left');
   assert.match(text(tile), /2,630/);
 });
 
@@ -67,8 +67,8 @@ test('Limits: this month rises as coins toward a limit line in the limit status 
   // The written figures and the status bar beside the coins are unchanged.
   const { tree } = limitSheet('1500');
   assert.ok(byId(tree, 'limit-status-bar'));
-  assert.match(text(tree), /AED 620\s+\/\s+AED 1,500/);
-  assert.match(text(tree), /AED 880 left/);
+  assert.match(text(tree), /AED 620\.00\s+\/\s+AED 1,500/);
+  assert.match(text(tree), /AED 880\.00 left/);
 });
 
 test('Limits: no limit typed yet draws no coins', () => {

@@ -789,7 +789,15 @@ public final class WafraLiveCaptureStore {
       else { throw StoreError.invalidEntitlementLease }
 
       var manifest = try loadManifest(in: root)
-      if let persisted = manifest.storeEntitlementVerifiedAt {
+      // A saved revision later than this phone's clock was written while the
+      // clock was ahead. No honest answer could ever be newer than it, so
+      // every later check, a new purchase included, would be refused until the
+      // clock caught up. Such a revision orders nothing: let the answer in.
+      let now = clock().timeIntervalSince1970
+      let savedRevisionIsInTheFuture = manifest.storeEntitlementVerifiedAt.map {
+        validEntitlementTimestamp(now) && $0 > now + Self.maxFutureSkew
+      } ?? false
+      if let persisted = manifest.storeEntitlementVerifiedAt, !savedRevisionIsInTheFuture {
         if verification < persisted { return false }
         if verification == persisted {
           // Idempotent replays are accepted so the same confirmed snapshot can

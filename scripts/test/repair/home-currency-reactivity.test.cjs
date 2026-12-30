@@ -13,6 +13,9 @@ function harness() {
   const i18n = local('i18n');
   const markets = local('markets');
   const money = local('ledger-money', { '@/lib/currency-metadata': local('currency-metadata') });
+  const moneyCode = local('money-code-run');
+  const uiMoney = local('ui-money-text', { '@/lib/ledger-money': money,
+    '@/lib/i18n': i18n, '@/lib/money-code-run': moneyCode });
   const format = local('format', { '@/lib/arabic-sms': local('arabic-sms'), '@/lib/i18n': i18n,
     '@/lib/ledger-money': money, '@/lib/markets': markets });
   const caches = new Map();
@@ -42,6 +45,7 @@ function harness() {
         providerMemo = { value: factory(), dependencies }; return providerMemo.value;
       },
       useState: initial => [initial, () => {}],
+      useRef: current => ({ current }), useCallback: fn => fn,
       useEffect: () => {},
       // PaymentAgenda is React.memo-wrapped; render it as the plain component.
       memo: component => component,
@@ -71,23 +75,24 @@ function harness() {
     '@/constants/theme': { Fonts: {}, Spacing: { two: 8 },
       CoinColors: { face: '#EDC85E', side: '#B98F2E', rim: '#5E4610', shine: '#FFF4CF', shadow: '#000000' },
       DataViz: { light: { neutral: '#E3DED2' }, dark: { neutral: '#3B362E' } } },
+    '@/hooks/use-hold-in-place': { useHoldInPlace: () => ({ anchor: { current: null }, hold() {} }) },
     '@/hooks/use-theme': { useTheme: () => theme }, '@/lib/reference-copy': local('reference-copy'),
     '@/hooks/use-language': { useLanguage: () => i18n.getLanguage() },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => false },
     '@/hooks/use-color-scheme': { useColorScheme: () => 'light' },
     '@/lib/haptics': { tapped: () => {} },
     '@/components/ui/category-avatar': { CategoryAvatar: 'CategoryAvatar' },
-    '@/components/ui/charts': { CategoryDonut: 'CategoryDonut', useRamp: () => [], useCategoricalPalette: () => ['#1F6B52','#B4503C','#A07B2A','#3B7A8C','#7A4E76'] },
+    '@/components/ui/charts': { useRamp: () => [] },
     '@/components/ui/bank-avatar': { BankAvatar: 'BankAvatar' },
     '@/components/ui/merchant-avatar': { MerchantAvatar: 'MerchantAvatar' },
     '@/components/ui/progress-bar': { ProgressBar: 'ProgressBar' },
-    '@/components/ui/period-pill': { PeriodPill: 'PeriodPill' },
     '@/components/ui/controls': { Button: 'Button' },
     '@/lib/categories': local('categories', { '@/lib/i18n': i18n }),
     '@/lib/store': { useStoreSelector: selector => selector({ state }) },
     '@/lib/reference-presentation': local('reference-presentation'),
     '@/lib/runtime-performance': { measureRuntimeOperation: (_tag, work) => work() },
     '@/lib/format': format, '@/lib/markets': markets, '@/lib/ledger-money': money,
+    '@/lib/i18n': i18n, '@/lib/money-code-run': moneyCode, '@/lib/ui-money-text': uiMoney,
   };
   const denomination = load(path.join(root, 'src/hooks/use-ledger-money.tsx'), deps);
   deps['@/hooks/use-category-catalog'] = load(path.join(root, 'src/hooks/use-category-catalog.ts'), deps);
@@ -112,12 +117,18 @@ function harness() {
     }, module.exports, module);
     return module.exports;
   };
+  // The app's Pressable: only its tick and dim differ from React Native's.
+  deps['@/components/ui/pressable'] = { Pressable: deps['react-native'].Pressable };
   // Bars render at their final size, as Reduce Motion shows them.
   deps['@/components/ui/grow-bar'] = { GrowBar: (p) => ({ type: 'View', props: { style: [p.style, p.axis === 'width' ? { width: `${p.size}%` } : { height: p.size }] } }) };
   // Large-text helpers used by Money: the E2E font scale is inert here; the
   // figure-fitting rule is pure and compiled for real.
   deps['@/lib/e2e-font-scale'] = { E2E_FONT_SCALE: null, scaleTextStyleForE2E: style => style };
   deps['@/lib/large-text-figure'] = compile('src/lib/large-text-figure.ts', false);
+  // The shipping money hook over the real formatters, with amounts shown.
+  Object.assign(deps, { '@/lib/home-copy': local('home-copy'), '@/lib/fx': { formatOriginalCurrency: () => { throw new Error('no original currency here'); } },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference: () => false, amountsHidden: () => false } });
+  deps['@/hooks/use-money-format'] = compile('src/hooks/use-money-format.tsx', false);
   deps['@/components/ui/money'] = compile('src/components/ui/money.tsx');
   // Today's figure is the real RollingMoney, rendered as Reduce Motion shows it (no roll), so this
   // test still proves the figure re-formats when the denomination changes.
@@ -125,7 +136,9 @@ function harness() {
   Object.assign(deps['@/constants/theme'], { EASE: [0.2, 0.8, 0.2, 1], Motion: { digitStagger: 60, change: 240 }, BandLayout: { chipHeight: 38 } });
   deps['react-native-reanimated'] = { __esModule: true, default: { View: 'Animated.View', Text: 'Animated.Text' },
     Easing: { bezier: () => (t) => t }, useAnimatedStyle: () => ({}), useSharedValue: (value) => ({ value }),
-    withDelay: (_delay, value) => value, withTiming: (value) => value };
+    withDelay: (_delay, value) => value, withTiming: (value) => value, runOnJS: (fn) => fn };
+  const gesture = new Proxy({}, { get: () => () => gesture });
+  deps['react-native-gesture-handler'] = { Gesture: { Pan: () => gesture }, GestureDetector: ({ children }) => children };
   deps['@/hooks/use-reduced-motion'] = { useReducedMotion: () => true, useMotionPreference: () => ({ ready: true, reducedMotion: true }) };
   deps['@/lib/rolling-digits'] = local('rolling-digits');
   // Spending's per-category colours (pure): the coins and the row tiles share them.
@@ -232,8 +245,9 @@ test('compiled implicit Money and amount prefixes follow context with identical 
   for (const [currency, expected, language] of [['AED', '8.28', 'en'], ['USD', '8.28', 'en'], ['KWD', '0.828', 'ar'], ['JPY', '828', 'en']]) {
     h.i18n.setLanguage(language); h.setDenomination(h.money.ledgerMoneySpec(currency));
     const tree = h.renderMoney(props);
-    assert.equal(tree.props.accessibilityLabel, `${currency} ${expected}`);
-    assert.equal(strings(tree), `${currency} ${expected}`);
+    assert.equal(tree.props.accessibilityLabel, language === 'ar'
+      ? `\u2066${expected}\u00a0${currency}\u2069` : `${currency} ${expected}`);
+    assert.equal(strings(tree), language === 'ar' ? `${expected} ${currency}` : `${currency} ${expected}`);
     const fieldTree = h.renderAmountField(input);
     assert.match(strings(fieldTree), new RegExp(currency));
     assert.equal(nodes(fieldTree).find(node => node.type === 'TextInput').props.value, '8.28');
@@ -257,9 +271,15 @@ test('retained Spending, Trends and Bills keep visible and accessible money in t
     h.i18n.setLanguage(language); h.setDenomination(h.money.ledgerMoneySpec(currency));
     for (const [name, props] of Object.entries(surfaces)) {
       const before = JSON.stringify(props); const tree = h.renderSurface(name, props);
-      assert.ok(strings(tree).includes(`${currency} ${expected}`), `${name}: visible ${currency}`);
+      const visible = language === 'ar' ? `${expected} ${currency}` : `${currency} ${expected}`;
+      const spoken = language === 'ar' ? `\u2066${expected}\u00a0${currency}\u2069` : `${currency} ${expected}`;
+      assert.ok(strings(tree).includes(visible), `${name}: visible ${currency}`);
+      assert.ok(nodes(tree).some(node => node.props?.accessibilityRole === 'text' && node.props.accessibilityLabel === spoken),
+        `${name}: exact Money denomination, order and isolates`);
       const labels = nodes(tree).filter(node => node.type === 'Pressable').map(node => node.props.accessibilityLabel ?? '');
-      assert.ok(labels.some(label => label.includes(`${currency} ${expected}`)), `${name}: accessible ${currency}`);
+      // The row's parent label and its real Money child follow the same Arabic
+      // run policy (isolated figure, NBSP, ISO code), PaymentAgenda included.
+      assert.ok(labels.some(label => label.includes(spoken)), `${name}: accessible ${currency}`);
       if (currency !== 'AED') assert.ok(!labels.some(label => label.includes('AED')), `${name}: no stale accessible currency`);
       assert.equal(JSON.stringify(props), before);
     }

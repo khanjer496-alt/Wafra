@@ -16,8 +16,9 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const theme = load(path.join(root, 'src/constants/theme.ts'), { '@/global.css': {}, 'react-native': { Platform: { select: (x) => x.ios ?? x.default } } });
 const { widgetsCopyTables, widgetsCopy } = load(path.join(root, 'src/lib/widgets-copy.ts'));
 const preview = load(path.join(root, 'src/lib/widget-preview.ts'));
-const logoApi = load(path.join(root, 'src/lib/widget-logo.ts'));
 const real = require('../../universal-test/load-ts.cjs').createLoader();
+// The app's own config: logo requests name its public site.
+real('expo-constants').default.expoConfig = { extra: JSON.parse(read('app.json')).expo.extra };
 const { widgetHistoryBlocksUpdate } = load(path.join(root, 'src/lib/widget-sync.ts'), {
   '@/lib/ledger': real('@/lib/ledger'), '@/lib/subscriptions': real('@/lib/subscriptions'), '@/lib/widget-ledger': real('@/lib/widget-ledger'),
   '../../modules/wafra-widgets': { setWidgetSnapshot() {}, clearWidgetSnapshot() {} },
@@ -79,11 +80,14 @@ test('no snapshot is previewed when the app writes none (private mode, not onboa
   }
 });
 
-test('Home delegates widgets to the cooperative full-ledger producer, independent of its short payment list', () => {
+test('widgets come from the cooperative full-ledger producer, owned by the tab shell, not Home\'s short payment list', () => {
+  // The sync moved from Home to CaptureOwner's hook so a paused Home cannot leave widgets stale.
+  const owner = read('src/hooks/use-widget-snapshot-sync.ts');
+  assert.match(owner, /requestWidgetSnapshotSync\(/);
+  assert.match(owner, /invalidateWidgetSnapshotSync\(/);
   const home = read('src/screens/journal-home-screen.tsx');
-  assert.match(home, /requestWidgetSnapshotSync\(/);
-  assert.match(home, /invalidateWidgetSnapshotSync\(/);
   assert.doesNotMatch(home, /upcoming: widgetUpcomingInput\(payments\)/);
+  assert.doesNotMatch(home, /requestWidgetSnapshotSync\(/);
 });
 
 // ── Pure preview rules mirror the native widgets ───────────────────────────
@@ -158,7 +162,7 @@ const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(no
 const strings = (node) => !node ? [] : typeof node === 'string' ? [node] : typeof node !== 'object' ? []
   : Array.isArray(node) ? node.flatMap(strings) : strings(node.props?.children);
 
-async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise } = {}) {
+async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise, amountsHidden = false } = {}) {
   const slots = [], effects = [], events = [];
   let cursor = 0;
   const slot = (create) => slots[cursor++] ?? (slots[cursor - 1] = create());
@@ -170,23 +174,30 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
   };
   const jsx = (type, props) => typeof type === 'function' ? type(props ?? {}) : ({ type, props: props ?? {} });
   const runtime = { jsx, jsxs: jsx, Fragment: 'Fragment' };
-  const native = { Platform: { OS: platform }, StyleSheet: { create: (x) => x, hairlineWidth: 1 }, View: 'View' };
+  const native = { Platform: { OS: platform }, StyleSheet: { create: (x) => x, hairlineWidth: 1, absoluteFill: {} }, View: 'View',
+    AppState: { addEventListener: () => ({ remove() {} }) } };
   const snapshots = [];
   const getStateSnapshot = () => state;
   const getStateGeneration = () => 1;
   const ledger = realLedger ? realWidgetLedger() : null;
+  // The app's real logo tile: the previews draw a logo exactly as a row does.
+  const avatar = load(path.join(root, 'src/components/ui/merchant-avatar.tsx'), {
+    react: { ...react, memo: (x) => x }, 'react/jsx-runtime': runtime, 'react-native': native, 'expo-image': { Image: 'Image' },
+    '@/components/ui/monogram-avatar': {}, '@/constants/theme': theme, '@/hooks/use-band': {}, '@/lib/store': {},
+    '@/hooks/use-theme': { useTheme: () => theme.Colors[scheme] }, '@/hooks/use-color-scheme': { useColorScheme: () => scheme },
+    '@/lib/merchant-logo-resolver': {}, '@/lib/verified-logo-identities': real('@/lib/verified-logo-identities'),
+    '@/lib/logo-artwork': { artworkSeen: () => undefined, noteArtwork() {}, applyTogether: (update) => update() },
+  });
   const previews = load(path.join(root, 'src/components/widgets/widget-previews.tsx'), {
     react, 'react/jsx-runtime': runtime, 'react-native': native,
     '@/components/themed-text': { ThemedText: 'Text' }, '@/components/ui/icon': { Icon: 'Icon' },
     '@/constants/theme': theme, '@/lib/widget-preview': preview,
-    'expo-image': { Image: 'Image' }, '@/lib/widget-logo': logoApi,
-    '@/components/ui/merchant-logo-assets': { merchantLogoFor: title => { const id = logoApi.widgetLogoIdFor(title); return id ? { id, source: 1 } : null; } },
+    '@/components/ui/merchant-avatar': avatar,
   });
   const component = load(path.join(root, 'src/app/widgets.tsx'), {
     react, 'react/jsx-runtime': runtime, 'react-native': native,
     'expo-router': { useRouter: () => ({ back: () => events.push(['back']), canGoBack: () => true, replace: (to) => events.push(['replace', to]) }) },
     '@/components/capture/sheet-link-row': { SheetSectionTitle: (p) => jsx('SectionTitle', p) },
-    '@/components/settings-band/band-title': { BandTitle: (p) => jsx('BandTitle', p) },
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/components/ui/band-scaffold': { BandScaffold: (p) => jsx('Scaffold', { ...p, children: [p.bandContent, p.children] }) },
     '@/components/ui/band/e-button': { EButton: 'Button' },
@@ -195,6 +206,9 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
     '@/hooks/use-band': { useBand: (id) => theme.BandPalettes[scheme][id], useBandScheme: () => scheme },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-today': { useResumeClock: () => NOW },
+    '@/lib/i18n': { getLanguage: () => language },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference: () => amountsHidden, amountsHidden: () => amountsHidden },
+    '@/lib/widget-snapshot': real('@/lib/widget-snapshot'),
     '@/lib/format': real('@/lib/format'),
     '@/constants/theme': theme,
     '@/lib/ledger-money': { ledgerMoneySpec: (currency) => ({ currency, exponent: 2 }) },
@@ -222,6 +236,23 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
   return { events, snapshots, flush, find, tree: () => tree, text: (node = tree) => strings(node).join(' '),
     buttons: () => walk(tree).filter((node) => node.type === 'Button') };
 }
+
+test('the eye masks the in-app widget previews and history without changing the phone widget', async () => {
+  const s = await screen({ realLedger: true, amountsHidden: true });
+  const original = s.snapshots.at(-1);
+  assert.equal(original.hidden, false);
+  assert.equal(original.todayMinor, 24435);
+  const history = walk(s.tree()).find(node => node.type === 'WidgetHistory').props.snapshot;
+  assert.equal(history.hidden, true);
+  assert.equal(history.todayMinor, null);
+  assert.ok(history.last7Minor.every(value => value === null));
+  assert.ok(history.bills.every(bill => bill.amountMinor === null));
+  for (const id of ['today', 'upcoming', 'spending']) {
+    const widget = s.find('widgets-preview-' + id);
+    assert.ok(widget);
+    assert.doesNotMatch(s.text(widget), /244\.35|AED\s*\d/);
+  }
+});
 
 test('previews draw the snapshot’s own figures in the widgets’ bands', async () => {
   const s = await screen({ realLedger: true });
@@ -304,7 +335,7 @@ test('Android: an unsupported launcher gets the manual steps and no button; a re
 test('Arabic screen reads Arabic', async () => {
   const s = await screen({ language: 'ar', platform: 'android', pinnable: false });
   assert.match(s.text(s.find('widgets-how-to')), /الشاشة الرئيسية/);
-  assert.equal(s.find('widgets-title')?.props.title, 'الأدوات');
+  assert.equal(walk(s.tree()).find((n) => n.type === 'Scaffold')?.props.nav.title, 'الأدوات');
 });
 
 // ── Native bridge ──────────────────────────────────────────────────────────
@@ -418,7 +449,7 @@ test('the Widgets route exists and both entry points reach it', () => {
   assert.ok(fs.existsSync(path.join(root, 'src/app/widgets.tsx')));
   assert.match(read('src/app/widgets.tsx'), /export default function WidgetsScreen/);
   const settings = read('src/app/settings.tsx');
-  assert.match(settings, /Platform\.OS !== 'web' && linkRow\(\s*widgetWords\.settingsTitle,[\s\S]{0,160}router\.push\('\/widgets'\),\s*\{ icon: 'home', testID: 'settings-widgets' \}/);
+  assert.match(settings, /Platform\.OS !== 'web' && linkRow\(\s*widgetWords\.settingsTitle,[\s\S]{0,160}router\.push\('\/widgets'\),\s*\{ icon: 'home', testID: 'settings-widgets', last: true \}/);
   // In the personalisation group, beside Customize Home.
   const preferences = settings.slice(settings.indexOf("t('settingsPreferencesHeader')"), settings.indexOf('settings-region'));
   assert.ok(preferences.includes('widgetWords.settingsTitle'));
@@ -464,19 +495,63 @@ test('the small Today widget labels its seven bars with the exact complete seven
   // The bars are never alone: the labelled exact total sits right under them.
   assert.match(source, /words\.widgetLast7Total[\s\S]{0,400}<WeekBars snapshot=\{snapshot\}[\s\S]{0,400}\{weekShown\}/);
   assert.deepEqual(preview.widgetWeekShares(snapshot).map((v) => Math.round(v * 7)), [1, 2, 3, 4, 5, 6, 7]);
-  assert.match(source, /Image source=\{row\.logo\.source\}/);
+  assert.doesNotMatch(source, /expo-image|merchantLogoFor/);
 });
 
 
-test('subscription preview logos match native allowlisted snapshot identities with old-snapshot fallback', async () => {
-  const bill = { title: 'Netflix', amountMinor: 3900, estimated: true, dueISO: '2026-09-27' };
-  const withLogo = await screen({ snapshotOverride: { bills: [{ ...bill, logoId: 'netflix' }] } });
-  assert.equal(walk(withLogo.find('widgets-preview-upcoming')).filter(n => n.type === 'Image').length, 1);
-  for (const logoId of [undefined, 'unknown', '../netflix']) {
-    const withoutLogo = await screen({ snapshotOverride: { bills: [{ ...bill, logoId }] } });
-    assert.equal(walk(withoutLogo.find('widgets-preview-upcoming')).filter(n => n.type === 'Image').length, 0);
-    assert.ok(withoutLogo.text(withoutLogo.find('widgets-preview-upcoming')).includes('Netflix'));
+const LOGO = 'https://cdn.brandfetch.io/domain/netflix.com/w/192/h/192/fallback/404?c=fixture';
+const SITE_ICON = 'https://t3.gstatic.com/faviconV2?client=SOCIAL&url=https%3A%2F%2Fnetflix.com&size=128';
+const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+
+test('Coming up previews the logo at the address the snapshot carries, in the app\u2019s own tile', async () => {
+  const bills = [
+    { title: 'Netflix', amountMinor: 3900, estimated: true, dueISO: '2026-09-27', logoUrl: LOGO, logoFallbackUrl: SITE_ICON },
+    { title: 'Rent', amountMinor: 450000, estimated: false, dueISO: '2026-09-28' },
+  ];
+  for (const scheme of ['light', 'dark']) {
+    const s = await screen({ scheme, snapshotOverride: { bills } });
+    const upcoming = () => s.find('widgets-preview-upcoming');
+    const images = () => walk(upcoming()).filter((n) => n.type === 'Image');
+    const letters = () => walk(upcoming()).filter((n) => n.type === 'Text' && /^[A-Z]$/.test(strings(n).join(''))).map((n) => strings(n).join(''));
+    const spoken = upcoming().props.accessibilityLabel;
+    assert.equal(images().length, 1, 'only the bill with an address asks for one');
+    assert.equal(images()[0].props.source.uri, LOGO, 'the widget\u2019s own address, unchanged');
+    assert.equal(images()[0].props.source.headers.Referer, real('@/lib/verified-logo-identities').brandfetchRequestHeaders().Referer);
+    assert.deepEqual(letters(), ['R'], 'no letter to swap: it comes only if the picture takes longer than a moment');
+    images()[0].props.onLoad({ source: { width: 192, height: 192 } }); await s.flush();
+    assert.deepEqual(letters(), ['R'], 'the logo stands alone; a bill without one keeps its letter');
+    const tile = walk(upcoming()).find((n) => /^merchant-logo-/.test(n.props?.testID ?? ''));
+    assert.deepEqual([flat(tile.props.style).width, flat(tile.props.style).height, flat(tile.props.style).borderRadius], [28, 28, 8], 'the letter tile\u2019s own size and corner');
+    assert.equal(flat(tile.props.style).backgroundColor, undefined, 'no ground behind the artwork');
+    assert.equal(flat(tile.props.style).borderColor, scheme === 'dark' ? theme.Colors.dark.cardBorder : undefined, 'a hairline edge in dark only, as on every logo tile');
+    assert.equal(upcoming().props.accessibilityLabel, spoken, 'the logo is decoration: the preview says the same words');
   }
+});
+
+test('a preview logo that can\u2019t load tries the site icon, then keeps the letter', async () => {
+  const s = await screen({ snapshotOverride: { bills: [{ title: 'Netflix', amountMinor: 3900, estimated: true, dueISO: '2026-09-27', logoUrl: LOGO, logoFallbackUrl: SITE_ICON }] } });
+  const images = () => walk(s.find('widgets-preview-upcoming')).filter((n) => n.type === 'Image');
+  images()[0].props.onError(); await s.flush();
+  assert.equal(images()[0].props.source.uri, SITE_ICON);
+  images()[0].props.onLoad({ source: { width: 16, height: 16 } }); await s.flush();
+  assert.equal(images().length, 0, 'a favicon too small to be sharp is refused');
+  assert.match(s.text(s.find('widgets-preview-upcoming')), /\bN\b/);
+});
+
+test('a snapshot without addresses, or with an old build\u2019s artwork id, previews letters', async () => {
+  const bill = { title: 'Netflix', amountMinor: 3900, estimated: true, dueISO: '2026-09-27' };
+  for (const extra of [{}, { logoId: 'netflix' }, { logoId: '../netflix' }]) {
+    const s = await screen({ snapshotOverride: { bills: [{ ...bill, ...extra }] } });
+    assert.equal(walk(s.find('widgets-preview-upcoming')).filter((n) => n.type === 'Image').length, 0);
+    assert.match(s.text(s.find('widgets-preview-upcoming')), /\bN\b[\s\S]*Netflix/);
+  }
+});
+
+test('the real ledger\u2019s snapshot previews the logo Bills would show', async () => {
+  const s = await screen({ realLedger: true });
+  const [image] = walk(s.find('widgets-preview-upcoming')).filter((n) => n.type === 'Image');
+  assert.equal(image.props.source.uri, s.snapshots.at(-1).bills[0].logoUrl);
+  assert.match(image.props.source.uri, /^https:\/\/is1-ssl\.mzstatic\.com\//, 'DEWA is reviewed to use its own app icon');
 });
 
 test('Android pin waits for the complete widget snapshot write before opening the launcher', async () => {

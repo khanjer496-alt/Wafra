@@ -1,0 +1,16 @@
+# A company was given leave to take money every month: nothing has been paid yet.
+0|SA|SAR|sms|AlRajhiBank|||تم تسجيل تفويض خصم مباشر لصالح شركة الكهرباء بحد 450 ريال
+0|SA|SAR|sms|SNB|||تم تفعيل أمر مستديم بمبلغ 450 ريال شهريا إلى محمد علي
+0|EG|EGP|sms|NBE|||تم تفويض شركة الكهرباء بخصم 450 جنيه من حسابكم شهريا
+0|MA|MAD|sms|CIH|||Vous avez autorisé Lydec à prélever 450,00 DH sur votre compte
+0|AE|AED|sms|ENBD|||You have authorised DEWA to debit AED 450.00 from your account every month
+0|AE|AED|sms|ENBD|||A Direct Debit mandate for AED 450.00 in favour of DU has been registered
+0|DE|EUR|push|ING|||[SEPA] Sie haben Vodafone ermächtigt, 45,60 € von Ihrem Konto einzuziehen
+0|ES|EUR|push|BBVA|||[Domiciliación] Has autorizado a Endesa a cargar 45,60 € en tu cuenta
+0|IT|EUR|push|Intesa|||[SDD] Hai autorizzato Enel ad addebitare 45,60 € sul tuo conto
+0|NL|EUR|push|ING|||[Incasso] Je hebt Ziggo gemachtigd om € 45,60 af te schrijven
+0|PL|PLN|push|PKO|||[Polecenie zapłaty] Upoważniono Orange do pobrania 45,60 zł z konta
+0|BR|BRL|push|Itaú|||[Débito automático] Você autorizou a CLARO a debitar R$ 45,60 da sua conta
+0|TR|TRY|sms|AKBANK|||Turkcell'e 456,00 TL otomatik odeme talimati verdiniz
+0|IN|INR|sms|SBI|||You have authorised LIC to debit Rs.4560.00 from A/c X1234 every month
+0|GB|GBP|sms|Lloyds|||You've authorised Netflix to take £10.99 from your account each month

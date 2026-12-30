@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -12,20 +13,22 @@ import { statTileColors } from '@/components/ui/band/stat-tile';
 import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { SectionHeader } from '@/components/ui/section-header';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
 
 import { detailsWords } from '@/lib/details-copy';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED, shortDate } from '@/lib/format';
-import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
+import { shortDate } from '@/lib/format';
+import { originalMoneyOf } from '@/lib/fx';
 import { fxRowSource, summarizeForeignActivity, type CurrencyActivity } from '@/lib/fx-summary';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { ledgerStateHasMoney } from '@/lib/ledger-money';
 import { ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { alignEnd, t, tf } from '@/lib/i18n';
 
 import { inPeriod, periodLabel } from '@/lib/period';
@@ -50,6 +53,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
   group: CurrencyActivity; percent: number; selected: boolean; onPress: (currency: string) => void;
   palette: BandPalette; language: 'en' | 'ar';
 }) {
+  const { formatOriginalCurrency, say } = useMoneyFormat();
   const d = detailsWords(language);
   const words = spendingDetailsCopy(language);
   const colors = statTileColors(palette, 'band');
@@ -58,9 +62,9 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
   const original = formatOriginalCurrency(group.originalMinor, group.currency, language, group.originalExponent);
   const payments = d.payments(group.count);
   return <Pressable testID={`currency-tile-${group.currency}`} accessibilityRole="button" accessibilityState={{ selected }}
-    accessibilityLabel={words.tileSpoken(group.currency, original, formatAED(group.localFils, { decimals: true }), percent, payments)}
+    accessibilityLabel={words.tileSpoken(group.currency, say.formatOriginalCurrency(group.originalMinor, group.currency, language, group.originalExponent), say.formatAED(group.localFils, { decimals: true }), percent, payments)}
     onPress={() => onPress(group.currency)}
-    style={({ pressed }) => [styles.tile, { backgroundColor: selected ? palette.selected : colors.bg, opacity: pressed ? 0.85 : 1 }]}>
+    style={({ pressed }) => [styles.tile, { backgroundColor: selected ? palette.selected : colors.bg, opacity: pressed ? 0.7 : 1 }]}>
     <ThemedText style={[styles.tileCode, { color: fg }]}>{group.currency}</ThemedText>
     <ThemedText type="smallBold" tabular style={{ color: fg }}>{original}</ThemedText>
     <ThemedText type="meta" style={{ color: fg2 }}>{words.tileMeta(percent, payments)}</ThemedText>
@@ -76,6 +80,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
  * figure and the currencies move onto the sheet as rows and scroll with it.
  */
 export default function CurrencyScreen() {
+  const { formatOriginalCurrency, formatAED, say } = useMoneyFormat();
   const { categoryLabel, getCategory } = useCategoryCatalog();
   const band = useBand('spending');
   const language = useLanguage();
@@ -156,7 +161,7 @@ export default function CurrencyScreen() {
         testID={`currency-row-${group.currency}`}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        accessibilityLabel={`${group.currency}. ${formatAED(group.localFils, { decimals: true })}. ${percent}%. ${meta}`}
+        accessibilityLabel={`${group.currency}. ${say.formatAED(group.localFils, { decimals: true })}. ${percent}%. ${d.currency.meta(say.formatOriginalCurrency(group.originalMinor, group.currency, lang, group.originalExponent), group.count)}`}
         onPress={() => toggleCurrency(group.currency)}
         android_ripple={{ color: band.card }}
         style={({ pressed }) => [
@@ -185,7 +190,8 @@ export default function CurrencyScreen() {
         </ThemedText>
       </Pressable>
     );
-  }, [d, lang, selectedCurrency, summary.totalLocalFils, band, toggleCurrency]);
+  }, [d, lang, selectedCurrency, summary.totalLocalFils, band, toggleCurrency,
+    formatAED, formatOriginalCurrency, say]);
 
   const renderTransaction = useCallback(({ item, index }: { item: Transaction; index: number }) => {
     const account = accountById.get(item.accountId);
@@ -204,8 +210,8 @@ export default function CurrencyScreen() {
       <Pressable
         accessibilityRole="button"
         testID="currency-transaction-row"
-        accessibilityLabel={[item.title, category, shortDate(item.date), accountCaption, original, rate, local]
-          .filter(Boolean).join(', ')}
+        accessibilityLabel={spokenAmounts([item.title, category, shortDate(item.date), accountCaption, original, rate, local]
+          .filter(Boolean).join(', '))}
         onPress={() => setEntry(item)}
         android_ripple={{ color: band.card }}
         style={({ pressed }) => [
@@ -214,7 +220,7 @@ export default function CurrencyScreen() {
           pressed ? { backgroundColor: band.card } : undefined,
           largeText && styles.transactionRowLarge,
         ]}>
-        <MerchantAvatar title={item.title} category={item.category} size={40} />
+        <MerchantAvatar title={item.title} category={item.category} lookup={merchantLogoScope(item)} size={40} />
         <View style={styles.transactionCopy}>
           <ThemedText type="smallBold" style={{ color: band.text }}>{item.title}</ThemedText>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>{rate}</ThemedText>
@@ -231,7 +237,7 @@ export default function CurrencyScreen() {
         </View>
       </Pressable>
     );
-  }, [accountById, lang, largeText, band, words, categoryLabel, getCategory]);
+  }, [accountById, lang, largeText, band, words, categoryLabel, getCategory, formatAED, formatOriginalCurrency]);
 
   const figure = (colors?: { color: string; secondaryColor: string }) => <BandFigure testID="currency-total"
     palette={band} label={`${t('foreignConvertedTotal', language)} · ${periodLabel(period)}`}
@@ -291,16 +297,7 @@ export default function CurrencyScreen() {
               </Pressable>
             ) : null}
             {showSearch ? (
-              <TextField
-                label={t('searchForeignSpending', language)}
-                value={query}
-                onChangeText={setQuery}
-                inputMode="search"
-                returnKeyType="search"
-                placeholder={t('searchForeignSpending', language)}
-                autoCorrect={false}
-                leading={<Icon name="search" size={17} color={band.textSecondary} />}
-              />
+              <SearchField palette={band} label={t('searchForeignSpending', language)} value={query} onChangeText={setQuery} />
             ) : null}
           </View>
         </>
@@ -326,7 +323,7 @@ export default function CurrencyScreen() {
         disabled={ledgerLocked}
         onPress={() => setCurrencySheetOpen(true)}
         style={({ pressed }) => [styles.ledgerRow, { borderColor: band.rule, backgroundColor: band.card },
-          pressed && !ledgerLocked ? { opacity: 0.8 } : undefined]}>
+          pressed && !ledgerLocked ? { opacity: 0.7 } : undefined]}>
         <View style={styles.ledgerCopy}>
           <ThemedText type="smallBold" style={{ color: band.text }}>{d.currency.ledgerTitle}</ThemedText>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>

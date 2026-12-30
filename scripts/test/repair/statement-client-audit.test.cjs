@@ -67,11 +67,11 @@ test('web-picked statement uploads its actual browser File without native filesy
  }
 
 });
-function finishHarness(results) {
+function finishHarness(results, { fromSetup = false } = {}) {
  const ts = require('typescript'), vm = require('node:vm');
  const source = fs.readFileSync(path.join(root, 'src/components/supplement-imports.tsx'), 'utf8');
  const body = source.slice(source.indexOf('  const finishQueuedImport = useCallback('), source.indexOf('\n  useEffect(() => {', source.indexOf('  const finishQueuedImport = useCallback(')));
- let generation = 1, summary = null; const events = [];
+ let generation = 1, summary = null; const events = []; const usageCounted = [];
  const context = { useCallback: f => f, getStateGeneration: () => generation, aliveRef: {current:true},
   queuedRetryNeededRef:{current:false},queuedRetryContextRef:{current:null},
   setStatus: v => events.push(['status',v]),setError: v=>events.push(['error',v]),
@@ -81,6 +81,11 @@ function finishHarness(results) {
   ensureDurable:async()=>events.push(['durable']),batchSummary:ctx=> {events.push(['batch',ctx]);return 'complete';},
   committed:()=>events.push(['committed']),failed:()=>events.push(['failed']),syncFailureReason:()=> 'failed',
   alreadyInWafra: load(path.join(root, 'src/lib/statement-batch.ts')).alreadyInWafra,
+  // The OS rating prompt's "this import added rows" mark (store-review.test.cjs).
+  fromSetup, importAddedRowsRef: { current: false },
+  // Anonymous usage counts (usage-counts.ts): the files each durable filing counts.
+  preview: undefined, usageCounted, statementsUsage: files => (files.length ? { files: files.map(f => ({ ...f })) } : null),
+  recordUsageCounts: delta => usageCounted.push(...delta.files),
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.finish = finishQueuedImport;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText, context);
  return {context,events,get summary(){return summary},finish:context.finish,replace(){generation++}};
@@ -95,6 +100,35 @@ test('component completion records ranges only after a completed queue and durab
  assert.equal(h.summary.added,3);assert.equal(h.summary.skipped,1);
  assert.equal(h.events.find(e=>e[0]==='batch')[1].rejected,1);
  assert.deepEqual(h.events.filter(e=>['coverage','durable','committed'].includes(e[0])).map(e=>e[0]),['coverage','durable','committed']);
+});
+test('statement files are counted once, when a retry files the batch their first filing could not', async () => {
+ const h=finishHarness([{complete:false,reason:'review',imported:2,review:1},{complete:true,imported:1,review:0},{complete:true,imported:1,review:0}]);
+ const read=[{name:'march.pdf',rows:3}];
+ assert.equal(await h.finish(1,3,0,1,0,[coverage],1,0,0,false,0,read),false);
+ assert.equal(JSON.stringify(h.context.usageCounted),'[]');
+ const c=h.context.queuedRetryContextRef.current;
+ assert.equal(JSON.stringify(c.readFiles),JSON.stringify(read));
+ assert.equal(await h.finish(c.files,c.accepted,c.rejected,c.pages,c.alreadyProcessed,c.ranges,c.generation,c.reportedImported,
+  c.totalRejected,true,c.reportedOther??0,c.readFiles??[]),true);
+ assert.equal(JSON.stringify(h.context.usageCounted),JSON.stringify(read));
+ assert.equal(h.context.queuedRetryContextRef.current,null);
+ // A later batch on its own carries only its own files.
+ assert.equal(await h.finish(1,1,0,1,0,[coverage],1,0,0,false,0,[{name:'april.csv',rows:1}]),true);
+ assert.equal(JSON.stringify(h.context.usageCounted),JSON.stringify([...read,{name:'april.csv',rows:1}]));
+});
+test('only a completed import that added rows, outside first-run setup, marks a rating moment', async () => {
+ const added=finishHarness([{complete:true,imported:2,review:0}]);
+ assert.equal(await added.finish(1,2,0,1,0,[coverage],1),true);
+ assert.equal(added.context.importAddedRowsRef.current,true);
+ const pending=finishHarness([{complete:false,reason:'review',imported:2,review:0}]);
+ assert.equal(await pending.finish(1,2,0,1,0,[coverage],1),false);
+ assert.equal(pending.context.importAddedRowsRef.current,false,'filing not finished, an error is showing');
+ const nothing=finishHarness([{complete:true,imported:0,review:2}]);
+ assert.equal(await nothing.finish(1,2,0,1,0,[coverage],1),true);
+ assert.equal(nothing.context.importAddedRowsRef.current,false,'nothing added (all to Review)');
+ const setup=finishHarness([{complete:true,imported:2,review:0}],{fromSetup:true});
+ assert.equal(await setup.finish(1,2,0,1,0,[coverage],1),true);
+ assert.equal(setup.context.importAddedRowsRef.current,false,'first-run setup');
 });
 test('component completion never attaches old coverage after ledger replacement', async () => {
  const h=finishHarness([{complete:true,imported:2,review:0}]);h.replace();
@@ -135,6 +169,13 @@ test('already-in-Wafra is not claimed while filing is still pending, and survive
  // 41 read = 35 added + 2 for review + 4 already there; the 3 unreadable rows are separate.
  assert.equal(h.summary.added,35);assert.equal(h.summary.review,2);assert.equal(h.summary.already,4);assert.equal(h.summary.skipped,3);
 });
+test('a file sent again after its question adds its already-in-Wafra rows to those of its batch', async () => {
+ const h=finishHarness([{complete:true,imported:2,review:0},{complete:true,imported:1,review:0}]);
+ await h.finish(1,3,0,1,0,[coverage],1);
+ assert.equal(h.summary.already,1);
+ await h.finish(1,4,0,1,0,[{...coverage,sourceKey:'second'}],1);
+ assert.equal(h.summary.added,3);assert.equal(h.summary.already,4);
+});
 test('the already-in-Wafra count never goes negative and leaves out new dues and bills', () => {
  const {alreadyInWafra}=load(path.join(root,'src/lib/statement-batch.ts'));
  assert.equal(alreadyInWafra(41,40,0),1);
@@ -150,7 +191,7 @@ test('protected retry checks current privacy before uploading bytes and current 
  const ts=require('typescript'),vm=require('node:vm');
  const source=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  const body=source.slice(source.indexOf('  const retryProtectedPdf ='),source.indexOf('  const cancelProtectedPdf ='));
- let privateMode=true; const uploads=[];
+ let privateMode=true; const uploads=[]; const filings=[];
  const pending={asset:{uri:'file:///locked.pdf',name:'locked.pdf'},file:{exists:true,delete(){}}};
  const currentMoney={currency:'USD',exponent:2};
  const ctx={cfg:{},capabilities:{},pendingPdf:pending,pdfPassword:'test-only',busy:null,
@@ -158,13 +199,15 @@ test('protected retry checks current privacy before uploading bytes and current 
   getStateSnapshot:()=>({hydrated:true,privateMode,ledgerMoney:currentMoney}),getStateGeneration:()=>1,
   aliveRef:{current:true},dateOrder:null,newStatementRange:()=>null,inFlightPickerUris:new Set(),setBusy(){},setError(){},setPdfPassword(){},
   uploadPdfStatement:async(...args)=>{uploads.push(args);return {acceptedRows:1,rejectedRows:0,pages:1,alreadyProcessed:false}},
-  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async()=>true,setPendingPdfs(){},
+  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async(...args)=>{filings.push(args);return true},setPendingPdfs(){},
   setCurrencySheetVisible(){},copy:{fileLocked:'locked'},failed(){},CloudImportError:contract.CloudImportError,errorText:()=>'',
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.retry = retryProtectedPdf;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
  await ctx.retry();assert.equal(uploads.length,0);
  privateMode=false;await ctx.retry();assert.equal(uploads.length,1);assert.equal(uploads[0][3],currentMoney);
  assert.equal(ctx.inFlightPickerUris.size,0);
+ // Anonymous usage counts: the unlocked file travels with its filing, which counts it once filed.
+ assert.equal(filings.length,1);assert.equal(JSON.stringify(filings[0].at(-1)),JSON.stringify([{name:'locked.pdf',rows:1}]));
 });
 test('a queue-full upload still drains accepted rows even when no file returned success', async () => {
  const ts=require('typescript'),vm=require('node:vm');
@@ -180,7 +223,7 @@ test('a queue-full upload still drains accepted rows even when no file returned 
   Platform:{OS:'web'},File:class{},inFlightPickerUris:new Set(),nextUploadDelay:()=>0,
   uploadCsvStatement:async()=>{throw new contract.CloudImportError('queue_full',429)},
   uploadPdfStatement:async()=>{throw Error('wrong type')},syncQueued:async()=>{drains++;return{imported:2,review:1,complete:true}},
-  finishQueuedImport:async()=>{finishes++},rememberCoverage:async()=>{throw Error('failed file has no range')},
+  finishQueuedImport:async()=>{finishes++},rememberCoverage:async()=>{throw Error('failed file has no range')},needsDateOrder:flow().needsDateOrder,
   CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked'},interpolate:s=>s,
   errorText:()=> 'queue full',failed:noop,sleep:async()=>{},RATE_LIMIT_RETRY_MS:1,
   stopRequestedRef:{current:false},stopWakeRef:{current:null},setStopping:noop,setPacing:noop,BatchStopped:class extends Error{},
@@ -194,12 +237,12 @@ function rereadHarness(responses, transactions = [], queued = []) {
  const ts=require('typescript'),vm=require('node:vm');
  const source=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  const body=source.slice(source.indexOf('  const recoverQueuedRows ='),source.indexOf('  /** What one successfully uploaded file')) + source.slice(source.indexOf('  const pickAndUpload ='),source.indexOf('  /** One tap:'));
- const calls=[]; const results=[]; const money={currency:'AED',exponent:2}; const noop=()=>{};
+ const calls=[]; const results=[]; const questions=[]; const money={currency:'AED',exponent:2}; const noop=()=>{};
  const ctx={useCallback:f=>f,queuedRetryNeededRef:{current:false},pendingPdfs:[],state:{ledgerMoney:money},
   getStateSnapshot:()=>({hydrated:true,privateMode:false,ledgerMoney:money,transactions}),
   getStateGeneration:()=>1,aliveRef:{current:true},queuedRetryContextRef:{current:null},dateOrder:null,
   setCurrencySheetVisible:noop,setError:noop,setStatus:noop,setFileResults:v=>results.push(...v),setSummary:noop,
-  setFilesOpen:noop,setBusy:noop,setLiveFiles:noop,setProgress:noop,setPendingPdfs:noop,setPdfPassword:noop,
+  setFilesOpen:noop,setBusy:noop,setLiveFiles:noop,setProgress:noop,setPendingPdfs:v=>questions.push(...v),setPdfPassword:noop,
   DocumentPicker:{getDocumentAsync:async()=>({canceled:false,assets:[{uri:'blob:fixture',name:'a.csv',mimeType:'text/csv'}]})},
   Platform:{OS:'web'},File:class{},inFlightPickerUris:new Set(),nextUploadDelay:()=>0,
   uploadCsvStatement:async(...args)=>{calls.push(args[5]);const next=responses.shift();if(next instanceof Error||next instanceof contract.CloudImportError)throw next;return next;},
@@ -207,14 +250,14 @@ function rereadHarness(responses, transactions = [], queued = []) {
   // Filing the relay queue lands its rows in the ledger.
   syncQueued:async()=>{const n=queued.length;transactions.push(...queued.splice(0));return {imported:n,review:0,complete:true};},
   finishQueuedImport:async()=>{},rememberCoverage:async()=>{},newStatementRange:flow().newStatementRange,
-  holdsStatementRows:flow().holdsStatementRows,fileImportedDetail:()=> 'ok',
-  CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked'},interpolate:s=>s,
+  holdsStatementRows:flow().holdsStatementRows,needsDateOrder:flow().needsDateOrder,fileImportedDetail:()=> 'ok',
+  CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked',fileDates:'dates'},interpolate:s=>s,
   errorText:(e)=>e.code,failed:noop,sleep:async()=>{},RATE_LIMIT_RETRY_MS:1,
   stopRequestedRef:{current:false},stopWakeRef:{current:null},setStopping:noop,setPacing:noop,BatchStopped:class extends Error{},
   statementBatches:{running:0,copies:new Set()},setSending:noop,
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.pick = pickAndUpload;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
- return {pick:()=>ctx.pick({}, {pdf:{accepts:['application/pdf']},csv:{accepts:['text/csv']}}),calls,results};
+ return {pick:()=>ctx.pick({}, {pdf:{accepts:['application/pdf']},csv:{accepts:['text/csv']}}),calls,results,questions};
 }
 const ok202 = (id, alreadyProcessed=false) => ({acceptedRows:2,rejectedRows:0,totalRows:2,alreadyProcessed,statementImportId:id,coverage:null});
 test('a file already processed for an empty ledger (reinstall, erase, older backup) is read again, not left as a dead end', async () => {
@@ -233,11 +276,13 @@ test('a different-settings refusal about rows this phone does not hold is read a
  await h.pick();
  assert.deepEqual(h.calls,[false,true], JSON.stringify(h.results));
 });
-test('a different-settings refusal about rows this phone holds names the earlier order instead', async () => {
+test('a different-settings refusal about rows this phone holds asks for the order, naming the earlier one', async () => {
  const conflict=new contract.CloudImportError('statement_options_conflict',409,{statementImportId:'a'.repeat(32),previousDateOrder:'month-first'});
  const h=rereadHarness([conflict],[{statementOccurrences:[{importId:'a'.repeat(32),rowIndex:3}]}]);
  await h.pick();
  assert.deepEqual(h.calls,[false]);
+ assert.deepEqual(h.results.map(r=>[r.name,r.ok,r.detail]),[['a.csv',false,'dates']]);
+ assert.deepEqual(h.questions.map(q=>[q.asset.name,q.open,q.dates]),[['a.csv',true,'statement_options_conflict']]);
  assert.equal(contract.pdfImportError(409,{error:'statement_options_conflict',statementImportId:'a'.repeat(32),previousDateOrder:'month-first'}).detail.previousDateOrder,'month-first');
  const screen=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  assert.match(screen,/interpolate\(copy\.errOptionsConflictOrder, \{ order: order === 'day-first' \? copy\.dateDayFirst : copy\.dateMonthFirst \}\)/);
@@ -253,6 +298,7 @@ test('a parser-change refusal about rows this phone holds says so, and is not re
  const h=rereadHarness([conflict],[{statementImportId:'a'.repeat(32)}]);
  await h.pick();
  assert.deepEqual(h.calls,[false]);
+ assert.deepEqual(h.questions,[],'no order of the dates would change it, so none is asked for');
  assert.equal(contract.pdfImportError(409,{error:'statement_options_conflict',statementImportId:'a'.repeat(32),reason:'parser'}).detail.reason,'parser');
  const screen=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  assert.match(screen,/value\.detail\?\.reason === 'parser'\) return copy\.errParserRead/);
@@ -309,5 +355,5 @@ test('statement screen errors say what happened: pairing failures, unusable pass
  assert.match(screen, /value\.code === 'pdf_password_incorrect' \|\| value\.code === 'pdf_password_required'\) return copy\.passwordWrong/);
  // The relay's statement budget is hourly; the copy must not promise a minute.
  assert.doesNotMatch(copy, /Wait a minute|انتظر دقيقة/);
- assert.match(screen, /returnKeyType="go"[\s\S]{0,120}onSubmitEditing=\{\(\) => \{ if \(pdfPassword && busy === null\) void retryProtectedPdf\(\); \}\}/);
+ assert.match(screen, /returnKeyType="go"[\s\S]{0,120}onSubmitEditing=\{\(\) => \{ if \(pdfPassword && passwordReady && busy === null\) void retryProtectedPdf\(\); \}\}/);
 });

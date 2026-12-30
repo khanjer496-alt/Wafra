@@ -1,7 +1,9 @@
 import { inspectAlertDraft, type AlertDraft, type CurrencyAliasMap, type MoneyCandidate, type SourceSpan } from '@/lib/alert-draft';
 import { alertMarketPack } from '@/lib/alert-market-packs';
+import { hasSplitMoneyDigits } from '@/lib/bank-amount-tokens';
 import { CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency-metadata';
 import { extractUniversalFields } from '@/lib/universal-fields';
+import { isUnqualifiedCardCredit, isCompletedCardRepaymentPrincipal } from '@/lib/principal-posting-guards';
 import {
   missingUniversalField,
   type UniversalField,
@@ -22,6 +24,11 @@ export interface UniversalMoneyExtraction {
   creditLimit: UniversalField<UniversalMoney>;
   /** Full owning clause, including posting language. Exact money spans live on fields. */
   transactionSpan: SourceSpan | null;
+  /**
+   * The sign printed on the principal itself ("-59,99 €", "+£19.99"): a
+   * ledger line's own direction. The amount keeps its exact signed value.
+   */
+  signedDirection: 'debit' | 'credit' | null;
 }
 
 // Literal source units, not aliases inferred from the person's ledger locale.
@@ -38,6 +45,23 @@ const sourceCurrencyAliases = (context: UniversalParseContext): CurrencyAliasMap
     ...context.currencyAliases };
 };
 
+/** Exact local money for a held card-credit Review, never posting authority. */
+export function unqualifiedCardCreditCurrencyAliases(
+  source: string,
+  market: 'AE' | 'SA',
+  existing?: CurrencyAliasMap,
+): CurrencyAliasMap | undefined {
+  const units: CurrencyAliasMap = market === 'AE'
+    ? { 'درهم': ['AED'], 'دراهم': ['AED'] } : { 'ريال': ['SAR'] };
+  const currencyAliases = { ...units, ...existing };
+  const draft = inspectAlertDraft(source, { currencyAliases });
+  const credits = draft.candidates.filter(candidate => candidate.currency === (market === 'AE' ? 'AED' : 'SAR') &&
+    candidate.minorUnits !== null && /^[1-9]\d*$/u.test(candidate.minorUnits) &&
+    (isUnqualifiedCardCredit(draft.normalizedText, candidate.span) ||
+      isCompletedCardRepaymentPrincipal(draft.normalizedText, candidate.span)));
+  return credits.length === 1 ? currencyAliases : undefined;
+}
+
 // ASCII \b does not treat accented or Vietnamese letters as word characters, so
 // "crédité" or "débité" never matched a \b(...)\b label. These edges are
 // Latin-script aware yet leave CJK/Hangul neighbours alone (an English word
@@ -51,13 +75,16 @@ const RS = String.raw`[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]*${RB}`;
 // leave a second, stronger-looking "payment" or "amount due" match behind.
 // The real "Avl. Cr.Limit" footer uses its abbreviation's dot as the word
 // separator. Keep bare "CrLimit"/"CreditLimit" outside that observed alias.
+// Keep the available balance separate even when the movement label is
+// unfamiliar. Match complete labels only, including combining marks.
+const LOCAL_BALANCE = String.raw`(?<![\p{L}\p{M}\p{N}_])(?:dost[ęe]pne\s+[śs]rodki|баланс\s+рахунку|залишок|ბალანსი|ნაშთი|այսօրվա\s+մնացորդ|մնացորդ|موجودی|مانده|ব্যালেন্স|অবশিষ্ট|शेष|उपलब्ध\s+शेष|બેલેન્સ|மீதம்|ಬಾಕಿ|សមតុល្យ|baki|disponibelt\s+belopp)(?![\p{L}\p{M}\p{N}_])`;
 const LABEL = new RegExp([
   String.raw`(?<minimum>\bpay\s+min\.|\bmin(?:imum)?(?:\s+|\.\s*)(?:(?:amount|amt|payment)\s+)?due\b|\bminimum\s+payment\b|\bpago\s+mínimo\b|(?<![\p{L}\p{M}\p{N}_])(?:paiement\s+minimum|न्यूनतम\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|الحد\s+(?:الادنى|الأدنى)\s+(?:المستحق|للدفع|للسداد))`,
   String.raw`(?<total>\b(?:statement\s+(?:total|balance|amount)|closing\s+balance|total\s+(?:(?:amount|amt)\s+)?due(?:\s+to\s+avoid\s+fin\.\s+charges)?|total\s+outstanding(?:\s+balance)?|new\s+balance|saldo\s+total\s+del\s+estado)\b|(?<![\p{L}\p{M}\p{N}_])(?:total\s+à\s+payer|कुल\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|(?:اجمالي|إجمالي)\s+(?:المبلغ\s+المستحق|مبلغ\s+الكشف))`,
   String.raw`(?<limit>\b(?:(?:available|avl|avail)\.?\s+(?:credit\s+limit|cr(?:\.?\s+|\.)limit)|(?:available|credit|avl|avail)\.?\s+(?:limit|lmt)|available\s+credit|credit\s+available)\b|${LB}(?:avail\.?\s+credit|kalan\s+limit|kullan[ıi]labilir\s+limit\p{L}*|limite\s+dispon[ií]vel|cupo\s+disponible|cr[eé]dito\s+disponible)${RB}|الحد\s+(?:المتاح|الائتماني))`,
   // Abbreviated and local balance labels ("AvlBal:", "Avlbl Amt:", "Bakiyeniz",
   // "Salio", "잔액", "คงเหลือ", "Số dư"). A balance is never the principal.
-  String.raw`(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额)`,
+  String.raw`(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额|(?<![\p{L}\p{M}\p{N}_])(?:доступно|баланс|остаток|(?:διαθ[έε]σιμο\s+)?υπ[όο]λοιπο|naya\s+balance)(?![\p{L}\p{M}\p{N}_])|${LOCAL_BALANCE})`,
   String.raw`(?<bill>\b(?:bill(?:\s+amount)?\s+(?:due|of)|amount\s+due|payment\s+due|bill\s+amount|bill\s+for|montant\s+à\s+payer|importo\s+da\s+pagare)\b|مبلغ\s+الفاتورة|المبلغ\s+المستحق|देय\s+राशि)`,
   // Wallet receipts print their charges as separate fields ("Transaction cost,
   // Ksh23.00", "Fee charged: GHS 0.85", "Tax was UGX 250"). They are fees, never
@@ -69,7 +96,7 @@ const LABEL = new RegExp([
   // A bare cost/tax word opening a clause is a field name, but it gives way to a
   // movement word that follows its figure ("Tax $300.00 debited").
   String.raw`(?<feeweak>(?=(?:cost|tax|vat|levy|excise))(?<=(?:^|[.;,!?\n:])\s*)(?:cost|tax(?:es)?|vat|levy|excise\s+duty)(?![\p{L}\p{N}]))`,
-  String.raw`(?<transaction>(?=withdraw)(?<=\d\s*[AP]M)withdraw|${LB}(?:virement(?:\s+reçu)?|pix(?:\s+(?:enviado|recebido))?|transaksi|havale|bizum|cargo\s+de|consumo\s+de|na\s+kwot[eę]|lastschrift(?:\s+über)?|payment\s+made\s+for|you\s+have\s+(?:sent|received)|(?:you\s+)?made\s+an?|charge\s+(?:of|made)|transaction(?!\s+(?:id|no|number|ref|reference|date|time|alert)\b)|used\s+for|charged\s+for|withdrew|purchase|purchased|spend|spent|paid|charged|debited|credited|received|sent|withdrawn|withdrawal|cash\s+out|deposited|deposit|refund(?:ed(?=\s+(?:to|into)\s))?|reversal|transfer(?:red)?|payment|amount|amt|amnt|paiement|débité|crédité|remboursement|kartenzahlung|abonnementzahlung|belastet|gutgeschrieben|compra|reembolso|abonado|pagamento|pinbetaling|pasbetaling|kaartbetaling|betaling|txn|deduct(?:ed|ion)|credit\s+of|debit\s+of|withdraw(?:s|ing)?|utilizad[ao]\s+por|realizaste|pagaste|compraste|recibiste|enviaste|retiraste|depositaste|transferiste|pagou|recebeu|enviou|comprou|sacou|usted\s+envi[oó]|te\s+envi[oó]|te\s+transfiri[oó]|te\s+deposit[oó]|se\s+abon(?:aron|[oó])|abon[oó]|retiro|retirada|saque|giro|valor|importe|monto|cargos?|pagos?|devoluci[oó]n|devolu[cç][aã]o|d[eé]bito\s+de|cr[eé]dito\s+de|achat|retrait|d[eé]p[oô]t|pr[eé]l[eè]vement|pr[eé]lev[eé]s?|montant|vous\s+a\s+envoy[eé]|umetuma|umepokea|umelipa|umetoa|umeweka|kimetolewa|kimewekwa|imetumwa|kiasi|malipo|sebesar|jumlah|nominal|membayar|bayar|dibayar(?:kan)?|ditransfer|didebet|didebit|dikredit|dikirim|ditarik|diterima|menerima|mengirim(?:kan)?|tarik\s+tunai)${RB}|${LB}(?:al[ıi][sş]veri[sş]|harcama|g[öo]nderil|gelmi[sş]|yat[ıi]r[ıi]l|tahsil)${RS}|(?<![\p{L}\p{N}])(?:alışveriş(?:iniz)?|ödemeniz|tutarında|مبلغ)(?![\p{L}\p{N}])|شراء|خصم|إيداع|ايداع|تحويل|استرداد|دفع|भुगतान|रिफंड\s+राशि|(?<![\p{L}\p{M}\p{N}_])(?:überweisung|overboeking|acquisto|rimborso|accreditato|cargados?|debitados?|रिफंड)(?![\p{L}\p{M}\p{N}_])|(?:利用)?金額|金额|退回|退款|引き落とされました|扣款|승인|डेबिट|क्रेडिट|支出|收入|消费|消費|支付(?!宝)|付款|转账|轉帳|轉入|转入|薪資|薪资|入账|入帳|簽賬|签账|刷卡|入金|出金|お?引(?:き)?出し|입금|출금|금액|결제|ใช้จ่าย|ถอนเงิน|ฝากเงิน|โอนเงิน|(?<![\p{L}\p{M}\p{N}_])(?:thanh\s+toán|chuyển\s+khoản|rút\s+tiền|nạp\s+tiền)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:जमा|निकासी)(?![\p{L}\p{M}\p{N}_]))`,
+  String.raw`(?<transaction>(?=withdraw)(?<=\d\s*[AP]M)withdraw|${LB}(?:virement(?:\s+reçu)?|pix(?:\s+(?:enviado|recebido))?|transaksi|havale|bizum|cargo\s+de|consumo\s+de|na\s+kwot[eę]|lastschrift(?:\s+über)?|payment\s+made\s+for|you\s+have\s+(?:sent|received)|(?:you\s+)?made\s+an?|charge\s+(?:of|made)|transaction(?!\s+(?:id|no|number|ref|reference|date|time|alert)\b)|used\s+for|charged\s+for|withdrew|purchase|purchased|spend|spent|paid|charged|debited|credited|received|sent|withdrawn|withdrawal|cash\s+out|deposited|deposit|refund(?:ed(?=\s+(?:to|into)\s))?|reversal|transfer(?:red)?|payment|amount|amt|amnt|paiement|débité|crédité|remboursement|kartenzahlung|abonnementzahlung|belastet|gutgeschrieben|compra|reembolso|abonado|pagamento|pinbetaling|pasbetaling|kaartbetaling|betaling|txn|deduct(?:ed|ion)|credit\s+of|debit\s+of|withdraw(?:s|ing)?|utilizad[ao]\s+por|realizaste|pagaste|compraste|recibiste|enviaste|retiraste|depositaste|transferiste|pagou|recebeu|enviou|comprou|sacou|usted\s+envi[oó]|te\s+envi[oó]|te\s+transfiri[oó]|te\s+deposit[oó]|se\s+abon(?:aron|[oó])|abon[oó]|retiro|retirada|saque|giro|valor|importe|monto|cargos?|pagos?|devoluci[oó]n|devolu[cç][aã]o|d[eé]bito\s+de|cr[eé]dito\s+de|achat|retrait|d[eé]p[oô]t|pr[eé]l[eè]vement|pr[eé]lev[eé]s?|montant|vous\s+a\s+envoy[eé]|umetuma|umepokea|umelipa|umetoa|umeweka|kimetolewa|kimewekwa|imetumwa|kiasi|malipo|sebesar|jumlah|nominal|membayar|bayar|dibayar(?:kan)?|ditransfer|didebet|didebit|dikredit|dikirim|ditarik|diterima|menerima|mengirim(?:kan)?|tarik\s+tunai)${RB}|${LB}(?:al[ıi][sş]veri[sş]|harcama|g[öo]nderil|gelmi[sş]|yat[ıi]r[ıi]l|tahsil|[cç]ekil)${RS}|(?<![\p{L}\p{N}])(?:alışveriş(?:iniz)?|ödemeniz|tutarında|مبلغ)(?![\p{L}\p{N}])|شراء|خصم|(?<!\p{L})سحب|إيداع|ايداع|تحويل|استرداد|دفع|भुगतान|रिफंड\s+राशि|(?<![\p{L}\p{M}\p{N}_])(?:überweisung|overboeking|acquisto|rimborso|accreditato|cargados?|debitados?|रिफंड)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:bezahlt|erhalten|gesendet|zahlungseingang|gutschrift|bargeldauszahlung|abhebung|abgebucht|umsatz|zahlung|reçu|envoy[ée]e?|op[ée]ration|recibid[oa]|enviad[oa]|ingreso|recibo|transferencia|n[óo]mina|bonifico|ricevuto|pagato|prelievo|accredito|addebito|inviato|bijschrijving|betaald|ontvangen|geldopname|incasso|afgeschreven|bijgeschreven|overgemaakt|levantamento|recebid[oa]|p[łl]atno[śs][ćc]\p{L}*|przelew\p{L}*|wyp[łl]at\p{L}*|wp[łl]yn\p{L}*|otrzyma[łl]\p{L}*|wys[łl]a[łl]\p{L}*|αγορ[άα]|αν[άα]ληψη|π[ίι]στωση|χρ[έε]ωση|ποσο[ύυ]|πληρωμ[ήη]|покупк\p{L}*|перевод\p{L}*|пополнени\p{L}*|оплат\p{L}*|списани\p{L}*|зачислени\p{L}*|сняти\p{L}*|поступлени\p{L}*|tutar[ıi]nda|maa[sş]\p{L}*|bhej\p{L}*|wus[oo]ol|wasool|ada\s+kar|kartenumsatz|abbuchung|belastung|geldeingang|bargeldbehebung|afschrijving|uznanie|obci[ąa][żz]eni\p{L}*|kwot[aęy]|ποσ[όο]|κατ[άα]θεση)(?![\p{L}\p{M}\p{N}_])|(?:利用)?金額|金额|退回|退款|引き落とされました|扣款|승인|डेबिट|क्रेडिट|支出|收入|消费|消費|支付(?!宝)|付款|转账|轉帳|轉入|转入|薪資|薪资|入账|入帳|簽賬|签账|刷卡|入金|出金|お?引(?:き)?出し|입금|출금|금액|결제|ใช้จ่าย|ถอนเงิน|ฝากเงิน|โอนเงิน|(?<![\p{L}\p{M}\p{N}_])(?:thanh\s+toán|chuyển\s+khoản|rút\s+tiền|nạp\s+tiền)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:जमा|निकासी)(?![\p{L}\p{M}\p{N}_]))`,
 ].join('|'), 'giu');
 
 interface OwnedCandidate {
@@ -94,9 +121,13 @@ const AGGREGATE_PREFIX = /(?:(?<![\p{L}\p{N}_])(?:누적|累计|累計|(?:world)
  */
 const ALERT_THRESHOLD_PREFIX = /\b(?:is|was)\s+(?:greater|more|higher|larger)\s+than\s+(?:the|your)\s*$/iu;
 const ALERT_THRESHOLD_SUFFIX = /^\s*(?:limit\s+)?(?:set\s+)?in\s+your\s+alerts?\s+settings\b/iu;
+// "… exceeded your $0.00 set alert" / "… exceeds the $25.00 alert limit".
+const EXCEEDED_THRESHOLD_PREFIX = /\bexceed(?:ed|s)?\s+(?:the|your)\s*$/iu;
+const EXCEEDED_THRESHOLD_SUFFIX = /^\s*(?:set\s+)?alert(?:\s+(?:limit|amount|threshold|setting))?\b/iu;
 
 function aggregateAmount(prefix: string, suffix: string, label: { role: UniversalMoneyRole; text: string } | undefined): boolean {
   if (ALERT_THRESHOLD_PREFIX.test(prefix) && ALERT_THRESHOLD_SUFFIX.test(suffix)) return true;
+  if (EXCEEDED_THRESHOLD_PREFIX.test(prefix) && EXCEEDED_THRESHOLD_SUFFIX.test(suffix)) return true;
   // An independently labelled purchase/fee in the same clause retains its own
   // authority; period wording must qualify spending, not merely occur nearby.
   if (label && (label.role !== 'transaction' || !/^(?:spend|spent|amount)$/i.test(label.text))) return false;
@@ -116,8 +147,29 @@ const LABEL_ROLES: Record<string, UniversalMoneyRole> = {
 
 type RoleLabel = { role: UniversalMoneyRole; start: number; text: string; weak?: boolean };
 
+/**
+ * Every match of a global pattern, read with RegExp.prototype.exec. Hermes (the Android engine) returns
+ * String.prototype.matchAll results WITHOUT named groups, while exec keeps them; reading `match.groups` from matchAll
+ * silently dropped every money-role label on the device (App QA build F, synthetic N13: "account balance is AED …" read
+ * as an unattributed amount). Empty matches advance like matchAll does (by code point with the u flag).
+ */
+function execAll(pattern: RegExp, text: string): RegExpExecArray[] {
+  if (!pattern.global) throw new Error('execAll needs a global pattern');
+  const found: RegExpExecArray[] = [];
+  pattern.lastIndex = 0;
+  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+    found.push(match);
+    if (match[0] === '') {
+      const code = text.codePointAt(pattern.lastIndex);
+      pattern.lastIndex += pattern.unicode && code !== undefined && code > 0xffff ? 2 : 1;
+    }
+  }
+  pattern.lastIndex = 0;
+  return found;
+}
+
 function labels(text: string, marketLabels: RegExp | null = null): RoleLabel[] {
-  const found: RoleLabel[] = [...text.matchAll(LABEL)].map((match) => {
+  const found: RoleLabel[] = execAll(LABEL, text).map((match) => {
     const group = Object.keys(match.groups ?? {}).find((key) => match.groups?.[key] !== undefined)!;
     return { role: LABEL_ROLES[group], start: match.index!, text: match[0], weak: group === 'feeweak' };
   });
@@ -160,6 +212,8 @@ function separators(text: string): number[] {
   return [...text.matchAll(/[;\n!?。।，、；]|[.,](?=\s|$)/g)]
     .filter((match) => match[0] !== ',' || !listed.some((range) => match.index! > range.start && match.index! < range.end))
     .filter((match) => match[0] !== '.' || !/\b(?:min|avl|avail|cr|dr|amt|bal)$/i.test(text.slice(0, match.index)))
+    // A name's initial ("от Айгерим С. зачислен", "from MARIA P. on") is not a sentence end.
+    .filter((match) => match[0] !== '.' || !/(?:^|[\s(])\p{Lu}$/u.test(text.slice(Math.max(0, match.index - 2), match.index)))
     // "Transaction cost, Ksh23.00": a comma right after a field label is the
     // label's own punctuation, not the end of the field.
     .filter((match) => match[0] !== ',' || !/\b(?:cost|fees?|charges?|balance|bal|amt|amount)$/i.test(text.slice(0, match.index)))
@@ -248,7 +302,9 @@ function ownCandidates(
         const lineStart = Math.max(previousEnd, roleText.lastIndexOf('\n', start - 1) + 1);
         // Printed field layouts put a label alone above its value. Neither a
         // merchant containing BALANCE nor prose after a label grants ownership.
-        if (/\n/.test(tail) && /^[\s:;,.\-]*$/.test(tail) &&
+        // A heading may name its counterparty before the value line ("Refund
+        // from Amazon\n+£19.99"); the name itself is already blanked here.
+        if (/\n/.test(tail) && /^(?:\s+(?:from|to|at)\s+[^\n]*?)?[\s:;,.+\-]*$/iu.test(tail) &&
             /^[\s:;,.\-]*$/.test(roleText.slice(lineStart, start))) {
           prefixStart = lineStart;
           preceding = { ...prior, start: start - lineStart };
@@ -278,13 +334,28 @@ function ownCandidates(
     if (!label && owned.at(-1)?.role === 'transaction' && /^\s*(?:and|plus|,|&)?\s*$/i.test(before)) {
       role = 'transaction';
     }
+    // A minimal wallet push is the whole message "£4.35 at Pret A Manger",
+    // optionally over one short category line ("☕ Coffee"): the figure opens
+    // it and only "at" and a name follow. Any longer text is a different shape.
+    const [ownLine, ...otherLines] = text.slice(candidate.span.end).split('\n');
+    if (!label && index === 0 && /^\s*$/u.test(text.slice(0, candidate.span.start)) &&
+        // A name is capitalised ("at Pret", never "at risk"); a category line opens with its emoji.
+        /^[ \t]+at[ \t]+\p{Lu}[^\n]{0,60}$/u.test(ownLine) && otherLines.filter((line) => line.trim()).length <= 1 &&
+        otherLines.every((line) => !line.trim() ||
+          /^\s*[\p{Extended_Pictographic}\p{S}][\s\uFE0F\u200D]*[\p{L}&' -]{0,24}$/u.test(line))) {
+      role = 'transaction';
+    }
     let labelStart = preceding ? prefixStart + preceding.start : null;
     const aggregate = aggregateAmount(roleText.slice(prefixStart, candidate.span.start),
       roleText.slice(candidate.span.end, suffixEnd), label);
     if (aggregate) {
       role = 'unknown';
-      const marker = roleText.slice(prefixStart, candidate.span.start).match(AGGREGATE_PREFIX);
+      const prefix = roleText.slice(prefixStart, candidate.span.start);
+      const marker = prefix.match(AGGREGATE_PREFIX);
       if (marker) labelStart = prefixStart + marker.index!;
+      // An alert threshold owns only its figure: the principal's clause keeps
+      // the label and verb before it ("transaction … exceeded your").
+      else if (ALERT_THRESHOLD_PREFIX.test(prefix) || EXCEEDED_THRESHOLD_PREFIX.test(prefix)) labelStart = candidate.span.start;
     }
     const statementRole = statementRoles.get(candidate.span.start);
     if (statementRole && !aggregate) {
@@ -333,8 +404,10 @@ function completeNumericToken(candidate: MoneyCandidate, text: string): boolean 
   // A suffix match must not recover the visible tail of a masked or malformed token.
   if (start === candidate.span.start && /[.,٫'’+\-]/.test(before)) return false;
   if (end === candidate.span.end && /[+\-'’]/.test(after)) return false;
-  if (end === candidate.span.end && /^[ \t]+\d/.test(text.slice(end))) return false;
-  if (start === candidate.span.start && /\d[ \t]+$/.test(text.slice(0, start))) return false;
+  if (end === candidate.span.end && (hasSplitMoneyDigits(text, end, 'after') ||
+    /^[\p{Zs}\t]+\p{N}/u.test(text.slice(end)))) return false;
+  if (start === candidate.span.start && (hasSplitMoneyDigits(text, start, 'before') ||
+    /\p{N}[\p{Zs}\t]+$/u.test(text.slice(0, start)))) return false;
   if (end === candidate.span.end && /[.,٫'’]/.test(after) && /[\d.,٫'’]/.test(text[end + 1] ?? '')) return false;
   const numeric = match[0].replace(/^[+-]/, '').replace(/’/g, "'");
   if (!/[ ']/.test(numeric)) return true;
@@ -475,8 +548,18 @@ export function extractUniversalMoney(
     : scopedAuthentication ? 'authentication-or-otp'
       : draft.reasons.includes('exponent-invalid-money') ? 'exponent-invalid-money' : undefined;
   if (refusal) { amount = missingUniversalField(refusal); transactionSpan = null; }
+  // A sign glued to the principal is direction evidence: "Lastschrift:
+  // -59,99 €" is a 59.99 debit (the policy books its magnitude).
+  let signedDirection: 'debit' | 'credit' | null = null;
+  if (amount.value && amount.evidence === 'explicit' && amount.spans.length === 1) {
+    const span = amount.spans[0];
+    const token = draft.normalizedText.slice(span.start, span.end);
+    const sign = /^\s*([+-])/u.exec(token)?.[1] ?? /(?:^|[\s:(])([+-])$/u.exec(draft.normalizedText.slice(Math.max(0, span.start - 2), span.start))?.[1];
+    if (amount.value.minorUnits.startsWith('-') || sign === '-') signedDirection = 'debit';
+    else if (sign === '+') signedDirection = 'credit';
+  }
   return {
-    draft, observations, amount, transactionSpan,
+    draft, observations, amount, transactionSpan, signedDirection,
     statementTotal: selectFields(withRole('statement-total')), minimumDue: selectFields(withRole('minimum-due')),
     balance: selectFields(withRole('balance')), creditLimit: selectFields(withRole('credit-limit')),
   };

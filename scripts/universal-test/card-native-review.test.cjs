@@ -13,6 +13,7 @@ const { materializeImportBatch, applyMaterializedImportBatch } = load('@/lib/led
 const { duePaidFils } = load('@/lib/cards');
 const markets = load('@/lib/markets');
 const undoPolicy = load('@/lib/best-effort-autopost');
+const { emptyAlertReviewTray, recordRemovedNotificationObservations } = load('@/lib/alert-review-tray');
 const { inspectSourceFreeRefusedAlert, identifySourceFreeReviewAlert } = load('@/lib/auto-import');
 
 // Synthetic equivalents of public statement grammar; all names, values,
@@ -42,7 +43,7 @@ function session(currency = 'INR', country = 'IN', exponent = 2) {
 function state(currency = 'INR') {
   return { hydrated: true, privateMode: true, ledgerMoney: { schemaVersion: 2, currency, exponent: 2 },
     accounts: [{ id: 'card', name: 'Credit card', kind: 'card', cardType: 'credit', last4: '7642', openingFils: 0, color: '#000' }],
-    transactions: [], cardDues: [], budgets: [], bills: [], goals: [], accountHints: {},
+    transactions: [], cardDues: [], budgets: [], bills: [], goals: [], accountHints: {}, reviewTray: emptyAlertReviewTray(),
     merchantOverrides: {}, billAliases: {}, lastScanTs: 0, parserVersion: 0 };
 }
 function history(source, reader, id = 'a') {
@@ -77,10 +78,27 @@ function undoReducer() {
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
   assert.ok(declaration, 'the production reducer owns best-effort Undo');
-  const output = ts.transpileModule(declaration.getText(source), {
+  // The reducer's un-learn helper for rows a taught format added ("teach once").
+  // ...and its balance-proven twin (template induction), whose evidence this
+  // card-payment contract does not exercise: the identity stand-in keeps both stores.
+  const helpers = ['unlearnFormatsOf', 'unlearnInductionOf'].map((name) => source.statements.find(node => ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(d => d.name.getText(source) === name))).filter(Boolean);
+  const output = ts.transpileModule(`${helpers.map((node) => node.getText(source)).join('\n')}\n${declaration.getText(source)}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  return Function('tombstonesForRemoved', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved);
+  const forgetLearnedFormats = (state) => ({ privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction });
+  // The shared-library demotion (format-library.ts) is not exercised here either.
+  const demoteLibraryRows = (store) => store;
+  // Nor are the anonymous usage counts (usage-counts.ts): counting is off here.
+  const usageCountsAllowed = () => false;
+  const personUsage = (store) => store;
+  // Nor is what the ledger remembers of a removed payment (deleted-captures.ts), which has its own suite.
+  const withDeleted = () => ({});
+  return Function('tombstonesForRemoved', 'recordRemovedNotificationObservations',
+    'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage', 'withDeleted',
+    `${output}\nreturn reduceState;`)(
+    undoPolicy.tombstonesForRemoved, recordRemovedNotificationObservations,
+    forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage, withDeleted);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {
@@ -230,24 +248,30 @@ test('unverified History statements remain typed Review and cannot create an unm
   assert.deepEqual(plan.batch.snapshots, {});
   assert.deepEqual(applied(initial, plan).cardDues, []);
 });
-test('unverified History repayments retain settlement facts in Review without reducing a balance', () => {
+test('unverified History repayments go to the credit card they name, marked for checking, and Undo takes them back', () => {
   const result = history(payment, session());
-  assert.equal(result.acceptedCount, 0);
-  assert.equal(result.reviewCandidates.length, 1);
-  const item = result.reviewCandidates[0];
-  assert.equal(item.kind, 'universal');
-  assert.equal(item.event.family, 'card-payment');
-  assert.equal(item.event.status, 'posted');
-  assert.deepEqual(item.event.amount.value, native('43210'));
-  assert.equal(item.event.instrument.value.last4, '7642');
-  assert.equal(item.event.transactionDate.value, '2026-10-29');
+  assert.equal(result.acceptedCount, 1);
+  assert.equal(result.reviewCandidates.length, 0);
+  const [parsed] = result.parsed;
+  assert.equal(parsed.kind, 'transaction');
+  assert.equal(parsed.merchant, 'Card payment');
+  assert.equal(parsed.transferHint, true, 'neither spending nor income');
+  assert.ok(parsed.bestEffort, 'the row says it should be checked');
+  assert.equal(parsed.amountFils, 43210);
+  assert.equal(parsed.date, '2026-10-29');
+  assert.deepEqual(parsed.card, { last4: '7642', kind: 'credit' });
   assert.equal(JSON.stringify(result).includes(payment), false);
   const initial = paymentState(), plan = buildImportPlan(result.parsed, initial, result.newestTs, new Date(observedAt));
   const imported = applied(initial, plan);
-  assert.equal(plan.txCount, 0);
+  assert.equal(plan.txCount, 1);
   assert.equal(plan.newAccountCount, 0);
   assert.deepEqual(plan.batch.cardTypes, {});
-  assert.equal(allocated(imported), 0);
+  assert.equal(imported.transactions[0].accountId, 'card');
+  assert.equal(imported.transactions[0].isTransfer, true);
+  assert.equal(allocated(imported), 43210, 'one payment is counted once across overlapping statements');
+  const undone = undoReducer()(imported, { type: 'resolveBestEffort', id: imported.transactions[0].id, outcome: 'undo' });
+  assert.equal(undone.transactions.length, 0);
+  assert.equal(allocated(undone), 0);
 });
 for (const [country, currency] of [['AE', 'AED'], ['SA', 'SAR']]) {
   test(`${currency} verified senderless History keeps statements and repayments importable`, () => {
@@ -291,6 +315,7 @@ test('actual best-effort Undo removes a settlement and prevents its exact source
   assert.deepEqual(row.bestEffort, scanned.bestEffort);
   const undone = undoReducer()(imported, { type: 'resolveBestEffort', id: row.id, outcome: 'undo' });
   assert.equal(undone.transactions.length, 0);
+  assert.deepEqual(undone.reviewTray, emptyAlertReviewTray(), 'an inbox payment has no native notification to acknowledge');
   assert.ok(undone.bestEffortUndone.includes(row.smsKey));
   assert.equal(undone.bestEffortUndone.includes(`t${observedAt}:INR43210`), false);
   assert.equal(allocated(undone), 0);
@@ -330,21 +355,24 @@ function receiptLedger(source, currency = 'USD', country = 'US', sender = 'CHASE
   const imported = applied(initial, plan);
   return { parsed, plan, imported, paid: duePaidFils(imported, due), reader };
 }
+/** The repayment is kept as "Card payment", outside spending and income, but no card can be named for it: it settles no statement and touches no debit card. */
+function settlesNothing({ parsed, plan, paid }, amountFils) {
+  assert.equal(parsed?.kind, 'transaction');
+  assert.equal(parsed.merchant, 'Card payment');
+  assert.equal(parsed.amountFils, amountFils);
+  assert.equal(parsed.transferHint, true);
+  assert.equal(parsed.card, null);
+  assert.equal(parsed.cardPaymentSide, undefined);
+  assert.equal(plan.txCount, 1);
+  assert.equal(plan.batch.transactions[0].isTransfer, true);
+  assert.equal(plan.batch.transactions[0].accountId, '__unassigned-transaction__');
+  assert.equal(paid, 0, 'the credit debt must remain entirely unpaid');
+}
 for (const kind of ['debit', 'prepaid', 'gift']) test(`a ${kind}-only tail cannot settle an unnamed credit card`, () => {
-  const source = `Your ${kind} card ending 1234. Your payment of USD 75.00 towards your Credit Card has been received on 2026-10-12.`;
-  const result = receiptLedger(source);
-  assert.equal(result.plan.txCount, 0);
-  assert.equal(result.paid, 0, 'the USD1000 credit debt must remain entirely unpaid');
-  assert.equal(result.parsed, null);
-  const review = inspectSourceFreeRefusedAlert({ source, sender: 'CHASE', observedAt: 1791806400000,
-    channel: 'inbox', session: result.reader });
-  assert.equal(review.kind, 'review');
+  settlesNothing(receiptLedger(`Your ${kind} card ending 1234. Your payment of USD 75.00 towards your Credit Card has been received on 2026-10-12.`), 7500);
 });
 test('a same-tail debit/credit collision cannot manufacture the paid credit identity', () => {
-  const result = receiptLedger('Your debit card ending 1234. Your payment of USD 75.00 towards your Credit Card ending 1234 has been received on 2026-10-12.');
-  assert.equal(result.parsed, null);
-  assert.equal(result.plan.txCount, 0);
-  assert.equal(result.paid, 0);
+  settlesNothing(receiptLedger('Your debit card ending 1234. Your payment of USD 75.00 towards your Credit Card ending 1234 has been received on 2026-10-12.'), 7500);
 });
 test('a credit-card tail in unrelated statement prose cannot name an unnumbered repayment target', () => {
   const result = receiptLedger('Your Credit Card ending 1234 statement is available. Your payment of USD 75.00 towards your Credit Card has been received on 2026-10-12.');
@@ -380,7 +408,11 @@ test('a rupee abbreviation stays in the paid-credit clause without lending a deb
     assert.equal(plan.txCount, 1);
     assert.equal(allocated(imported), 75000);
     const bad = source.replace('Credit Card ending 7642', 'Credit Card').replace('Payment of', 'Your debit card ending 7642. Payment of');
-    assert.equal(reader.parseUnproven(bad, 'VM-HDFCBK', reader.inspect(bad, 'VM-HDFCBK'), 1791806400000), null);
+    const unnamed = reader.parseUnproven(bad, 'VM-HDFCBK', reader.inspect(bad, 'VM-HDFCBK'), 1791806400000);
+    assert.equal(unnamed.merchant, 'Card payment');
+    assert.equal(unnamed.card, null, 'the debit card is not the paid one');
+    const other = applied(initial, buildImportPlan([{ ...unnamed, smsTs: 1791806400000, channel: 'inbox', sender: 'VM-HDFCBK', sourceEventId: 'a78' }], initial, 1791806400000));
+    assert.equal(allocated(other), 0);
   }
 });
 function hdfcReceiptLedger(source) {
@@ -408,12 +440,17 @@ test('Rs-dot inside the owned principal token does not separate payment from its
     assert.equal(result.paid, 2345600, 'the INR30000 debt has INR6544 remaining');
   }
 });
-for (const prefix of [
-  'Your Debit Card ending 5678.',
-  'Your Credit Card ending 5678 statement is available.',
-  'Your Credit Card ending 5678 was issued on 2026-09-01.',
+for (const [prefix, told] of [
+  ['Your Debit Card ending 5678.', true],
+  ['Your Credit Card ending 5678 statement is available.', false],
+  ['Your Credit Card ending 5678 was issued on 2026-09-01.', true],
 ]) test('currency-abbreviation handling cannot borrow a debit, statement or profile tail', () => {
   const result = hdfcReceiptLedger(`${prefix} Payment of Rs.23,456.00 has been received towards your HDFC Bank Credit Card on 02-10-2026. Thank you.`);
+  if (told) {
+    settlesNothing(result, 2345600);
+    assert.equal(result.parsed.date, '2026-10-02', 'the day of the payment, not the day the card was issued');
+    return;
+  }
   assert.equal(result.parsed, null);
   assert.equal(result.plan.txCount, 0);
   assert.equal(result.paid, 0);
@@ -471,7 +508,7 @@ test('a weak payment with missing instrument, bank or leg cannot write an unsafe
   }
 });
 
-test('Android weak bank-notification repayments retain typed Review while provider SMS stays automatic', async () => {
+test('an Android repayment told by the bank\'s app and by its SMS is one settlement; a bare delivery waits in Review', async () => {
   const captureLoad = require('./load-ts.cjs').createLoader();
   captureLoad('react-native').Platform.OS = 'android';
   const crypto = captureLoad('expo-crypto');
@@ -497,19 +534,19 @@ test('Android weak bank-notification repayments retain typed Review while provid
   captureLoad('@/lib/best-effort-autopost').setBestEffortAutoPostEnabled(true);
   const { scanInbox } = captureLoad('@/lib/auto-import');
   const notification = await scanInbox(0, {}, undefined, 'en-GB', { notificationOnly: true });
-  assert.deepEqual(notification.parsed, []);
-  assert.equal(notification.reviewCandidates.length, 1);
-  const item = notification.reviewCandidates[0];
-  assert.equal(item.kind, 'universal');
-  assert.equal(item.event.family, 'card-payment');
-  assert.equal(item.event.status, 'posted');
-  assert.equal(item.event.direction, 'credit');
-  assert.deepEqual(item.event.amount.value, { currency: 'GBP', minorUnits: '7500', exponent: 2 });
-  assert.equal(item.event.transactionDate.value, '2026-10-12');
-  assert.deepEqual(item.event.instrument.value, { kind: 'card', last4: '1234' });
-  assert.equal(item.sourcePackage, 'com.barclays.android.barclaysmobilebanking');
-  assert.equal(JSON.stringify(item).includes(source), false);
-  assert.deepEqual(acks, [], 'the queue waits for durable Review');
+  assert.equal(notification.reviewCandidates.length, 0);
+  assert.equal(notification.parsed.length, 1);
+  const [item] = notification.parsed;
+  assert.equal(item.kind, 'transaction');
+  assert.equal(item.merchant, 'Card payment');
+  assert.equal(item.type, 'income');
+  assert.equal(item.transferHint, true, 'neither spending nor income');
+  assert.ok(item.bestEffort, 'the row says it should be checked');
+  assert.equal(item.amountFils, 7500);
+  assert.equal(item.currency, 'GBP');
+  assert.equal(item.date, '2026-10-12');
+  assert.deepEqual(item.card, { last4: '1234', kind: 'credit' });
+  assert.deepEqual(acks, [], 'the queue waits until the row is stored');
   await notification.commit();
   assert.deepEqual(acks, ['weak-card-payment-push-0001']);
   pushes = []; smsRows = [{ id: 77, address: 'BARCLAYS', body: source, date: receiptTime }];
@@ -519,6 +556,18 @@ test('Android weak bank-notification repayments retain typed Review while provid
   assert.ok(sms.parsed[0].bestEffort);
   assert.equal(sms.parsed[0].sourceEventId, 'a77');
   assert.equal(sms.reviewCandidates.length, 0);
+  // The two tell of one payment, whichever comes first.
+  const planner = captureLoad('@/lib/import-plan'), importer = captureLoad('@/lib/ledger-import'), cards = captureLoad('@/lib/cards');
+  const due = { id: 'due', accountId: 'card', totalDueFils: 100000, minDueFils: 10000, paidFils: 0, dueDate: '2026-11-04' };
+  const start = { ...state('GBP'), accounts: [{ ...state().accounts[0], last4: '1234', bankName: 'Barclays' }], cardDues: [due] };
+  let made = 0;
+  const add = (ledger, rows) => importer.applyMaterializedImportBatch(ledger, importer.materializeImportBatch(
+    planner.buildImportPlan(rows, ledger, receiptTime, new Date(receiptTime)).batch, ledger, prefix => `${prefix}-${made++}`));
+  for (const batches of [[notification.parsed, sms.parsed], [sms.parsed, notification.parsed], [[...notification.parsed, ...sms.parsed]]]) {
+    const ledger = batches.reduce(add, start);
+    assert.equal(ledger.transactions.length, 1);
+    assert.equal(cards.duePaidFils(ledger, due), 7500);
+  }
   smsRows = []; deliveries = [{ address: 'BARCLAYS', body: source, date: receiptTime }];
   const delivery = await scanInbox(0, {}, undefined, 'en-GB');
   assert.deepEqual(delivery.parsed, []);

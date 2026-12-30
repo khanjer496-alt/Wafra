@@ -97,18 +97,22 @@ const NEVER = [
   { id: 'ministatement-ar', market: 'BH', ledger: 'BHD', sender: 'BBK', text: 'كشف حساب مختصر XX1234: 01/10 سحب 5.000 د.ب؛ 02/10 إيداع 12.000 د.ب' },
   { id: 'billdue-en', market: 'QA', ledger: 'QAR', sender: 'QNB', text: 'Your credit card ending 1234 bill of QAR 1,250.00 is due on 20/10/2026. Minimum due QAR 62.50.' },
   { id: 'billdue-ar', market: 'QA', ledger: 'QAR', sender: 'QNB', text: 'المبلغ المستحق على بطاقتك المنتهية 1234 هو 1,250.00 ر.ق بتاريخ 20/10/2026' },
-  // Heading-only notices: no completion verb, no certified template.
-  { id: 'heading-en', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'NBK Card 1234 POS KWD 5.000 SAMPLE SHOP 05/10/2026' },
-  { id: 'heading-ar', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'بطاقة 1234 شراء KWD 5.000 SAMPLE SHOP' },
   // A stated date after the alert arrived.
   { id: 'future-en', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 25/12/2026.' },
   { id: 'future-bm1', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 6.200 OMR من حسابك رقم XXXX5821 باستخدام بطاقة الخصم المباشر في SAMPLE TAILOR NIZWA بتاريخ 2026/12/14 16:38:20. رصيدك الحالي هو 74.905 OMR.' },
   // A template-shaped alert carrying OTP wording.
-  { id: 'bm1-otp', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 1.900 OMR من حسابك رقم ******3307 بإستخدام بطاقة الخصم المباشر في SAMPLE LAUNDRY بتاريخ 2026/09/30 07:12:49. رصيدك الحالي هو 41.330 OMR. لا تشارك رمز التحقق' },
+  { id: 'bm1-otp', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 1.900 OMR من حسابك رقم ******3307 بإستخدام بطاقة الخصم المباشر في SAMPLE LAUNDRY بتاريخ 2026/09/30 07:12:49. رصيدك الحالي هو 41.330 OMR. رمز التحقق 482913' },
   // A comma-written three-decimal figure stays ambiguous even when routed.
   { id: 'comma-kwd', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'Purchase of KWD 12,500 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.' },
   // A three-digit dot tail in a two-decimal currency is never a decimal.
   { id: 'qar-three-digits', market: 'QA', ledger: 'QAR', sender: 'QNB', text: 'Purchase of QAR 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.' },
 ];
 
-module.exports = { POSTING, NEVER, OBSERVED: Date.parse('2026-10-10T08:00:00Z') };
+// Heading-only notices: a card, a sum and a shop with no completion verb. The Gulf grammar never books one; the worldwide
+// reader does, marked, because a bank writes such a line only for a payment that was made.
+const COMPACT = [
+  { id: 'heading-en', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'NBK Card 1234 POS KWD 5.000 SAMPLE SHOP 05/10/2026', minor: 5000, merchant: 'SAMPLE SHOP', last4: '1234' },
+  { id: 'heading-ar', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'بطاقة 1234 شراء KWD 5.000 SAMPLE SHOP', minor: 5000, merchant: 'SAMPLE SHOP', last4: '1234' },
+];
+
+module.exports = { POSTING, NEVER, COMPACT, OBSERVED: Date.parse('2026-10-10T08:00:00Z') };

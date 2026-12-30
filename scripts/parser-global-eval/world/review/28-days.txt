@@ -1,0 +1,78 @@
+# the day of the payment; the shop column holds "@day" expected (today is 2026-10-12)
+-|US|USD|sms|73981|45.60 USD|@2026-10-11|BofA: $45.60 purchase at TARGET with card 5678 on 10/11/26
+-|US|USD|sms|24273|45.60 USD|@2026-10-09|Chase: You made a $45.60 transaction with TARGET on Oct 9, 2026 at 8:50 PM ET with card ending in 1234.
+-|US|USD|push|Citi|45.60 USD|@2026-10-10|$45.60 charged at TARGET on 10/10 to card 1234
+-|US|USD|push|Wells Fargo|45.60 USD|@2026-10-02|Card 1234 was charged $45.60 at TARGET on 10/02/2026
+-|CA|CAD|push|TD|45.60 CAD|@2026-10-11|$45.60 purchase at LOBLAWS on 2026-10-11 with card *1234
+-|CA|CAD|sms|RBC|45.60 CAD|@2026-10-11|RBC: Purchase of $45.60 at LOBLAWS on Oct 11 with card *1234
+-|PH|PHP|sms|BDO|450.00 PHP|@2026-10-11|BDO: PHP 450.00 was charged to your card *1234 at JOLLIBEE on 10/11/26
+-|GB|GBP|push|HSBC UK|45.60 GBP|@2026-10-11|£45.60 paid to TESCO from card *1234 on 11/10/26
+-|GB|GBP|push|Barclays|45.60 GBP|@2026-10-02|£45.60 paid to TESCO from card *1234 on 02/10/2026
+-|GB|GBP|push|Lloyds Bank|45.60 GBP|@2026-10-09|£45.60 spent at TESCO on your card ending 1234 on 9 October
+-|IE|EUR|push|AIB|45.60 EUR|@2026-10-10|€45.60 spent at TESCO with card 1234 on 10-10-2026
+-|AU|AUD|push|CommBank|45.60 AUD|@2026-10-11|$45.60 spent at COLES with card 1234 on 11/10/26
+-|NZ|NZD|push|ANZ|45.60 NZD|@2026-10-08|$45.60 spent at COUNTDOWN with card *1234 on 08/10/2026
+-|ZA|ZAR|sms|ABSA|450.00 ZAR|@2026-10-11|Absa: CHEQ1234, Pur, 11/10/26 SETTLEMENT/C - POS PURCHASE, TAKEALOT, R-450.00, Available R1,200.00.
+-|KE|KES|sms|KCB|4500.00 KES|@2026-10-11|KES 4,500.00 debited from A/C *1234 at NAIVAS on 11/10/26 at 8:15 PM. Bal KES 12,300.00
+-|NG|NGN|sms|ZENITH|4500.00 NGN|@2026-10-11|Acct:***1234 DT:11/10/2026:08:15:00 PM NGN4,500.00 DR POS SHOPRITE Bal:NGN12,300.00
+-|GH|GHS|sms|ECOBANK|45.60 GHS|@2026-10-10|GHS 45.60 debited from A/C *1234 MELCOM on 10-Oct-2026. Bal GHS 450.00
+-|IN|INR|sms|VM-HDFCBK|450.00 INR|@2026-10-11|Rs.450.00 debited from A/c XX1234 on 11-10-26 to SWIGGY via UPI
+-|IN|INR|sms|AX-SBIINB|450.00 INR|@2026-10-09|A/C XX1234 debited by Rs.450.00 on date 09Oct26 trf to SWIGGY Ref 556677889900
+-|IN|INR|sms|AX-ICICIB|450.00 INR|@2026-10-10|INR 450.00 spent on ICICI Bank Card XX1234 on 10-Oct-26 at AMAZON.
+-|PK|PKR|sms|HBL|4500.00 PKR|@2026-10-11|PKR 4,500.00 spent at IMTIAZ with card *1234 on 11-10-26
+-|LK|LKR|sms|ComBank|4500.00 LKR|@2026-10-11|LKR 4,500.00 spent at KEELLS with card *1234 on 11/10/26 20:15
+-|BD|BDT|sms|bKash|1450.00 BDT|@2026-10-11|Payment Tk 1,450.00 to SHWAPNO successful. Balance Tk 2,300.00. TrxID ABC1234567 at 11/10/2026 20:15
+-|DE|EUR|push|Sparkasse|45.60 EUR|@2026-10-11|Kartenzahlung 45,60 € bei REWE mit Karte *1234 am 11.10.2026
+-|DE|EUR|push|DKB|45.60 EUR|@2026-10-10|Kartenzahlung 45,60 € bei REWE mit Karte *1234 am 10.10.
+-|DE|EUR|push|ING|45.60 EUR|@2026-10-09|Am 9. Oktober hast du 45,60 € bei REWE mit Karte *1234 bezahlt
+-|FR|EUR|push|BNP Paribas|45.60 EUR|@2026-10-11|Paiement de 45,60 € chez FNAC le 11/10 avec votre carte *1234
+-|FR|EUR|push|LCL|45.60 EUR|@2026-10-09|Paiement de 45,60 € chez FNAC le 9 octobre avec votre carte *1234
+-|ES|EUR|push|BBVA|45.60 EUR|@2026-10-11|Compra de 45,60 € en ZARA con tu tarjeta *1234 el 11/10/2026
+-|MX|MXN|sms|BANORTE|450.00 MXN|@2026-10-11|BANORTE: Compra por $450.00 en OXXO con tarjeta *1234 el 11-oct-2026 20:15
+-|AR|ARS|push|Galicia|4500.00 ARS|@2026-10-10|Compra de $4.500,00 en COTO con tarjeta *1234 el 10/10/26
+-|CL|CLP|push|Banco de Chile|45000 CLP|@2026-10-11|Compra por $45.000 en FALABELLA con tarjeta *1234 el 11/10/2026 20:15
+-|CO|COP|sms|85540|45000 COP|@2026-10-11|Bancolombia: Compraste $45.000 en EXITO con tu tarjeta *1234, el 11/10/2026 a las 20:15
+-|BR|BRL|sms|Bradesco|45.60 BRL|@2026-10-11|BRADESCO: COMPRA APROVADA NO CARTAO FINAL 1234 EM 11/10/2026 20:15. VALOR DE R$ 45,60 IFOOD
+-|BR|BRL|push|Itaú|45.60 BRL|@2026-10-10|Compra aprovada no seu cartão final 1234 - IFOOD valor R$ 45,60 em 10/10, às 20h15.
+-|PT|EUR|push|CGD|45.60 EUR|@2026-10-11|Compra de 45,60 € em FNAC com o cartão *1234 em 11-10-2026
+-|IT|EUR|push|Intesa Sanpaolo|45.60 EUR|@2026-10-11|Pagamento di 45,60 € presso ESSELUNGA con carta *1234 del 11/10/26
+-|NL|EUR|push|ING|45.60 EUR|@2026-10-11|€ 45,60 betaald bij JUMBO met pas *1234 op 11-10-2026
+-|BE|EUR|push|KBC|45.60 EUR|@2026-10-09|€ 45,60 betaald bij COLRUYT met kaart *1234 op 9 oktober
+-|PL|PLN|push|mBank|45.60 PLN|@2026-10-11|Zapłaciłeś 45,60 zł w BIEDRONKA kartą *1234 dnia 11.10.2026
+-|CZ|CZK|push|Air Bank|456.00 CZK|@2026-10-11|Platba kartou *1234 456 Kč ALBERT dne 11.10.2026
+-|HU|HUF|sms|OTP|4560 HUF|@2026-10-11|OTP: kártyás vásárlás 4 560 Ft SPAR kártya *1234 2026.10.11. 20:15
+-|RO|RON|push|BCR|45.60 RON|@2026-10-11|Ai plătit 45,60 RON la KAUFLAND cu cardul *1234 în 11.10.2026
+-|SE|SEK|push|Swedbank|456.00 SEK|@2026-10-11|Du har betalat 456,00 kr till ICA med kort *1234 2026-10-11
+-|NO|NOK|push|DNB|456.00 NOK|@2026-10-10|Du har betalt 456,00 kr til REMA med kort *1234 den 10.10
+-|DK|DKK|push|Danske Bank|456.00 DKK|@2026-10-11|Du har betalt 456,00 kr. til NETTO med kort *1234 d. 11.10
+-|FI|EUR|push|Nordea|45.60 EUR|@2026-10-11|Korttiosto 45,60 € PRISMA kortti *1234 11.10.2026
+-|LT|EUR|push|SEB|45.60 EUR|@2026-10-11|Sumokėjote 45,60 € MAXIMA kortele *1234 2026-10-11
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|@2026-10-11|*1234 kartınızla 11.10.2026 20:15'te MIGROS'tan 450,00 TL harcama yaptınız
+-|RU|RUB|sms|900|450.00 RUB|@2026-10-11|MIR-1234 11.10.26 20:15 Покупка 450р MAGNIT Баланс: 12300р
+-|UA|UAH|sms|10060|450.00 UAH|@2026-10-11|450.00UAH АТБ 5*34 11.10.26 20:15 Бал. 1234.56UAH
+-|GR|EUR|push|Eurobank|45.60 EUR|@2026-10-11|Αγορά 45,60 € στο ΣΚΛΑΒΕΝΙΤΗΣ με κάρτα *1234 στις 11/10/2026
+-|IL|ILS|push|בנק לאומי|450.00 ILS|@2026-10-11|עסקה בסך 450.00 ש"ח בשופרסל בכרטיס *1234 בתאריך 11/10/26
+-|EG|EGP|sms|CIB|450.00 EGP|@2026-10-11|تم خصم 450.00 جنيه من بطاقتك *1234 لدى كارفور بتاريخ 11/10/2026
+-|EG|EGP|sms|NBE|450.00 EGP|@2026-10-11|تم خصم ٤٥٠٫٠٠ جنيه من بطاقتك *١٢٣٤ لدى كارفور بتاريخ ١١/١٠/٢٠٢٦
+-|IR|IRR|sms|Mellat|450000 IRR|@2026-10-11|برداشت از حساب *1234 مبلغ 450,000 ریال تاریخ 1405/07/19 مانده 2,300,000 ریال
+-|TH|THB|push|K PLUS|450.00 THB|@2026-10-11|ใช้จ่ายบัตร *1234 450.00 บาท ที่ LAZADA วันที่ 11/10/69
+-|TH|THB|push|SCB|450.00 THB|@2026-10-11|ใช้จ่ายบัตร *1234 450.00 บาท ที่ LAZADA วันที่ 11 ต.ค. 2569
+-|VN|VND|sms|Vietcombank|450000 VND|@2026-10-11|TK 1234 -450,000VND luc 11/10/2026 20:15. GD SHOPEE. SD 5,600,000VND
+-|ID|IDR|sms|BRI|450000 IDR|@2026-10-11|Transaksi kartu *1234 Rp450.000 di TOKOPEDIA tgl 11/10/2026 20:15 berhasil
+-|MY|MYR|sms|MAYBANK|45.60 MYR|@2026-10-11|RM45.60 was charged on card *1234 at LAZADA on 11/10/26
+-|SG|SGD|sms|DBS|45.60 SGD|@2026-10-11|SGD45.60 was charged to card *1234 at SHOPEE on 11 OCT 20:15
+-|JP|JPY|push|楽天カード|4560 JPY|@2026-10-11|10月11日 カード*1234で4,560円のご利用がありました(アマゾン)
+-|JP|JPY|push|三井住友カード|4560 JPY|@2026-10-10|ご利用日:2026/10/10 アマゾン 4,560円 カード*1234
+-|KR|KRW|sms|15447200|45600 KRW|@2026-10-11|[Web발신] 신한카드(1234)승인 홍*동 45,600원(일시불)10/11 20:15 쿠팡
+-|CN|CNY|sms|95555|450.00 CNY|@2026-10-11|您尾号1234的信用卡10月11日20:15在京东消费人民币450.00元
+-|TW|TWD|sms|國泰世華|450 TWD|@2026-10-11|您卡號末四碼1234於115/10/11 20:15在全聯消費450元
+-|HK|HKD|sms|HSBC|450.00 HKD|@2026-10-11|HKD450.00 was spent at WELLCOME with card *1234 on 11OCT2026
+-|MN|MNT|push|Khan Bank|45000 MNT|@2026-10-11|*1234 картаар 45,000₮ гүйлгээ НОМИН 2026-10-11 20:15
+-|KZ|KZT|push|Halyk|4500 KZT|@2026-10-11|Покупка 4 500 ₸ MAGNUM карта *1234 11.10.2026 20:15
+-|GE|GEL|sms|BOG|45.60 GEL|@2026-10-11|გადახდა: 45.60 GEL CARREFOUR ბარათი *1234 11/10/2026
+-|AM|AMD|sms|ACBA|4560 AMD|@2026-10-11|Գնում 4,560 AMD SAS քարտ *1234 11.10.2026 20:15
+-|AZ|AZN|sms|KAPITAL|45.60 AZN|@2026-10-11|Kart *1234 ile 45.60 AZN BRAVO odenis 11.10.26 20:15
+-|ET|ETB|sms|CBE|450.00 ETB|@2026-10-11|Your account 1*****1234 has been debited with ETB450.00 on 11/10/2026 at 20:15. Balance ETB 1,234.00
+-|TZ|TZS|sms|CRDB|45600 TZS|@2026-10-11|TZS 45,600 debited from A/C *1234 at SHOPPERS on 11/10/2026 20:15
+-|MA|MAD|sms|CIH|450.00 MAD|@2026-10-11|Paiement de 450,00 DH chez MARJANE carte *1234 le 11/10/2026
+-|SN|XOF|sms|Wave|4500 XOF|@2026-10-11|Vous avez paye 4.500F a AUCHAN le 11/10/2026. Nouveau solde: 12.300F

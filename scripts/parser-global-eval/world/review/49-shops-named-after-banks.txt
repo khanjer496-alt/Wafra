@@ -1,0 +1,39 @@
+# shops, arenas and places whose name is a bank's, a city's or a wallet's
+-|US|USD|push|Chase|45.60 USD|BARCLAYS CENTER|You made a $45.60 purchase at BARCLAYS CENTER with card ending 1234
+-|US|USD|push|Capital One|45.60 USD|CITI FIELD|$45.60 was charged at CITI FIELD on card 1234
+-|US|USD|sms|BofA|45.60 USD|WELLS FARGO CENTER|BofA: $45.60 purchase at WELLS FARGO CENTER on card 1234 on 10/12
+-|US|USD|push|Google Wallet|12.45 USD|CAPITAL ONE CAFE|[Capital One Cafe] $12.45 with Visa •••• 5678
+-|US|USD|push|Chase|145.60 USD|TD GARDEN|You made a $145.60 purchase at TD GARDEN with card ending 1234
+-|US|USD|push|Discover|45.60 USD|CHASE FIELD|Purchase of $45.60 at CHASE FIELD. Card ending 1234
+-|DE|EUR|push|DKB|45.60 EUR|DEUTSCHE BANK PARK|45,60 € bei DEUTSCHE BANK PARK mit Karte *1234 bezahlt
+-|GB|GBP|push|Monzo|5.60 GBP|HALIFAX|You spent £5.60 at HALIFAX TOWN AFC
+-|GB|GBP|push|Starling Bank|15.60 GBP|LLOYDS|£15.60 at LLOYDS PHARMACY
+-|GB|GBP|push|Barclays|25.60 GBP|LLOYDS BAR|£25.60 at LLOYDS BAR with card ending 1234
+-|GB|GBP|push|Revolut|45.60 GBP|MONUMENT|You paid £45.60 at MONUMENT
+-|ES|EUR|push|BBVA|45.60 EUR|HOTEL SANTANDER|Compra de 45,60 € en HOTEL SANTANDER con tarjeta *1234
+-|ES|EUR|push|CaixaBank|12.60 EUR|SABADELL|Compra de 12,60 € en BAR SABADELL con tarjeta *1234
+-|IT|EUR|push|Intesa Sanpaolo|45.60 EUR|UNICREDIT PAVILION|Pagamento di 45,60 € presso UNICREDIT PAVILION con carta *1234
+-|MX|MXN|push|BBVA México|450.00 MXN|ESTADIO BANORTE|Compra por $450.00 en ESTADIO BANORTE con tarjeta *1234
+-|MX|MXN|push|Banorte|450.00 MXN|ESTADIO BBVA|Compra por $450.00 en ESTADIO BBVA con tarjeta *1234
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|AKBANK SANAT|*1234 kartınızla AKBANK SANAT'ta 450,00 TL harcama yaptınız
+-|NL|EUR|push|ING|14.50 EUR|RABOBANK|€ 14,50 betaald bij RABOBANK STADION met pas *1234
+-|SE|SEK|push|Swedbank|245.00 SEK|NORDEA ARENA|Kortköp 245,00 kr NORDEA ARENA kort *1234
+-|JP|JPY|push|楽天カード|4560.00 JPY|PAYPAYドーム|カード*1234 PAYPAYドーム 4,560円 ご利用
+-|KR|KRW|push|신한카드|12000.00 KRW|카카오|[신한카드] 카드(1234) 12,000원 승인 카카오프렌즈
+-|IN|INR|sms|VM-HDFCBK|450.00 INR|AXIS MALL|Rs.450.00 spent on HDFC Bank Card XX1234 at AXIS MALL on 12-10-26
+-|IN|INR|sms|VM-ICICIB|450.00 INR|KOTAK|ICICI Bank Card XX1234 used for Rs.450.00 at KOTAK BOOKS on 12-Oct-26
+-|AU|AUD|push|CommBank|45.60 AUD|SUNCORP STADIUM|$45.60 at SUNCORP STADIUM on card 1234
+-|AU|AUD|push|NAB|45.60 AUD|ANZ|$45.60 spent at ANZ STADIUM KIOSK with card 1234
+-|CA|CAD|push|TD|45.60 CAD|SCOTIABANK ARENA|A purchase of $45.60 was made at SCOTIABANK ARENA on card 1234
+-|CA|CAD|push|RBC|45.60 CAD|BMO FIELD|$45.60 purchase at BMO FIELD with card 1234
+-|ZA|ZAR|sms|Capitec|450.00 ZAR|ABSA|Capitec: Purchase R450.00 at ABSA SUBWAY SHOP; Card *1234; 12/10/2026
+-|BR|BRL|push|Nubank|45.60 BRL|ITAU|Compra de R$ 45,60 APROVADA em ITAU CINEMAS para o cartão com final 1234
+-|CL|CLP|push|Banco de Chile|12990.00 CLP|TEATRO|Compra por $12.990 en TEATRO CAUPOLICAN con tarjeta *1234
+-|PH|PHP|sms|BDO|450.00 PHP|UNION|BDO: PHP 450.00 paid at UNION SQUARE GRILL using card *1234 on 12Oct
+-|SG|SGD|push|DBS|45.60 SGD|OCBC|SGD 45.60 paid at OCBC AQUATIC CENTRE with card 1234
+-|MY|MYR|push|Maybank|45.60 MYR|CIMB|RM45.60 paid at CIMB CLASSIC CAFE with card 1234
+-|PL|PLN|push|mBank|45.60 PLN|MILLENNIUM|Płatność kartą *1234 45,60 zł HOTEL MILLENNIUM
+-|FR|EUR|push|Boursorama|45.60 EUR|ACCOR ARENA|Paiement carte *1234 de 45,60 € chez ACCOR ARENA
+-|CH|CHF|push|UBS|45.60 CHF|SWISS LIFE|Zahlung CHF 45.60 bei SWISS LIFE ARENA, Karte *1234
+-|EG|EGP|push|CIB|450.00 EGP|كارفور|تم خصم 450.00 جنيه من بطاقتك *1234 لدى كارفور مدينة نصر
+-|NG|NGN|sms|GTBank|4500.00 NGN|ZENITH|GTBank: NGN4,500.00 paid to ZENITH PHARMACY from Acct ***1234

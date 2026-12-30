@@ -1,4 +1,6 @@
 import { toISODate } from '@/lib/format';
+import { captureBalanceKey } from '@/lib/dedupe';
+import { completedDebitBesideCredit } from '@/lib/sms-parser';
 import {
   identifySourceFreeReviewAlert,
   inspectSourceFreeRefusedAlert,
@@ -10,12 +12,14 @@ import {
   type ReviewEntry,
 } from '@/lib/alert-review-tray';
 import {
+  asCheckableCardBill,
   createLaunchAlertSession,
   type LaunchAlertSession,
 } from '@/lib/launch-alert-parser';
 import { bankFromSender, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode, soleBankNamedInText, withMarketPackForParsing } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { buildTransferEvidence } from '@/lib/transfer-evidence';
+import { rulesOfOldNames } from '@/lib/renamed-shop-rules';
 import type { CategoryId } from '@/lib/types';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
 
@@ -39,7 +43,7 @@ export interface HistoricalMessageRecord {
   receivedAt: string;
 }
 
-export interface HistoricalImportResult {
+interface HistoricalImportResult {
   parsed: ScannedSms[];
   reviewCandidates: ReviewEntry[];
   declined: DeclinedSms[];
@@ -62,6 +66,8 @@ const inspectHistoricalRefusal = (input: {
   nowMs: number;
   session: LaunchAlertSession;
   inspection: ReturnType<LaunchAlertSession['inspect']>;
+  acceptedExpense?: NonNullable<ReturnType<LaunchAlertSession['parse']>>;
+  readAsIncome?: boolean;
 }): HistoricalRefusal => {
   const decision = inspectSourceFreeRefusedAlert({
     source: input.record.text,
@@ -70,6 +76,8 @@ const inspectHistoricalRefusal = (input: {
     channel: 'inbox',
     session: input.session,
     existingInspection: input.inspection,
+    acceptedExpense: input.acceptedExpense,
+    readAsIncome: input.readAsIncome,
   });
   if (decision.kind === 'declined') {
     return {
@@ -297,6 +305,7 @@ export function parseHistoricalMessageRecords(
   const parsed: ScannedSms[] = [];
   const reviewCandidates: ReviewEntry[] = [];
   const declined: DeclinedSms[] = [];
+  const byOldName = rulesOfOldNames(overrides);
   for (const input of limited) {
     const decoded = typeof input === 'string' ? decodeRecord(input, now.getTime()) : null;
     if (!decoded) {
@@ -319,9 +328,10 @@ export function parseHistoricalMessageRecords(
     const foreignIssuer = !detectLaunchMarketFromSender(sender) && hasUniversalInstitutionSender(sender);
     const foreignRoute = inspection?.route.decision === 'single' &&
       inspection.route.market !== 'AE' && inspection.route.market !== 'SA';
-    const result = foreignIssuer || foreignRoute
+    const read = foreignIssuer || foreignRoute
       ? launchSession.parseUnproven(record.text, sender ?? '', inspection, timestamp)
       : launchSession.parse(record.text, sender ?? '', inspection, undefined, timestamp);
+    const result = read && asCheckableCardBill(read);
     // Launch-tested AED/SAR rows as before. Only ordinary best-effort
     // transactions have complete check/Undo support. Card dues have no
     // visible marker, and settlement Undo cannot roll back account changes;
@@ -342,24 +352,28 @@ export function parseHistoricalMessageRecords(
       else ignoredCount += 1;
       continue;
     }
-    if (shouldReviewParsedIncome(result)) {
+    const supplementary = result.kind === 'transaction' && result.type === 'expense' && !!completedDebitBesideCredit(record.text, { sender });
+    if (shouldReviewParsedIncome(result) || supplementary) {
       const refusal = inspectHistoricalRefusal({
         record,
         timestamp,
         nowMs: now.getTime(),
         session: launchSession,
         inspection,
+        acceptedExpense: supplementary ? result : undefined,
+        readAsIncome: shouldReviewParsedIncome(result),
       });
       if (refusal.kind === 'declined') declined.push(refusal.row);
       if (refusal.kind === 'review') {
         reviewCandidates.push(refusal.item);
-        continue;
+        if (!supplementary) continue;
       }
     }
 
     // Never spread `raw` across this boundary: historical source text is more
     // sensitive than an ordinary Android scan and is not needed after parse.
-    const { raw: _raw, ...structured } = result;
+    const { raw: _raw, ...structured } = byOldName(result, record.text);
+    const balanceKey = result.kind === 'transaction' ? captureBalanceKey(_raw) : undefined;
     // Retain the same bounded bank/account facts the Android planner reads
     // from its ephemeral body. Resolve them in the parsed money's market,
     // which may differ from the user's initial device preference.
@@ -378,6 +392,7 @@ export function parseHistoricalMessageRecords(
     parsed.push({
       ...structured,
       ...facts,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       ...(market ? { market } : {}),
       // Receipt time dates a transaction, never an unstated card deadline.
       date: structured.kind === 'cardStatement' ? structured.date : structured.date ?? toISODate(new Date(timestamp)),

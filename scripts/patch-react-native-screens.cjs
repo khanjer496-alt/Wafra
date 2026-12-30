@@ -81,7 +81,30 @@ function patchQueryString(projectDirectory = path.resolve(__dirname, '..')) {
   return { present: true, changed: true };
 }
 
-module.exports = { patchReactNativeScreens, patchQueryString };
+// Xcode 27 marks UIAction.subtitle as iOS 16+. Keep the existing iOS 15.1
+// minimum and leave UIMenu's separate subtitle handling intact.
+function patchRouterSubtitle(directory) {
+  if (!fs.lstatSync(directory).isDirectory()) throw new Error('Expected a local Expo Router package directory.');
+  const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
+  if (manifest.name !== 'expo-router' || manifest.version !== '55.0.18') {
+    throw new Error('Review the UIAction compatibility patch for this Expo Router version.');
+  }
+  const file = path.join(directory, 'ios/LinkPreview/LinkPreviewNativeActionView.swift');
+  if (!fs.lstatSync(file).isFile()) throw new Error('Expected a regular Expo Router Swift source file.');
+  const input = fs.readFileSync(file, 'utf8');
+  const patchedHash = 'd7ab4323f207545da433a97efaabe86caa3cf145430d9104f979d5bac500cfc6';
+  if (hash(input) === patchedHash) return false;
+  if (hash(input) !== '2c1c8fa5aa4c0b8df6ca3775a7245a13ced11759ae02f4f01cdfec41ccaa53d8') {
+    throw new Error('Unrecognized Expo Router link preview implementation.');
+  }
+  const updated = input.replace('if let subtitle = subtitle {\n      baseUiAction.subtitle',
+    'if #available(iOS 16.0, *), let subtitle = subtitle {\n      baseUiAction.subtitle');
+  if (hash(updated) !== patchedHash) throw new Error('Unexpected Expo Router patch result.');
+  fs.writeFileSync(file, updated);
+  return true;
+}
+
+module.exports = { patchReactNativeScreens, patchQueryString, patchRouterSubtitle };
 
 if (require.main === module) {
   try {
@@ -89,12 +112,14 @@ if (require.main === module) {
     if (fs.existsSync(modules) && fs.lstatSync(modules).isSymbolicLink()) {
       throw new Error('Refusing to modify another checkout through a shared dependency symlink.');
     }
+    const router = path.join(modules, 'expo-router');
+    if (fs.existsSync(router)) patchRouterSubtitle(router);
     const result = patchReactNativeScreens();
     console.log(`[Wafra] DelayedFreeze ${result.version} backport verified; ${result.changedFiles} files patched.`);
     const decoder = patchQueryString();
     console.log(`[Wafra] URI decoder compatibility ${decoder.present ? 'verified' : 'not needed in this dependency layer'}.`);
   } catch (error) {
-    console.error(`[Wafra] DelayedFreeze backport refused: ${error.message}`);
+    console.error(`[Wafra] Dependency patch refused: ${error.message}`);
     process.exitCode = 1;
   }
 }

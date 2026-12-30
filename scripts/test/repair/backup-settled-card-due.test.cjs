@@ -47,3 +47,16 @@ test('settledAt accepts a date or a timestamp, and nothing else', () => {
   assert.equal(ok('yesterday'), false);
   assert.equal(ok(1_758_000_000_000), false);
 });
+
+test('a partial payment target survives backup but cannot contradict a settlement or move onto an alert', () => {
+  const tx = { id: 'partial', accountId: card.id, title: 'Payment', type: 'income', source: 'manual',
+    category: 'other', amountFils: 12000, isTransfer: true, date: '2026-09-12', manualStatementDueDate: due.dueDate };
+  const valid = (patch, statement = due) => validate({ transactions: [{ ...tx, ...patch }], cardDues: [statement] });
+  assert.ok(valid({}));
+  for (const patch of [{ source: 'sms' }, { type: 'expense' }, { isTransfer: false }, { manualStatementDueDate: '2026-02-30' }]) {
+    assert.equal(valid(patch), false);
+  }
+  const paid = { ...due, settledByTransactionId: tx.id, settledAt: tx.date };
+  assert.equal(valid({}, paid), true);
+  assert.equal(valid({ manualStatementDueDate: '2026-10-20' }, paid), false);
+});

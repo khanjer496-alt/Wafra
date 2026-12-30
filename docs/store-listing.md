@@ -25,11 +25,10 @@ The default story is universal:
 Never claim “every bank”, “all currencies”, “worldwide parsing”, guaranteed
 background capture, or direct iPhone Messages-inbox access. The money engine
 currently supports ISO currencies with 0, 2 or 3 minor-unit decimal places;
-automatic launch-tested posting packs remain AE/SA. Android and iPhone Messages
-History can auto-add strongly grounded completed movements from unverified
-formats, marked **Auto-added — check**, when the default best-effort setting is
-enabled. Other eligible alerts, including unfamiliar live iPhone alerts, wait
-in Review. Unsupported alerts may require manual entry.
+automatic launch-tested posting packs remain AE/SA. Android and the iPhone can
+auto-add strongly grounded completed movements from unverified formats, marked
+**Auto-added — check**, when the default best-effort setting is enabled. Other
+eligible alerts wait in Review. Unsupported alerts may require manual entry.
 
 ## Android-sensitive permission copy
 
@@ -69,8 +68,8 @@ public URLs after deployment. Independent counsel review is not recorded.
 
 Required launch assets are global/default assets, not Gulf-branded artwork:
 
-- App Store: eight English 6.9-inch portrait captures at 1320×2868 in the
-  repository's current target set.
+- App Store: eight en-US Dynamic Island medium portrait captures at 1206×2622,
+  from the final cleared candidate 195 on iPhone 16 Pro.
 - Google Play: eight global-English 1080×1920 phone captures plus a neutral
   1024×500 opaque feature graphic.
 

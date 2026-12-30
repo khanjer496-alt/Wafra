@@ -29,6 +29,8 @@ export interface WafraLiveCaptureNativeModule {
   /** Native text intake exists; the Notification automation trigger requires iOS 27. */
   readonly notificationCaptureSupported?: boolean;
   readonly applePayCaptureSupported?: boolean;
+  /** This binary declares Picture in Picture, so the setup guide may float over Shortcuts. */
+  readonly floatingGuideSupported?: boolean;
   /** Absent on older binaries; launch/resume reconciliation still works there. */
   readonly queueChangeEventsSupported?: boolean;
   /** Source-free, best-effort hint. Read the protected queue for actual records. */
@@ -72,8 +74,18 @@ export interface WafraLiveCaptureNativeModule {
   /** Fixed bundled setup Shortcut only. Absent on older binaries; no financial data. */
   getNotificationShortcutURL?(): Promise<string>;
   getApplePayShortcutURL?(): Promise<string>;
+  /**
+   * Fixed bundled iOS 27 Apple Pay Shortcut that carries its own Wallet
+   * automation. Rejects below iOS 27. Optional for older native binaries.
+   */
+  getOneSwitchApplePayShortcutURL?(): Promise<string>;
   /** Fixed bundled message setup Shortcut. Optional for older native binaries. */
   getMessageShortcutURL?(): Promise<string>;
+  /**
+   * Fixed bundled iOS 27 message Shortcut that carries its own automation.
+   * Rejects below iOS 27. Optional for older native binaries.
+   */
+  getOneSwitchMessageShortcutURL?(): Promise<string>;
   /** Fixed bundled history import Shortcut. Optional for older native binaries. */
   getHistoryShortcutURL?(): Promise<string>;
   getAutomationInputProbeAt(): Promise<number | null>;

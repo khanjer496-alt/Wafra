@@ -114,6 +114,16 @@ test('a started install or check only accepts Message proof recorded after it', 
   assert.equal(setup.resolveIosSelectedReadiness('notification', { ...model, notificationReadiness: 'shortcut-proven' }, undefined, 5000), 'shortcut-proven');
 });
 
+test('a remounted Message checklist separates a new check from lifetime capture', () => {
+  const status = { enabled: true, entitled: true, setupProofVersion: 3, setupProofAt: 900, firstCapturedAt: 950 };
+  assert.equal(setup.resolveIosSetupReadiness(status, 3), 'first-alert-captured');
+  assert.equal(setup.resolveIosSetupReadiness(status, 3, 1000), 'not-added');
+  const checked = { ...status, setupProofAt: 1010 };
+  assert.equal(setup.resolveIosSetupReadiness(checked, 3, 1000), 'shortcut-proven');
+  assert.equal(setup.resolveIosSetupReadiness({ ...checked, firstCapturedAt: 1050 }, 3, 1000), 'first-alert-captured');
+  assert.equal(setup.resolveIosSetupReadiness({ ...checked, entitled: false }, 3, 1000), 'not-added');
+});
+
 test('only a confirmed v2 setup with v2 proof on a v3 build reads as an upgrade', () => {
   const model = { shortcutVersion: 3, setupProofVersion: 1, captureHealth: { enabled: true } };
   const v2 = { futureAutomationConfirmed: true };
@@ -140,4 +150,17 @@ test('bank-message verification needs qualified capture as well as a receipt aft
   assert.equal(setup.iosMessageAutomationVerified({}, { ...qualified, setupProofAt: 50, lastMessageReceivedAt: 60 }), true);
   assert.equal(setup.iosMessageAutomationVerified({}, { setupProofAt: 50, lastMessageReceivedAt: 60 }), false);
   assert.equal(setup.iosMessageAutomationVerified({}, { ...qualified, lastMessageReceivedAt: 60 }), false);
+});
+
+test('a message received after a fresh setup is distinct from the lifetime financial milestone', () => {
+  const progress = { futureAutomationConfirmedAt: 100, futureAttemptStartedAt: 150 };
+  const fresh = { captureHealth: { firstCapturedAt: 110 }, lastMessageReceivedAt: 160 };
+  assert.equal(setup.iosMessageReceivedSinceSetup(progress, fresh), true);
+  assert.equal(setup.iosMessageAutomationVerified(progress, fresh), false);
+  assert.equal(setup.iosMessageAutomationVerified(progress, { ...fresh, captureHealth: { firstCapturedAt: 160 } }), true);
+  for (const lastMessageReceivedAt of [null, undefined, -1, NaN, 99, 125, 150]) {
+    assert.equal(setup.iosMessageReceivedSinceSetup(progress, { lastMessageReceivedAt }), false);
+  }
+  assert.equal(setup.iosMessageReceivedSinceSetup({}, fresh), false);
+  assert.equal(setup.iosMessageReceivedSinceSetup({}, { ...fresh, setupProofAt: 130 }), true);
 });

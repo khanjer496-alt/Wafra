@@ -7,14 +7,16 @@
  *   2. a card payment is overdue
  *   3. transfers wait for an answer (the Transfers question queue)
  *   4. a monthly limit is over
+ *   5. payments wait in Review (quiet: never in the warning colours)
+ *   6. it is time for a backup file (backup-reminder.ts; quiet, and "Not now" lasts a month)
  *
  * Each need has a key; a need dismissed for the session is passed over and
  * the next one, if any, takes its place. Pure: the screen supplies the facts.
  */
 
-export type TrackingNeed = 'paused' | 'stopped' | 'off';
+type TrackingNeed = 'paused' | 'stopped' | 'off';
 
-export interface NeedsYouFacts {
+interface NeedsYouFacts {
   /** Tracking that needs the person, or null when it is running (or deliberately switched off). */
   tracking: TrackingNeed | null;
   /** The earliest overdue card payment, if any. */
@@ -23,6 +25,10 @@ export interface NeedsYouFacts {
   transferQuestions: number;
   /** Monthly limits already over this month. */
   limitsOver: number;
+  /** Payments waiting in Review, as Review counts them (waitingReviews). */
+  reviewsWaiting: number;
+  /** There has never been a backup, or the last one is a month old (backupReminder). */
+  backup: 'first' | 'again' | null;
   /** Need keys dismissed this session. */
   dismissed: ReadonlySet<string>;
 }
@@ -31,7 +37,9 @@ export type Need =
   | { kind: 'tracking'; key: string; tracking: TrackingNeed }
   | { kind: 'card'; key: string; dueId: string; title: string; amountFils: number; daysLate: number }
   | { kind: 'transfers'; key: string; count: number }
-  | { kind: 'limit'; key: string; count: number };
+  | { kind: 'limit'; key: string; count: number }
+  | { kind: 'review'; key: string; count: number }
+  | { kind: 'backup'; key: string; backup: 'first' | 'again' };
 
 export function pickNeed(facts: NeedsYouFacts): Need | null {
   const candidates: Need[] = [];
@@ -43,6 +51,8 @@ export function pickNeed(facts: NeedsYouFacts): Need | null {
   }
   if (facts.transferQuestions > 0) candidates.push({ kind: 'transfers', key: 'transfers', count: Math.floor(facts.transferQuestions) });
   if (facts.limitsOver > 0) candidates.push({ kind: 'limit', key: 'limit', count: Math.floor(facts.limitsOver) });
+  if (facts.reviewsWaiting > 0) candidates.push({ kind: 'review', key: 'review', count: Math.floor(facts.reviewsWaiting) });
+  if (facts.backup) candidates.push({ kind: 'backup', key: 'backup', backup: facts.backup });
   return candidates.find((need) => !facts.dismissed.has(need.key)) ?? null;
 }
 
@@ -79,9 +89,9 @@ export function subscribeDismissedNeeds(listener: () => void): () => void {
 }
 
 /** Below this window height (pt) the pill goes inline: a floating one would sit on the first rows. */
-export const NEEDS_YOU_SHORT_WINDOW = 700;
+const NEEDS_YOU_SHORT_WINDOW = 700;
 /** From this text scale the pill goes inline, for the same reason. */
-export const NEEDS_YOU_INLINE_FONT_SCALE = 1.2;
+const NEEDS_YOU_INLINE_FONT_SCALE = 1.2;
 
 /**
  * Whether the Needs you pill sits inline at the top of Home's sheet rather

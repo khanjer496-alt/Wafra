@@ -1,11 +1,12 @@
 const { IOSConfig } = require('@expo/config-plugins');
 
+// Xcode 27 rejects even an explicit .main in App Intent metadata.
+// LocalizedStringResource defaults to the host's main bundle.
 function localizedMetadata(key) {
   return `LocalizedStringResource(
     "${key}",
     defaultValue: "",
-    table: "WafraHistoryIntents",
-    bundle: .main
+    table: "WafraHistoryIntents"
   )`;
 }
 

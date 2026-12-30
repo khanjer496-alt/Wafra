@@ -67,6 +67,11 @@ for (const [currency, country, sender, body, minor, format] of [
   ok('a directed transfer posts as a transfer, never as spending at a person',
     transfer?.transferHint === true && transfer.type === 'expense' && transfer.merchant === 'Outgoing transfer' &&
       transfer.bestEffort?.format === 'universal:transfer:debit', transfer);
+  // "from your account … to NAME" says which way it went even though "transferred" alone does not (worldwide reader).
+  const sent = unproven('USD', 'US', 'CHASE', 'Chase: USD 40.00 transferred from your account ending 4421 to JOHN SMITH.');
+  ok('"transferred from your account to NAME" is a transfer out, never spending at a person',
+    sent?.transferHint === true && sent.type === 'expense' && sent.amountFils === 4000 && sent.merchant === 'Outgoing transfer' &&
+      sent.bestEffort?.format === 'world:transfer:debit', sent);
 }
 
 /* ── Never posts: every non-completed or unclear message stays in Review ── */
@@ -80,7 +85,7 @@ for (const [label, body] of [
   ['future charge', 'Chase Bank alert: Your card ending 4421 will be charged USD 24.86 at NORTH STAR MARKET.'],
   ['reversal wording', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET. Reversed.'],
   ['two competing amounts', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 and USD 12.00 at NORTH STAR MARKET.'],
-  ['undirected transfer', 'Chase: USD 40.00 transferred from your account ending 4421 to JOHN SMITH.'],
+  ['undirected transfer', 'Chase: Transfer of USD 40.00, account ending 4421, JOHN SMITH.'],
   ['future-dated', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET on 2026-12-30.'],
   ['statement', 'Chase: Your statement is ready. Statement balance USD 1,024.86, minimum payment due USD 35.00.'],
 ]) {
@@ -410,7 +415,10 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('iOS live capture builds its sessions from the persisted setting',
     /createLaunchAlertSession\(\{[\s\S]{0,600}?bestEffort: \{ enabled: bestEffortAutoPostEnabled\(\), country: getActiveCountry\(\) \}/.test(read('src/lib/ios-local-capture.ts')) &&
       !/bestEffort: \{ enabled: (?:true|false)/.test(read('src/lib/ios-local-capture.ts')) &&
-      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 1);
+      // Once for the text itself, once for a notice whose heading holds the sum and is read with its lines as they stand,
+      // and once more for each half of a notice that somebody other than the bank may have written.
+      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 3 &&
+      /if \(above && toldBySomebody\(envelope\.text, above, parsed, \(part\) =>\s*session\.parseUnproven\(part,/.test(read('src/lib/local-message-record.ts')));
   ok('the killed-process Android wake mirrors the persisted setting before parsing',
     /function applyLedgerContext[\s\S]*?setBestEffortAutoPostEnabled\(state\.bestEffortAutoPost\)[\s\S]*?return true;/
       .test(read('src/lib/android-live-background.ts')));
@@ -422,7 +430,7 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     /onPress=\{\(\) => setConfirmingUndo\(true\)\}/.test(sheet) && /autoAddedUndoConfirm/.test(sheet));
   const autoImport = read('src/lib/auto-import.ts');
   ok('semantic generalisation posts only through the same policy',
-    /certification\?\.decision === 'semantic-generalized' && universalEvent(?:\s*&&\s*!gulfNeighbourOwned)?\s*\?\s*decideBestEffortAutoPost/.test(autoImport));
+    /certification\?\.decision === 'semantic-generalized' && universalEvent(?:\s*&&\s*!gulfNeighbourOwned)?(?:\s*&&\s*!isContradictedAlert\([^)]*\))?\s*\?\s*decideBestEffortAutoPost/.test(autoImport));
   // Qatar/Kuwait/Bahrain/Oman via a recognised institution are owned by
   // decideGulfNeighbourPosting: neither semantic generalization nor
   // certification may post them on the notification path.
@@ -570,12 +578,11 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['KWD', 'DE', 'MYBANK', 'MYBANK: Purchase of KWD 12.500 with card ending 1234 at TALABAT KUWAIT on 02/10/2026.'],
     // Pound STERLING written in Arabic is not the Egyptian pound.
     ['EGP', 'EG', 'CIB', 'تم خصم 100.00 جنيه استرليني من بطاقتك رقم 1234 لدى AMAZON UK'],
-    // A "compra aprobada" heading also opens holds and fraud questions; it stays in Review.
-    ['MXN', 'MX', 'BBVA', 'BBVA: Compra aprobada por $350.00 MXN en OXXO con tu tarjeta terminación 1234.'],
+    // A "compra aprobada" heading also opens holds and fraud questions; those stay in Review.
+    ['MXN', 'MX', 'BBVA', 'BBVA: ¿Reconoces la compra aprobada por $350.00 MXN en OXXO con tu tarjeta terminación 1234? Responde SI o NO.'],
+    ['MXN', 'MX', 'BBVA', 'BBVA: Compra aprobada por $350.00 MXN en HOTEL SOL con tu tarjeta terminación 1234. Importe retenido, pendiente de liquidar.'],
     // A statement in another currency than the ledger is never a due.
     ['EUR', 'DE', 'Chase', 'Chase: Your credit card ending 1005 statement is ready. Statement balance USD 1,234.56, minimum payment USD 35.00 due 10/25/2026.'],
-    // A card payment that names no card cannot settle one.
-    ['USD', 'US', 'Chase', 'Chase: We received your payment of $1,234.56 to your credit card. Thank you.'],
     // A plain "balance" outside a statement announcement is not an amount owed.
     ['GBP', 'GB', 'Barclaycard', 'Barclaycard: Balance £845.20 on card ending 4321. Minimum payment £25.00 due by 18/10/2026.'],
     ['EUR', 'ES', 'BBVA', 'BBVA: Tienes una compra pendiente de 120,00 EUR en ZARA.'],
@@ -607,11 +614,20 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['USD', 'US', 'FNB', 'FNB: R450.00 paid from Cheq a/c..1234 @ CHECKERS SANDTON. Avail R5,200.00. 02Oct 10:15'],
     // A currency-less figure is rupees only in India, and only on a UPI/IMPS/NEFT account alert.
     ['USD', 'US', 'AD-SBIINB', 'Dear UPI user A/C X1234 debited by 450.0 on date 02Oct26 trf to ZOMATO Refno 627512345678.'],
-    ['INR', 'IN', 'AD-SBIINB', 'Your A/C X1234 debited by 450.0 on 02Oct26 at ZOMATO.'],
+    // …nor beside a rail of another country, nor from nobody a bank answers for.
+    ['INR', 'IN', '+919812345678', 'Debited by 450.0 on 02Oct26 at ZOMATO.'],
+    ['EUR', 'DE', 'ING', 'Your A/C X1234 debited by 450.0 on 02Oct26 by UPI to ZOMATO.'],
     // "يتم" is in progress, not completed.
     ['EGP', 'EG', 'NBE', 'يتم تحويل مبلغ 1,500.00 جنيه من حسابك رقم ***1234 إلى أحمد محمد'],
   ]) {
     ok(`${cc}: never auto-posted — ${body.slice(0, 56)}…`, worldwide(currency, cc, sender, body, currency === 'KWD' ? 3 : 2) === null);
+  }
+  // A card payment that names no card settles none: it is kept as "Card payment", outside spending and income, for the person to check.
+  {
+    const bill = worldwide('USD', 'US', 'Chase', 'Chase: We received your payment of $1,234.56 to your credit card. Thank you.');
+    ok('US: a paid bill that names no card is a marked "Card payment" and settles no card',
+      bill?.kind === 'transaction' && bill.merchant === 'Card payment' && bill.type === 'income' && bill.amountFils === 123456 &&
+        bill.transferHint === true && bill.card === null && !!bill.bestEffort, bill);
   }
 }
 
@@ -683,9 +699,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['airtime received, lower case', 'GHS', 'GH', 'MTN', 'Transaction ID: 000001234 confirmed. You have received airtime of GHS5.00 from 0240000000 - SAMPLE NAME on 2026-03-02 at 10:00:00.'],
     ['a merchant order receipt', 'INR', 'IN', 'TX-FOODAP-S', 'Payment Confirmed! Your FoodApp Order #998877665544 of Rs. 420.0 was successfully paid on 02/03/2026 at 8:10 PM. Txn ID: 1122334455. Enjoy!'],
     ['a fund unit allocation', 'KES', 'KE', 'SAMPLEFUND', 'Dear MEMBER, Your account for Sample Money Market Fund has been credited with Kes 3,000.00 and 3,000.00 units, as of 02 Mar, 2026.'],
-    ['a payment to your own card (a settlement, not spending)', 'USD', 'US', '227898', 'Capital One Alert: You paid $1,250.00 to your Sample Rewards Card…(1234) on May 8, 2026. Msg & data rates may apply.'],
   ]) {
     ok(`never auto-added: ${label}`, worldwide(currency, cc, sender, body) === null);
+  }
+  {
+    // A payment to the reader's own card is a settlement: "Card payment" is a transfer, never spending.
+    const paid = worldwide('USD', 'US', '227898', 'Capital One Alert: You paid $1,250.00 to your Sample Rewards Card…(1234) on May 8, 2026. Msg & data rates may apply.');
+    ok('a payment to your own card is a marked "Card payment", not spending',
+      paid?.kind === 'transaction' && paid.merchant === 'Card payment' && paid.transferHint === true && paid.amountFils === 125000 &&
+        paid.categoryGuess === 'other' && paid.card === null && !!paid.bestEffort, paid);
   }
   for (const [label, currency, cc, sender, body, minor, type] of [
     ['buying airtime is still spending', 'KES', 'KE', 'MPESA', 'QX12AB34CE Confirmed. Ksh50.00 sent to SAFARICOM for airtime on 2/3/26 at 9:12 AM. New M-PESA balance is Ksh1,200.00.', 5000, 'expense'],
@@ -806,9 +828,14 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     'PayPal has received your transfer of €500',
     'Wise has received your transfer of €500',
     'Revolut Ltd has received your transfer of €75 — your top-up is complete',
-    'Your savings space has received your transfer of €100',
     'Once JAMIE ROE has received your bank transfer of €75 we will notify you.',
   ]) never(body.slice(0, 60), 'EUR', 'DE', 'de.number26.android', body);
+  {
+    // The person's own savings space: it left one pocket for another, so it is neither spending nor income.
+    const row = worldwide('EUR', 'DE', 'de.number26.android', 'Your savings space has received your transfer of €100');
+    ok('a transfer into the own savings space is an own-account move, never spending or income',
+      row?.merchant === 'Own account transfer' && row.transferHint === true && row.amountFils === 10000 && row.type === 'expense', row);
+  }
   posts('a named person receiving your transfer is money out', 'EUR', 'DE', 'de.number26.android',
     'JAMIE ROE has received your bank transfer of €75 ║ N26', 7500, 'expense');
 
@@ -848,8 +875,13 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE that we flagged as suspicious.',
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE that we held.',
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE. Code 123456.',
-    'Chase: ALEX made a $19.99 return transaction with CORNER CAFE.',
   ]) never(body.slice(0, 70), 'USD', 'US', '24273', body);
+  {
+    // Brought back to the shop: the money returns, it is not spent a second time.
+    const back = worldwide('USD', 'US', '24273', 'Chase: ALEX made a $19.99 return transaction with CORNER CAFE.');
+    ok('a "return transaction" is a refund', back?.type === 'income' && back.amountFils === 1999 && back.merchant === 'CORNER CAFE' &&
+      /:refund:credit$/.test(back.bestEffort?.format ?? ''), back);
+  }
   // 2. Anonymous payers and money-claim links.
   for (const body of [
     'Somebody paid you $500! Collect now at venmo-pay.example/collect',
@@ -888,18 +920,20 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
 
   // Round 3: genuine footers must not cost a completed alert.
   for (const [label, currency, cc, sender, body, minor] of [
-    ['first direct hyphenated fraud link', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.first-direct.com/fraud', 1250],
+    ['first direct fraud link', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.firstdirect.com/fraud', 1250],
     ['Co-operative Bank fraud link', 'GBP', 'GB', 'CoopBank', 'Co-operative Bank: You spent £12.50 at Tesco Express. Not you? Visit www.co-operativebank.co.uk/fraud', 1250],
     ['Co-operative Bank help link', 'GBP', 'GB', 'CoopBank', 'You spent £12.50 at Tesco Express. For help visit https://www.co-operativebank.co.uk/help', 1250],
     ['a hyphenated bank domain', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Manage cards at https://www.bank-abc.com/cards', 2486],
     ['a net-banking domain', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Statements: www.net-banking.example.com/home', 2486],
     ['Crédit Agricole fraud link', 'EUR', 'FR', 'CA', 'Paiement par carte effectué : 32,00 EUR chez MARCHE BIO le 02/10/2026. Not you? Visit www.credit-agricole.fr/fraude', 3200],
-    ['Sparkasse block link', 'EUR', 'DE', 'Sparkasse', 'Kartenzahlung erfolgreich: 34,90 EUR bei REWE Markt GmbH am 02.10.2026. Not you? Visit www.sparkasse-koelnbonn.de/sperren', 3490],
     ['an authorisation code footer', 'INR', 'IN', 'VM-HDFCBK', 'Rs.420.00 spent on HDFC Bank Card x1234 at FOODAPP on 2026-10-02:20:10:10. Auth code 123456.', 42000],
     ['a merchant category code', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at TARGET with card ending 4421, merchant code 5411.', 2486],
     ['a lost-card locking tip', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. If your card is lost, it can be locked in the app.', 2486],
     ['a rewards tagline', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Earn 5% back on groceries.', 2486],
   ]) posts(label, currency, cc, sender, body, minor, 'expense');
+  // "Not you?" beside an address that only looks like the bank's: anybody may register one, so the person is asked.
+  never('a hyphen in an address the bank does not use', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.first-direct.com/fraud');
+  never('an address that only begins with the bank\'s name', 'EUR', 'DE', 'Sparkasse', 'Kartenzahlung erfolgreich: 34,90 EUR bei REWE Markt GmbH am 02.10.2026. Not you? Visit www.sparkasse-koelnbonn.de/sperren');
   never('a weak verb with "now" at a non-brand domain', 'USD', 'US', 'UNKNOWN',
     'Your card was charged $612.00 at LAPTOP WORLD. Log in now: http://chasebank.example/x');
   never('a branded header does not vouch for a different domain', 'USD', 'US', 'UNKNOWN',
@@ -952,8 +986,16 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   // B8. One dot and three digits in a two-decimal currency is 7.00 OR 7,000.00.
   ok('IN: "Rs. 7.000" is ambiguous and never auto-added',
     auto('INR', 'IN', 'Rs. 7.000 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD') === null);
-  ok('DE: "EUR 1.234" is ambiguous and never auto-added',
-    auto('EUR', 'DE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null);
+  {
+    // Where the comma is the decimal mark a dot can only group: German and Spanish alerts print whole euros as "1.234 €".
+    const row = auto('EUR', 'DE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.');
+    ok('DE: "EUR 1.234" is 1,234 euros, never 1.23', row?.amountFils === 123400 && row.type === 'expense' && row.date === '2026-10-04', row);
+    ok('IE and US: the same "EUR 1.234" is ambiguous and never auto-added',
+      auto('EUR', 'IE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null &&
+        auto('USD', 'US', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null);
+    ok('DE: a price per litre is never the payment',
+      auto('EUR', 'DE', 'EUR 1.679/l charged to card 1234 at SHELL BERLIN on 04/10/2026.') === null);
+  }
   for (const [currency, cc, body, minor, exponent] of [
     ['INR', 'IN', 'Rs. 7.00 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD', 700, 2],
     ['INR', 'IN', 'Rs. 7,000.00 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD', 700000, 2],
@@ -1120,10 +1162,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     const mpesa = 'QX81TR4KLM Confirmed. You have received Ksh 6,400.00 from PETER KAMAU 0711000333 on 4/10/26 at 9:15 AM. New M-PESA balance is Ksh 6,512.40.';
     ok('KE: a received-money claim from a mobile number with no own account is never auto-added',
       auto('KES', 'KE', mpesa, 2, '+254711000222') === null, auto('KES', 'KE', mpesa, 2, '+254711000222'));
-    // Parser fold of #151: a BLANK sender (iOS History, paste) is treated
-    // like a phone number for a money-arrived claim with no own tail.
-    ok('KE: the same credit with no sender at all is never auto-added',
-      auto('KES', 'KE', mpesa) === null, auto('KES', 'KE', mpesa));
+    // An old iPhone message or a paste has no sender. Only the wallet's or the
+    // bank's own receipt (its reference, its balance) stands in for one: the
+    // money is added as an incoming transfer, marked, and asked on its own row.
+    const incoming = (row, amount) => row?.type === 'income' && row.amountFils === amount && row.merchant === 'Incoming transfer' &&
+      row.transferHint === true && row.card === null && !!row.bestEffort;
+    ok('KE: the same receipt with no sender at all is a marked incoming transfer',
+      incoming(auto('KES', 'KE', mpesa), 640000), auto('KES', 'KE', mpesa));
+    ok('KE: a bare claim with no sender, reference or balance is never auto-added',
+      auto('KES', 'KE', 'You have received Ksh 6,400.00 from PETER KAMAU.') === null);
     const genuine = auto('KES', 'KE', mpesa, 2, 'MPESA');
     ok('KE control: the same M-Pesa credit from MPESA still auto-adds',
       genuine?.bestEffort && genuine.type === 'income' && genuine.amountFils === 640000, genuine);
@@ -1135,7 +1182,7 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     const php = 'You have received PHP 2,500.00 from J. SANTOS 09170000000. Your new balance is PHP 2,612.75. Ref. No. 40021.';
     ok('PH: a "You have received PHP" claim from a mobile number is never auto-added',
       auto('PHP', 'PH', php, 2, '+639170000000') === null);
-    ok('PH: the same claim with no sender is never auto-added', auto('PHP', 'PH', php) === null);
+    ok('PH: the same receipt with no sender is a marked incoming transfer', incoming(auto('PHP', 'PH', php), 250000), auto('PHP', 'PH', php));
     ok('KE: a USSD code ("Dial *334#") is not an own-card reference',
       auto('KES', 'KE', 'Dial *334# to join. Confirmed. You have received Ksh 9,930.00 from MARY ATIENO. New balance is Ksh 9,940.00.', 2, '+254711000222') === null);
     // A masked figure that is NOT the reader's own (the payer's phone, a
@@ -1149,15 +1196,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     }
     ok('US: a masked reference ("Ref *2207") is not an own account',
       auto('USD', 'US', 'You have received $1,450.00 from MARK JONES. Ref *2207.', 2, '+12025550147') === null);
-    // Own-instrument words with a tail still answer for it, in any script.
+    // Anyone can write from an ordinary phone number and print four digits as "your account", so the person is asked;
+    // with no sender at all (an iPhone's history) the tail still answers for it.
     for (const [currency, cc, body, minor] of [
-      ['INR', 'IN', 'Rs 1,800.00 credited to a/c *917 on 06-10-26 by IMPS from RAVI K. Ref 600123.', 180000],
       ['INR', 'IN', 'INR 2,250.00 credited to A/c XX5520 on 06-10-26 by NEFT. Ref 600124.', 225000],
       ['USD', 'US', 'Your refund of $31.00 from CITY BOOKS was credited to card ending 4421.', 3100],
     ]) {
-      const row = auto(currency, cc, body, 2, '+12025550147');
-      ok(`${cc}: an own account or card tail answers for a phone sender — ${body.slice(0, 40)}`,
-        row?.bestEffort && row.type === 'income' && row.amountFils === minor, row);
+      ok(`${cc}: an account tail does not answer for a private phone number — ${body.slice(0, 40)}`, auto(currency, cc, body, 2, '+12025550147') === null);
+      const row = auto(currency, cc, body);
+      ok(`${cc}: … and does where nobody is named as the sender`, row?.bestEffort && row.type === 'income' && row.amountFils === minor, row);
     }
     for (const [name, text] of [
       ['Arabic account number', 'تم إيداع مبلغ 500 في حساب رقم XXXX1234'],
@@ -1176,9 +1223,10 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ]) {
       ok(`not an own-instrument tail: ${name}`, policy.namesOwnInstrumentTail(text) === false);
     }
-    const tailed = auto('INR', 'IN', 'Rs. 2,400.00 credited to your A/c XX4410 on 05/10/2026 by A/c linked to VPA asha@upi (UPI Ref No 512233).', 2, '+919812345678');
-    ok('IN control: a credit naming the own account tail still auto-adds from a long number',
-      tailed?.bestEffort && tailed.type === 'income' && tailed.amountFils === 240000, tailed);
+    const credited = 'Rs. 2,400.00 credited to your A/c XX4410 on 05/10/2026 by A/c linked to VPA asha@upi (UPI Ref No 512233).';
+    ok('IN: a credit naming the own account tail is never auto-added from a private number', auto('INR', 'IN', credited, 2, '+919812345678') === null);
+    const tailed = auto('INR', 'IN', credited, 2, 'VM-HDFCBK');
+    ok('IN control: from the bank\'s own header it is', tailed?.bestEffort && tailed.type === 'income' && tailed.amountFils === 240000, tailed);
   }
   {
     // A senderless exact template posts like any senderless alert; from a
@@ -1324,8 +1372,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   };
   const mpesa = 'QX81TR4KLM Confirmed. You have received Ksh 6,400.00 from PETER KAMAU 0711000333 on 4/10/26 at 9:15 AM. New M-PESA balance is Ksh 6,512.40.';
   const senderless = history('KES', 'KE', mpesa);
-  ok('History: a senderless M-Pesa credit naming no own account waits in Review instead of being auto-added',
-    senderless.parsed.length === 0 && senderless.reviewCandidates.length === 1, senderless);
+  ok('History: a senderless M-Pesa receipt with its reference and balance is a marked incoming transfer',
+    senderless.parsed.length === 1 && !!senderless.parsed[0].bestEffort && senderless.parsed[0].merchant === 'Incoming transfer' &&
+      senderless.parsed[0].amountFils === 640000 && senderless.parsed[0].card === null, senderless);
   const fromPhone = history('KES', 'KE', mpesa, '+254711000222');
   ok('History: the same credit from a mobile number waits in Review instead of being dropped',
     fromPhone.parsed.length === 0 && fromPhone.reviewCandidates.length === 1, fromPhone);
@@ -1350,13 +1399,13 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   const linkedClaim = history('INR', 'IN', 'Your wallet amount of Rs. 48,200 is credited to 98XXXXXX10. Sign up today: w4l.example/k2', '+919800000001');
   ok('History: a phone-number credit claim with a link never becomes a Review card',
     linkedClaim.parsed.length === 0 && linkedClaim.reviewCandidates.length === 0, linkedClaim);
-  // Parser fold of #151: a senderless credit that names no own account or
-  // card is never auto-added (it is the shape of a fake "you received" text).
-  // One with a rail or bank word waits in Review; a bare one is not imported.
+  // A senderless credit that names no own account or card is the shape of a
+  // fake "you received" text too: only the words of a payment rail or a bank
+  // let it in, as an incoming transfer the person is asked about. A bare one is not imported.
   {
     const pix = history('BRL', 'BR', 'Pix recebido de R$ 90,00 de MARINA SOUZA.');
-    ok('History: a senderless Pix credit naming no own account waits in Review',
-      pix.parsed.length === 0 && pix.reviewCandidates.length === 1, pix);
+    ok('History: a senderless Pix credit naming no own account is a marked incoming transfer',
+      pix.parsed.length === 1 && !!pix.parsed[0].bestEffort && pix.parsed[0].merchant === 'Incoming transfer' && pix.parsed[0].amountFils === 9000, pix);
     const refund = history('USD', 'US', 'Refund of $35.00 from RIVER SHOES');
     ok('History: a bare senderless refund claim is never auto-added', refund.parsed.length === 0, refund);
   }
@@ -1585,15 +1634,158 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     at('COP', 'CO', 'Your card ending 1234 was charged $45 at EXITO.') === null);
   const ph = at('PHP', 'PH', 'Your card ending 5678 was used for P3,200.00 at SHELL C5.');
   ok('PH: "P3,200.00" is 3,200.00 pesos', ph?.amountFils === 320000 && ph.currency === 'PHP', ph);
-  ok('PH: a bare "P3200" and "Level P3" are not money',
-    at('PHP', 'PH', 'Your card ending 5678 was used for P3200 at SHELL C5.') === null &&
-    at('PHP', 'PH', 'Level P3 parking, spend 1000 more to win') === null);
+  const bare = at('PHP', 'PH', 'Your card ending 5678 was used for P3200 at SHELL C5.');
+  ok('PH: "used for P3200 at" is 3,200 pesos', bare?.amountFils === 320000 && bare.currency === 'PHP', bare);
+  ok('PH: "Level P3" is not money',
+    at('PHP', 'PH', 'Level P3 parking, spend 1000 more to win') === null &&
+    at('PHP', 'PH', 'Your card ending 5678 was used on Level P3 at SM MALL.') === null);
+  ok('PH: "Gate P3200" and "Ref P3200" are not money',
+    at('PHP', 'PH', 'Your card ending 5678 was used at Gate P3200, SM MALL.') === null &&
+    at('PHP', 'PH', 'Your card ending 5678 was used at SM MALL. Ref P3200.') === null);
   ok('"P3,200.00" outside the Philippines is not pesos',
     at('USD', 'US', 'Your card ending 5678 was used for P3,200.00 at SHELL C5.') === null);
   // A shared bank name outside the Gulf (HSBC in Hong Kong) is not UAE evidence.
   setActiveCountry('HK'); markets.setLedgerCurrency('HKD', 2);
   const hk = unproven('HKD', 'HK', '#HSBC', 'HSBC: You have received HKD 1,250.00 from LEE KA MING via FPS to your account ending 421 on 02 Sep 2026 14:05.');
   ok('HK: an HKD alert from HSBC on an HKD ledger posts through the worldwide path', hk?.amountFils === 125000 && hk.currency === 'HKD', hk);
+}
+
+/* ── An unaccounted debit waits in Review ──────────────────────────────
+ * From no sender (iPhone History, pasted text) or a phone number, a debit
+ * that names no own card or account tail and states nothing else a bank
+ * records (merchant or payee, date, balance or other figure left, issuer
+ * reference) is not auto-added. The published UK smishing text is the shape. */
+{
+  const scam = 'A withdrawal of £1566.04 has been made from your account. If this wasn’t you please call the fraud team on XXXX XXX XXXX immediately.';
+  const decide = (body, sender) => {
+    const event = inspectUniversalBankEvent(body, { sender });
+    return policy.decideBestEffortAutoPost({ source: body, sender, event, enabled: true, country: 'GB', routedMarket: null,
+      launchSenderMarket: null, ledgerCurrency: 'GBP', ledgerExponent: 2, observedAt: NOW, fxLookup: () => null });
+  };
+  for (const [label, body] of [
+    ['the published UK scam text', scam],
+    ['the same text without its callback hook', 'A withdrawal of £1566.04 has been made from your account.'],
+    ['a bare "has been debited from your account"', '£1,566.04 has been debited from your account.'],
+    ['a callback hook with a merchant but no tail', 'Your card was charged £499.00 at APPLE STORE. If this wasn’t you call us on 0800 000 0000.'],
+  ]) {
+    for (const sender of ['', '+447700900123']) {
+      const decision = decide(body, sender);
+      ok(`unaccounted debit (${label}, sender ${JSON.stringify(sender)}) waits in Review`,
+        decision.outcome === 'review' && decision.reason === 'unverified-sender', decision);
+      ok(`unaccounted debit (${label}, sender ${JSON.stringify(sender)}) is not auto-added by the session`,
+        unproven('GBP', 'GB', sender, body) === null);
+    }
+  }
+  for (const sender of ['', '+447700900123']) {
+    const iphone = parseHistoricalMessageRecords([JSON.stringify({ v: 1, id: 'a'.repeat(64), text: scam,
+      receivedAt: new Date(NOW).toISOString() })], {}, new Date(NOW), new Set(), session('GBP', 'GB'));
+    ok('iPhone History: the UK scam text is not auto-added and waits in Review',
+      iphone.parsed.length === 0 && iphone.reviewCandidates.length === 1, { parsed: iphone.parsed.length, review: iphone.reviewCandidates.length });
+    const held = inspectSourceFreeRefusedAlert({ source: scam, sender, observedAt: NOW, channel: 'inbox', session: session('GBP', 'GB') });
+    ok(`Android (sender ${JSON.stringify(sender)}): the UK scam text reaches Review, not the ledger`, held.kind === 'review', held.kind);
+  }
+  // A registered sender keeps the text's own decision: the rule is about
+  // senders nobody is accountable for, not about the wording.
+  ok('a registered sender keeps a tail-less debit (the rule is sender + tail, not wording)',
+    decide('Barclays: Cash withdrawal GBP 80.00 was debited at an ATM.', 'BARCLAYS').outcome === 'post');
+  // The same senderless debit still auto-adds when it names the reader's tail
+  // in any pack language, or states a fact only the issuer records.
+  for (const [label, body] of [
+    ['English "card ending with"', 'Purchase of £42.50 by Card Ending with 6737.'],
+    ['French "carte se terminant par"', 'Achat de 23,75 € effectué avec votre carte se terminant par 4821.'],
+    ['German "Karte endet auf"', 'Kartenzahlung erfolgreich: EUR 53,18. Karte endet auf 8624.'],
+    ['Arabic "بطاقتك المنتهية"', 'تم خصم 85.00 GBP من بطاقتك المنتهية 1234.'],
+    ['a masked figure with a check digit', 'Saque de £200,00 realizado na conta final 1234-5.'],
+    ['a merchant', 'You spent £12.40 at COSTA COFFEE.'],
+    ['a resulting balance', 'You spent £12.40. Your balance is now £1,045.18.'],
+    ['an issuer reference', 'You sent £45.00 with Faster Payments. Ref# 7XK2P9QJ.'],
+  ]) {
+    const decision = decide(body, '');
+    ok(`senderless debit with ${label} is not an unverified-sender refusal`,
+      !(decision.outcome === 'review' && decision.reason === 'unverified-sender'), decision);
+  }
+  // Hostile variants found in review: a payee's tail, a reference label with
+  // no identifier, a phone sender with a merchant. None may auto-add.
+  for (const [label, body, sender] of [
+    ['a payee tail the reader also read', 'You sent £500.00 to account XXXX1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a payee tail with "ending"', '£500.00 sent to account ending 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a named payee before the tail', 'You paid £1566.04 to JOHN SMITH account ending 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a beneficiary before the tail', 'You sent £1566.04 to beneficiary JOHN SMITH acc 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['"Your receipt will follow by post."', 'A withdrawal of £1566.04 has been made from your account. Your receipt will follow by post.', ''],
+    ['"Invoice will follow."', 'A withdrawal of £1566.04 has been made from your account. Invoice will follow.', ''],
+    ['"Transaction ID will be sent shortly."', 'A withdrawal of £1566.04 has been made from your account. Transaction ID will be sent shortly.', ''],
+    ['"Please quote reference when you call us."', 'A withdrawal of £1566.04 has been made from your account. Please quote reference when you call us.', ''],
+    ['"Case ABCD1234EF opened."', 'A withdrawal of £1566.04 has been made from your account. Case ABCD1234EF opened.', ''],
+    ['"Call us today quoting SECURE2024."', 'A withdrawal of £1566.04 has been made from your account. Call us today quoting SECURE2024.', ''],
+    ['a phone sender with a merchant', 'Your card was charged £499.00 at APPLE STORE.', '+447700900123'],
+    ['a Wafra transport label as sender', 'A withdrawal of £1566.04 has been made from your account.', 'Wafra Automation'],
+  ]) {
+    ok(`hostile unaccounted debit (${label}) is not auto-added`, unproven('GBP', 'GB', sender, body) === null &&
+      decide(body, sender).outcome === 'review', decide(body, sender));
+  }
+  ok('the reader\'s own tail after "using your" still counts', policy.namesOwnDebitInstrument('Paid £20.00 to AMAZON using your card ending 1234.'));
+  // Bounded: whitespace runs after instrument words cost linear time.
+  {
+    const long = 'A withdrawal of £1566.04 has been made from your account ' + 'card '.repeat(20) + ' '.repeat(1900) + '\n'.repeat(1900) + '.';
+    const started = process.hrtime.bigint();
+    for (let i = 0; i < 5; i += 1) policy.namesOwnDebitInstrument(long);
+    const ms = Number(process.hrtime.bigint() - started) / 1e6 / 5;
+    ok(`debit tail scan stays fast on 4 KB of whitespace after instrument words (${ms.toFixed(1)} ms)`, ms < 20, ms);
+  }
+  // A tail after a payee word is the payee's, not the reader's.
+  ok('"to account XXXX1234" on a debit is the payee\'s tail', !policy.namesOwnDebitInstrument('£500.00 transferred to account XXXX1234 of JOHN.'));
+  ok('a price after a mask is not a tail ("Card XXX 250 AED")', !policy.namesOwnDebitInstrument('Payment with Card XX 250 AED done.'));
+  ok('a currency code before a figure is not a tail ("card payment of AED 1234")', !policy.namesOwnDebitInstrument('card payment of AED 1234'));
+}
+
+/* ── The safety rule reads tails and references in every pack language ──
+ * The language packs post German, French, Spanish, Italian, Dutch, Polish,
+ * Greek, Russian, Turkish, Hindi and Arabic-wallet alerts. A senderless
+ * alert in those languages must be able to name the reader's own tail (or an
+ * issuer reference) the same way an English one does, and a payer's or a
+ * figure's tail must still never count. */
+{
+  for (const [label, body] of [
+    ['Polish "karta"', 'Płatność kartą *4821 na kwotę 45,00 PLN.'],
+    ['Greek "κάρτα"', 'Αγορά 23,40 € με την κάρτα *4821.'],
+    ['Russian "картой"', 'Покупка 1 250 ₽ картой *4821.'],
+    ['Russian "счёт"', 'Списание 1 250 ₽ со счёта *4821.'],
+    ['Turkish "hesabınız"', 'Hesabınız ****4821 üzerinden 250,00 TL harcama yapılmıştır.'],
+    ['Hindi "खाते"', 'आपके खाते XX4821 से रु.750.00 डेबिट किए गए हैं।'],
+  ]) ok(`a debit tail in ${label} is the reader's`, policy.namesOwnDebitInstrument(body), body);
+  for (const [label, body] of [
+    ['a Turkish lira price', 'Kartı 1500 TL ödendi.'],
+    ['a rouble price', 'Оплата картой 1500 руб.'],
+  ]) ok(`a price after an instrument word is not a tail (${label})`, !policy.namesOwnDebitInstrument(body), body);
+  {
+    const instapay = 'تم تحويل 600 جنيه إلى ahmed.samir@instapay بنجاح. رقم المرجع 2026101012345';
+    ok('an Arabic issuer reference ("رقم المرجع") corroborates a senderless debit',
+      !policy.isUnaccountedDebit(instapay, '', null, () => policy.eventCorroboratesDebit(instapay, inspectUniversalBankEvent(instapay, { sender: '' }))));
+    ok('an Arabic reference label with no identifier does not',
+      !policy.eventCorroboratesDebit('تم تحويل 600 جنيه. احتفظ برقم المرجع', inspectUniversalBankEvent('تم تحويل 600 جنيه. احتفظ برقم المرجع', { sender: '' })));
+  }
+  for (const [label, body] of [
+    ['Spanish "en tu cuenta"', 'Abono de nómina de 1.985,30 EUR en tu cuenta ***4821.'],
+    ['French "sur votre compte"', 'Virement reçu de 250,00 EUR sur votre compte ***4821.'],
+    ['German "auf Ihr Konto"', 'Gutschrift von 250,00 EUR auf Ihr Konto ***4821.'],
+    ['Portuguese "na sua conta"', 'Você recebeu R$ 250,00 na sua conta ***4821.'],
+  ]) ok(`a credit naming the reader's own tail in ${label} counts`, policy.namesOwnInstrumentTail(body, 'credit'), body);
+  for (const [label, body] of [
+    ['Spanish "de la cuenta"', 'Has recibido 250,00 EUR de la cuenta ***4821 de LAURA GARCIA.'],
+    ['German "von Konto"', 'Gutschrift: 250,00 EUR von Konto ***4821 MAX MUSTERMANN.'],
+    ['Dutch "van rekening"', 'Bijschrijving van € 250,00 van rekening ***4821 J. DE VRIES.'],
+    ['Russian "с карты"', 'Зачисление 1 250 ₽ с карты *4821.'],
+  ]) ok(`a payer's tail on a credit in ${label} is not the reader's`, !policy.namesOwnInstrumentTail(body, 'credit'), body);
+  // A held senderless debit in a pack language waits in Review instead of vanishing.
+  for (const [label, body, currency, country] of [
+    ['Italian "Hai pagato"', 'Hai pagato 3,20 € a Bar Centrale', 'EUR', 'IT'],
+    ['French "Vous avez envoyé"', 'Vous avez envoyé 12,00 € à Camille.', 'EUR', 'FR'],
+  ]) {
+    const iphone = parseHistoricalMessageRecords([JSON.stringify({ v: 1, id: 'b'.repeat(64), text: body,
+      receivedAt: new Date(NOW).toISOString() })], {}, new Date(NOW), new Set(), session(currency, country));
+    ok(`iPhone History: an unaccounted ${label} debit waits in Review, not the ledger`,
+      iphone.parsed.length === 0 && iphone.reviewCandidates.length === 1, { parsed: iphone.parsed.length, review: iphone.reviewCandidates.length });
+  }
 }
 
 console.log(`\nbest-effort-autopost: ${pass} passed, ${fail} failed`);

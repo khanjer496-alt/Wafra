@@ -162,7 +162,7 @@ final class WafraBackgroundAlertParserRuntime: @unchecked Sendable {
           let metadataData = Self.boundedData(urls.metadata, limit: 64 * 1024),
           let metadata = Self.metadata(metadataData), metadata.sourceHash == context.sourceHash,
           Self.valid(context, metadata: metadata),
-          let scriptData = Self.boundedData(urls.script, limit: 2 * 1024 * 1024),
+          let scriptData = Self.boundedData(urls.script, limit: 6 * 1024 * 1024),
           SHA256.hash(data: scriptData).map({ String(format: "%02x", $0) }).joined() == metadata.bundleSha256,
           let script = String(data: scriptData, encoding: .utf8),
           !cancellation.isCanceled, isTimely(started),
@@ -244,7 +244,7 @@ final class WafraBackgroundAlertParserRuntime: @unchecked Sendable {
           exactKeys(object, ["v", "parserVersion", "sourceHash", "bundleSha256", "moduleCount", "currencies", "countries"]),
           integer(object["v"]) == 1, let version = integer(object["parserVersion"]), version > 0,
           let source = digest(object["sourceHash"]), let bundle = digest(object["bundleSha256"]),
-          let count = integer(object["moduleCount"]), (1...64).contains(count),
+          let count = integer(object["moduleCount"]), (1...96).contains(count),
           let codes = object["currencies"] as? [String: Any], !codes.isEmpty, codes.count <= 256,
           let countries = object["countries"] as? [String], !countries.isEmpty, countries.count <= 256,
           Set(countries).count == countries.count else { return nil }

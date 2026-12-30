@@ -76,19 +76,19 @@ async function screen({ version = '27.0', capability = true, enabled = false, pr
 test('iOS 26 cannot enable the notification path or call the native receiver', async () => {
   const s = await screen({ version: '26.6.2' });
   assert.match(s.text(), /require iOS 27/);
-  assert.equal(s.button('Enable capture on this iPhone'), undefined);
+  assert.equal(s.button('Turn on automatic capture on this iPhone'), undefined);
   assert.deepEqual(s.events, []);
 });
 test('iOS 27 with an old binary asks for an update without changing capture', async () => {
   const s = await screen({ capability: false });
   assert.match(s.text(), /Update Wafra/);
-  assert.equal(s.button('Enable capture on this iPhone'), undefined);
+  assert.equal(s.button('Turn on automatic capture on this iPhone'), undefined);
   assert.deepEqual(s.events, []);
 });
 test('enabling is explicit and no bank name or SMS proof is required or treated as notification proof', async () => {
   const s = await screen();
   assert.equal(s.events.some(e => typeof e === 'string' && e.startsWith('enabled:')), false);
-  s.button('Enable capture on this iPhone').onPress(); await s.flush();
+  s.button('Turn on automatic capture on this iPhone').onPress(); await s.flush();
   assert.ok(s.events.indexOf('opt-out:false') < s.events.indexOf('enabled:true'));
   assert.match(s.text(), /No bank-name selection/);
   assert.equal(s.button('I saved the notification automation').disabled, true);
@@ -114,7 +114,7 @@ test('revoked capture between render and confirmation cannot complete notificati
 });
 test('a received notification is described as a receipt, never a completed financial import', async () => {
   const s = await screen({ enabled: true, received: Date.now() });
-  assert.match(s.text(), /queue receipt, not proof that a transaction was added/);
+  assert.match(s.text(), /does not prove that a transaction was added/);
   assert.equal(s.button('I saved the notification automation').disabled, false);
 });
 test('the bundled path shares only the fixed local Shortcut and runs its no-input permission check', async () => {

@@ -14,9 +14,10 @@
  * flight the sheet cannot be dismissed or left, so the store's answer is
  * always shown and no second checkout can start beside it.
  */
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ProPlanOptions } from '@/components/pro/pro-plan-options';
 import { ThemedText } from '@/components/themed-text';
@@ -69,10 +70,10 @@ function ProSheetSession({ feature, visible, onClose }: {
   const largeText = useLargeTextLayout();
   const words = settingsECopy(language);
   const copy = proCopy(language);
-  const checkout = useProCheckout();
+  const checkout = useProCheckout('paywall_sheet', visible);
   const {
-    billingAction, selectedPlan, selectedOffer, notice, entitled,
-    privacyPolicyUrl, termsOfUseUrl, buySelectedPlan, restore, openLegal,
+    billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
+    privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, openLegal,
   } = checkout;
   const busy = billingAction !== null;
 
@@ -83,13 +84,13 @@ function ProSheetSession({ feature, visible, onClose }: {
 
   const actions = (
     <View style={styles.actions} testID="pro-sheet-actions">
-      {entitled ? (
+      {entitled || !sellable ? (
         <EButton palette={band} label={t('proContinue')} onPress={onClose} testID="pro-sheet-done" />
       ) : (
         <>
           <EButton
             palette={band}
-            testID="pro-sheet-buy"
+            testID={ctaMode === 'retry' ? 'pro-sheet-retry-prices' : 'pro-sheet-buy'}
             label={billingAction === 'purchase'
               ? t('purchaseInProgress')
               : selectedOffer
@@ -97,11 +98,17 @@ function ProSheetSession({ feature, visible, onClose }: {
                     plan: planLabel(selectedPlan),
                     price: selectedOffer.priceString,
                   })
-                : t('getPro')}
-            disabled={busy}
+                : ctaMode === 'loading'
+                  ? t('priceLoading')
+                  : ctaMode === 'retry' ? t('retryPrices') : t('getPro')}
+            disabled={busy || ctaMode === 'loading'}
             busy={billingAction === 'purchase'}
-            onPress={() => void buySelectedPlan()}
+            onPress={ctaMode === 'retry' ? () => void retryOffers() : () => void buySelectedPlan()}
           />
+          {notice?.tone === 'neutral' && (
+            <ThemedText type="meta" testID="pro-sheet-purchase-note" accessibilityLiveRegion="polite"
+              style={[styles.purchaseNote, { color: band.textSecondary }]}>{notice.body}</ThemedText>
+          )}
           <EButton palette={band} variant="quiet" label={t('restorePurchase')} disabled={busy}
             busy={billingAction === 'restore'} onPress={() => void restore()} testID="pro-sheet-restore" />
           <EButton palette={band} variant="quiet" label={words.proSheetNotNow} disabled={busy}
@@ -124,7 +131,7 @@ function ProSheetSession({ feature, visible, onClose }: {
         <ProPlanOptions checkout={checkout} palette={band} testIDPrefix="pro-sheet-plan" />
       )}
 
-      {notice && (
+      {notice && notice.tone !== 'neutral' && (
         <View
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
@@ -176,6 +183,7 @@ function ProSheetFrame({ palette, title, visible, busy, onClose, footer, childre
 
 const styles = StyleSheet.create({
   body: { gap: 14, paddingBottom: 8 },
+  purchaseNote: { textAlign: 'center' },
   notice: { gap: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 16 },
   actions: { gap: 4 },
   links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, alignItems: 'center' },

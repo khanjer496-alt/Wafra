@@ -1,0 +1,136 @@
+# pensions, benefits, taxes, tolls, fuel, cheques, interest, cash in, tips, instalments, FX, in more countries and languages
++|GB|GBP|push|Barclays|221.20 GBP||DWP PENSION £221.20 paid into your account ending 1234
++|GB|GBP|push|Nationwide|102.40 GBP||HMRC CHILD BENEFIT £102.40 has been credited to account *1234
++|GB|GBP|push|Lloyds Bank|12.34 GBP||You've been paid £12.34 interest on account *1234
+-|GB|GBP|push|HSBC UK|1450.00 GBP|HMRC|£1,450.00 paid to HMRC SELF ASSESSMENT from account *1234
+-|GB|GBP|push|Monzo|13.90 GBP|Congestion|You spent £13.90 at TfL Congestion Charge
++|US|USD|push|Chase|1850.00 USD||SSA TREAS 310 deposit of $1,850.00 to account ending 1234
++|US|USD|push|Bank of America|2310.00 USD||IRS TREAS TAX REFUND $2,310.00 was deposited to account 1234
++|US|USD|push|Capital One|4.56 USD||You earned $4.56 in interest. It was added to account 1234
+-|US|USD|push|Chase|450.00 USD||Check #1021 for $450.00 cleared your account ending 1234
++|US|USD|push|Chase|450.00 USD||Your mobile check deposit of $450.00 to account 1234 was accepted and is available
+-|US|USD|push|Bank of America|35.00 USD||An overdraft item fee of $35.00 was charged to account 1234
+-|US|USD|push|Citi|23.40 USD|Applebee|$23.40 (incl. tip $4.00) at APPLEBEES on card 1234
+-|CA|CAD|push|TD|11.45 CAD|407 ETR|$11.45 at 407 ETR TOLL on card *1234
++|CA|CAD|push|RBC|713.34 CAD||Canada Pension Plan deposit of $713.34 to account *1234
++|CA|CAD|push|Scotiabank|129.00 CAD||GST/HST CREDIT $129.00 deposited to your account *1234
++|DE|EUR|push|Sparkasse|1450.00 EUR||Rente Deutsche Rentenversicherung 1.450,00 € Gutschrift Konto *1234
++|DE|EUR|push|DKB|250.00 EUR||Kindergeld 250,00 € ist auf deinem Konto *1234 eingegangen
+-|DE|EUR|push|Commerzbank|340.00 EUR|Finanzamt|Überweisung 340,00 € an FINANZAMT MÜNCHEN ausgeführt. Konto *1234
+-|DE|EUR|push|ING|68.40 EUR|Aral|Kartenzahlung 68,40 € bei ARAL mit Karte *1234
++|DE|EUR|push|ING|3.12 EUR||Zinsen 3,12 € wurden deinem Extra-Konto *1234 gutgeschrieben
+-|AT|EUR|push|Erste Bank|96.40 EUR|Asfinag|Zahlung 96,40 € ASFINAG mit Karte *1234
++|FR|EUR|push|BNP Paribas|980.00 EUR||Virement reçu CNAV RETRAITE 980,00 € sur votre compte *1234
++|FR|EUR|push|LCL|245.00 EUR||Virement reçu de CAF 245,00 € sur votre compte *1234
+-|FR|EUR|push|Crédit Agricole|340.00 EUR||Prélèvement DGFIP IMPOT 340,00 € sur votre compte *1234
+-|FR|EUR|push|Boursorama|23.40 EUR|APRR|Paiement 23,40 € PEAGE APRR carte *1234
+-|FR|EUR|push|LCL|450.00 EUR||Votre chèque n°1021 de 450,00 € a été débité de votre compte *1234
++|ES|EUR|push|BBVA|1120.00 EUR||Has recibido tu pensión de 1.120,00 € en tu cuenta *1234
+-|ES|EUR|push|Santander|340.00 EUR||Cargo de 340,00 € AGENCIA TRIBUTARIA en tu cuenta *1234
+-|ES|EUR|push|CaixaBank|52.30 EUR|Repsol|Compra de 52,30 € en REPSOL con tu tarjeta *1234
++|IT|EUR|push|Intesa Sanpaolo|1230.00 EUR||Accredito pensione INPS di 1.230,00 € sul conto *1234
+-|IT|EUR|push|UniCredit|12.40 EUR|Autostrade|Pagamento 12,40 € AUTOSTRADE PER L'ITALIA carta *1234
+-|IT|EUR|push|Poste Italiane|210.00 EUR||Addebito F24 di 210,00 € sul conto *1234
++|PT|EUR|push|CGD|640.00 EUR||Recebeu a pensão de 640,00 € na conta *1234
+-|PT|EUR|push|Millennium bcp|9.35 EUR|Via Verde|Débito direto VIA VERDE 9,35 € conta *1234
++|BR|BRL|push|Caixa|1412.00 BRL||Crédito INSS de R$ 1.412,00 na conta final 1234
+-|BR|BRL|push|Banco do Brasil|212.30 BRL||Pagamento de DARF R$ 212,30 debitado da conta final 1234
+-|BR|BRL|push|Itaú|150.00 BRL|Shell|Compra aprovada R$ 150,00 POSTO SHELL cartão final 1234
++|MX|MXN|push|BBVA México|6200.00 MXN||Recibiste tu pensión IMSS por $6,200.00 en tu cuenta *1234
+-|MX|MXN|push|Banorte|89.00 MXN|Capufe|Cargo de $89.00 CAPUFE CASETA con tarjeta *1234
++|AR|ARS|push|Banco Nación|245000.00 ARS||Se acreditó tu haber jubilatorio de $245.000,00 en tu cuenta *1234
+-|AR|ARS|push|Galicia|12500.00 ARS|AFIP|Pago AFIP $12.500,00 debitado de tu cuenta *1234
++|CL|CLP|push|BancoEstado|214000 CLP||Se abonó tu pensión de $214.000 en tu CuentaRUT *1234
+-|CO|COP|push|Bancolombia|45000 COP|Terpel|Compraste $45.000 en TERPEL con tu tarjeta *1234
++|PE|PEN|push|Banco de la Nación|250.00 PEN||Pensión 65: abono de S/ 250.00 en tu cuenta *1234
++|UY|UYU|push|BROU|18500.00 UYU||Se acreditó $ 18.500,00 BPS JUBILACION en su cuenta *1234
+-|EC|USD|push|Pichincha|23.40 USD|Primax|Consumo de $23.40 en PRIMAX con tu tarjeta *1234
+-|BO|BOB|push|BNB|120.00 BOB|YPFB|Compra por Bs 120,00 en YPFB con tarjeta *1234
+-|PA|USD|push|Banistmo|2.40 USD|Ena|Consumo de B/. 2.40 en ENA CORREDORES tarjeta *1234
++|NL|EUR|push|ING|1380.00 EUR||SVB AOW € 1.380,00 bijgeschreven op rekening *1234
+-|NL|EUR|push|Rabobank|210.00 EUR|Belastingdienst|€ 210,00 afgeschreven: BELASTINGDIENST. Rekening *1234
+-|BE|EUR|push|KBC|23.40 EUR|Q8|Je betaalde € 23,40 bij Q8 met kaart *1234
++|BE|EUR|push|Belfius|1320.00 EUR||Pension de 1.320,00 € reçue sur votre compte *1234
++|PL|PLN|push|PKO BP|2450.00 PLN||Wpływ ZUS EMERYTURA 2 450,00 zł na konto *1234
++|PL|PLN|push|mBank|800.00 PLN||Wpłynęło 800,00 zł z ZUS (świadczenie 800+) na konto *1234
+-|PL|PLN|push|Santander|312.00 PLN||Przelew podatkowy 312,00 zł do Urzędu Skarbowego wykonany z konta *1234
++|CZ|CZK|push|Česká spořitelna|19500.00 CZK||Na váš účet *1234 byl připsán důchod 19 500 Kč (ČSSZ)
+-|CZ|CZK|push|ČSOB|1850.00 CZK|Orlen|Platba kartou *1234: 1 850 Kč ORLEN BENZINA
++|SK|EUR|push|Tatra banka|640.00 EUR||Na účet *1234 bol pripísaný dôchodok 640,00 €
+-|SK|EUR|push|Slovenská sporiteľňa|45.60 EUR|Slovnaft|Platba kartou *1234 45,60 € SLOVNAFT
++|HU|HUF|push|OTP Bank|185000 HUF||Nyugdíj jóváírás 185 000 Ft a *1234 számlán
+-|HU|HUF|push|K&H|24500 HUF|MOL|Kártyás fizetés 24 500 Ft MOL töltőállomás *1234
++|RO|RON|push|BCR|2300.00 RON||Ai primit pensia de 2.300,00 RON în contul *1234
+-|RO|RON|push|BT Pay|250.00 RON|OMV|Plată 250,00 RON la OMV cu cardul *1234
++|BG|EUR|push|ДСК|420.00 EUR||Получихте пенсия 420,00 € по сметка *1234
+-|BG|EUR|push|УниКредит|45.60 EUR|Лукойл|Плащане с карта *1234 за 45,60 € в ЛУКОЙЛ
++|HR|EUR|push|PBZ|540.00 EUR||Uplata mirovine 540,00 € na račun *1234
+-|HR|EUR|push|Zaba|12.40 EUR|HAC|Plaćeno 12,40 € HAC CESTARINA karticom *1234
++|RS|RSD|push|Banca Intesa|45000.00 RSD||Uplata PENZIJA PIO 45.000,00 RSD na račun *1234
+-|RS|RSD|push|Raiffeisen|4500.00 RSD|NIS|Kupovina karticom *1234 4.500,00 RSD NIS PETROL
++|SI|EUR|push|NLB|890.00 EUR||Priliv pokojnine 890,00 € na račun *1234
+-|SI|EUR|push|OTP banka|45.60 EUR|Petrol|Nakup s kartico *1234: 45,60 € PETROL
++|MK|MKD|push|Комерцијална банка|18500.00 MKD||Уплата на пензија 18.500,00 МКД на сметка *1234
++|AL|ALL|push|BKT|24500 ALL||Ju keni marrë pensionin 24,500 ALL në llogarinë *1234
+-|AL|ALL|push|Credins|2450 ALL|Kastrati|Pagesë me kartë *1234: 2,450 ALL KASTRATI
++|GR|EUR|push|Eurobank|780.00 EUR||Πίστωση σύνταξης ΕΦΚΑ 780,00 € στον λογαριασμό *1234
+-|GR|EUR|push|Alpha Bank|3.20 EUR|Αττική Οδός|Πληρωμή 3,20 € ΑΤΤΙΚΗ ΟΔΟΣ με κάρτα *1234
++|SE|SEK|push|Swedbank|14500.00 SEK||Insättning PENSIONSMYNDIGHETEN 14 500,00 kr konto *1234
+-|SE|SEK|push|SEB|2450.00 SEK|Skatteverket|Betalning 2 450,00 kr till SKATTEVERKET från konto *1234
++|NO|NOK|push|DNB|21500.00 NOK||NAV PENSJON 21 500,00 kr satt inn på konto *1234
+-|NO|NOK|push|Nordea|45.00 NOK|Fremtind|Bompenger 45,00 kr FREMTIND BOM kort *1234
++|DK|DKK|push|Danske Bank|12300.00 DKK||Udbetaling Danmark 12.300,00 kr. indsat på konto *1234
+-|DK|DKK|push|Nordea|245.00 DKK|Storebælt|Betaling 245,00 kr. STOREBÆLT kort *1234
++|FI|EUR|push|OP|1340.00 EUR||KELA eläke 1 340,00 € tilille *1234
+-|FI|EUR|push|Nordea|210.00 EUR|Verohallinto|Maksu 210,00 € VEROHALLINTO tililtä *1234
++|EE|EUR|push|LHV|640.00 EUR||Laekus pension 640,00 € kontole *1234
+-|LV|EUR|push|Swedbank|45.60 EUR|Circle K|Pirkums 45,60 € CIRCLE K karte *1234
++|LV|EUR|push|SEB|540.00 EUR||Ieskaitīta pensija 540,00 € kontā *1234
+-|LT|EUR|push|Swedbank|45.60 EUR|Viada|Mokėjimas 45,60 € VIADA kortele *1234
++|LT|EUR|push|SEB|540.00 EUR||Gauta pensija 540,00 € sąskaitoje *1234
++|RU|RUB|push|СберБанк|18450.00 RUB||Зачисление пенсии 18 450 ₽ на счёт *1234
+-|RU|RUB|push|СберБанк|1500.00 RUB|ГИБДД|Оплата штрафа ГИБДД 1 500 ₽ с карты *1234
++|UA|UAH|push|ПриватБанк|3450.00 UAH||Зарахування пенсії 3 450.00 UAH на картку *1234
+-|KZ|KZT|push|Kaspi.kz|12500 KZT|Helios|Покупка 12 500 ₸ HELIOS карта *1234
++|KZ|KZT|push|Halyk|85000 KZT||Зачисление пенсии 85 000 ₸ на карту *1234
++|UZ|UZS|push|Uzcard|1250000 UZS||Kartangizga 1 250 000 so'm pensiya tushdi. *1234
++|TR|TRY|push|Ziraat|12500.00 TRY||Emekli maaşınız 12.500,00 TL *1234 hesabınıza yatırıldı
+-|TR|TRY|push|İş Bankası|45.00 TRY|HGS|HGS geçiş ücreti 45,00 TL *1234 kartınızdan çekildi
++|IL|ILS|push|בנק לאומי|2450.00 ILS||קצבת זקנה בסך 2,450.00 ש"ח זוכתה לחשבונך *1234
++|EG|EGP|push|البنك الأهلي|2450.00 EGP||تم إيداع معاش بمبلغ 2450.00 جنيه في حسابك *1234
++|MA|MAD|push|CIH|2450.00 MAD||Virement reçu CMR PENSION 2.450,00 DH sur votre compte *1234
+-|MA|MAD|push|Attijariwafa|23.00 MAD|ADM|Paiement 23,00 DH ADM PEAGE carte *1234
+-|TN|TND|push|BIAT|45.600 TND|Agil|Paiement 45,600 DT AGIL carte *1234
+-|DZ|DZD|sms|CPA|2450.00 DZD|Naftal|Paiement 2.450,00 DA NAFTAL carte *1234 le 12/10/2026
++|ZA|ZAR|push|FNB|2180.00 ZAR||SASSA grant R2180.00 paid into your account..1234
+-|ZA|ZAR|push|ABSA|65.00 ZAR|Sanral|R65.00 paid to SANRAL ETOLL with card *1234
+-|KE|KES|sms|MPESA|1500.00 KES|KRA|SJK1234567 Confirmed. Ksh1,500.00 sent to KRA for account 5678 on 12/10/26 at 11:50 AM. New M-PESA balance is Ksh2,300.00
++|IN|INR|sms|AX-SBIINB|18450.00 INR||Pension of Rs.18,450.00 credited to A/c XX1234 on 12-10-26. -SBI
+-|IN|INR|sms|AX-FASTAG|65.00 INR||Rs.65.00 debited from FASTag XX1234 at KHERKI DAULA TOLL on 12-10-26 11:50. Bal Rs.450.00
+-|IN|INR|sms|VM-HDFCBK|1200.00 INR|Indian Oil|Rs.1200.00 spent on HDFC Bank Card XX1234 at INDIAN OIL on 12-10-26
++|PK|PKR|sms|HBL|24500.00 PKR||PKR 24,500.00 pension credited to A/C *1234 on 12-10-26
+-|BD|BDT|sms|bKash|1450.00 BDT|DESCO|Bill Pay of Tk 1,450.00 to DESCO successful. Fee Tk 0.00. Balance Tk 2,300.00. TrxID ABC1234567
++|JP|JPY|push|ゆうちょ銀行|65000 JPY||年金 65,000円が口座に入金されました
+-|JP|JPY|push|三井住友カード|1320 JPY|ETC|ETC利用 1,320円 首都高速 カード*1234
++|KR|KRW|push|국민은행|650000 KRW||국민연금 650,000원 입금 계좌 *1234
+-|KR|KRW|push|현대카드|50000 KRW|SK에너지|현대카드 승인 50,000원 SK에너지 10/12 11:50 카드*1234
++|CN|CNY|push|工商银行|3450.00 CNY||您尾号1234的账户收入养老金3,450.00元
+-|CN|CNY|push|微信支付|35.00 CNY|停车|停车缴费支付成功 35.00元
++|TW|TWD|push|郵局|5600 TWD||您的帳戶1234已存入勞保年金5,600元
+-|HK|HKD|push|八達通|12.40 HKD|港鐵|八達通 港鐵 付款 HK$12.40
++|SG|SGD|push|DBS|850.00 SGD||CPF PAYOUT SGD 850.00 credited to your account *1234
+-|SG|SGD|push|OCBC|2.40 SGD|SimplyGo|SGD 2.40 charged at SIMPLYGO BUS/MRT on card *1234
+-|MY|MYR|push|Touch 'n Go eWallet|6.50 MYR|PLUS|Toll payment RM6.50 PLUS HIGHWAY successful
++|MY|MYR|push|Maybank|350.00 MYR||BANTUAN STR RM350.00 credited to account *1234
+-|ID|IDR|push|BCA|150000 IDR|Pertamina|Pembayaran Rp150.000 di SPBU PERTAMINA dengan kartu *1234 berhasil
++|ID|IDR|push|BRI|2450000 IDR||Dana pensiun Rp2.450.000 telah masuk ke rekening *1234
+-|TH|THB|push|K PLUS|1200.00 THB|ปตท|จ่าย 1,200.00 บาท ปตท. บัตร *1234 สำเร็จ
++|TH|THB|push|Krungthai NEXT|600.00 THB||เงินเข้า เบี้ยผู้สูงอายุ 600.00 บาท บัญชี *1234
+-|VN|VND|push|MoMo|45000 VND|VETC|Thanh toán phí đường bộ VETC 45.000đ thành công
++|VN|VND|push|Vietcombank|3450000 VND||TK 1234 +3,450,000VND. Luong huu thang 10. SD 5,600,000VND
++|PH|PHP|push|LANDBANK|8450.00 PHP||SSS PENSION PHP 8,450.00 credited to your account *1234
+-|PH|PHP|push|GCash|245.00 PHP|Autosweep|You paid PHP 245.00 to AUTOSWEEP RFID
+-|AU|AUD|push|CommBank|8.45 AUD|Linkt|$8.45 at LINKT MELBOURNE on card 1234
++|AU|AUD|push|NAB|1096.70 AUD||CENTRELINK PENSION $1,096.70 credited to your account *1234
++|NZ|NZD|push|ASB|538.42 NZD||MSD SUPERANNUATION $538.42 credited to account *1234
+-|FJ|FJD|sms|BSP|45.60 FJD|Total|Purchase FJD 45.60 at TOTAL NADI card *1234 12/10/2026

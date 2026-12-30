@@ -47,6 +47,6 @@ test('counts agree with their nouns in both languages', () => {
   assert.equal(ar.dueIn(1), 'غداً');
   assert.equal(ar.dueIn(11), `بعد ${n(11)} يوماً`);
   assert.equal(ar.shareOthers(2, '9%'), 'فئتان أخريان 9%');
-  assert.equal(ar.percent(34), `${n(34)}٪`);
+  assert.equal(ar.percent(34), `${n(34)}%`, 'one percent sign beside Western digits, as Intl writes it');
   assert.equal(en.lower('AED 25'), 'Lower by AED 25');
 });

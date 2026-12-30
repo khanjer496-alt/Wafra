@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
@@ -73,7 +74,7 @@ export function WidgetsHint({ hydrated, onboarded, captureSetUp, captureStopped,
     </Pressable>
     <Pressable testID="home-widgets-hint-dismiss" accessibilityRole="button" accessibilityLabel={words.hintDismiss}
       hitSlop={4} onPress={() => { setDone('dismissed'); void markWidgetsHintDone('dismissed'); }}
-      style={({ pressed }) => [styles.close, { opacity: pressed ? 0.6 : 1 }]}>
+      style={({ pressed }) => [styles.close, { opacity: pressed ? 0.7 : 1 }]}>
       <Icon name="close" size={18} color={palette.textSecondary} />
     </Pressable>
   </View>;

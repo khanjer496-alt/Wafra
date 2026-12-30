@@ -1,0 +1,44 @@
+name: Relay uptime
+
+# Asks the relay (server/) four times a day whether it is healthy. It carries
+# iPhone capture, email statements, shared bank formats and problem reports.
+# When it is down the app itself keeps working, so nothing else would tell us.
+#
+# A failed run makes GitHub email the person who last changed the schedule line
+# below, if Actions emails are on in their GitHub notification settings.
+#
+# GitHub runs schedules from the default branch only: this file does nothing
+# until it is on main. In a public repository GitHub also switches a schedule
+# off after 60 days without any activity.
+on:
+  schedule:
+    # UTC. Not on the full hour, when GitHub delays or drops runs first.
+    - cron: '17 3,9,15,21 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ask the relay whether it is healthy
+        env:
+          # The address the Android app is built with (build-apk.yml).
+          RELAY_URL: ${{ vars.WAFRA_RELAY_URL || 'https://wafra-relay.khanjer496.workers.dev' }}
+        run: |
+          # /v1/health also reads the database, so a relay that answers but
+          # cannot reach its data fails here too. Four tries, 47 seconds.
+          for try in 1 2 3 4; do
+            [ "$try" = 1 ] || sleep 5
+            answer=$(curl -sS -m 8 -w '\n%{http_code}' "${RELAY_URL%/}/v1/health" 2>&1) || true
+            if [[ "$answer" == *'"ok":true'*$'\n200' ]]; then
+              echo "The relay is healthy (try $try)."
+              exit 0
+            fi
+            answer=${answer//$'\n'/ }
+            echo "Try $try: ${answer:0:200}"
+          done
+          echo "::error title=The relay is not healthy::It did not answer /v1/health correctly in four tries. See server/DEPLOY.md."
+          exit 1

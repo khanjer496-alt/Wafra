@@ -96,16 +96,43 @@ test('Bills All keeps every obligation in one due-date timeline instead of type 
   assert.equal(nodeById(tree, 'bills-cards'), undefined);
   assert.ok(agenda.indexOf('Next 7 days') < agenda.indexOf('Later'));
 });
-test('Bills Next 30 days groups subscriptions under their monthly total, then bills and cards', () => {
+test('Bills Next 30 days is one list of every kind, then what subscriptions cost a month', () => {
   const tree = billsHarness().render('bills');
+  const lists = walk(tree).filter((n) => n.props?.testID === 'payment-agenda');
+  assert.equal(lists.length, 1);
+  for (const label of ['DEWA', 'Etisalat', 'NBD credit card', 'Netflix', 'Spotify']) assert.match(text(lists[0]), new RegExp(label));
   const subscriptions = text(nodeById(tree, 'bills-subscriptions'));
   assert.match(subscriptions, /Subscriptions[\s\S]*AED 62.00 \/ month/);
-  assert.match(subscriptions, /Netflix/);
-  assert.match(subscriptions, /Spotify/);
-  const rest = text(nodeById(tree, 'bills-and-cards'));
-  for (const label of ['DEWA', 'Etisalat', 'NBD credit card']) assert.match(rest, new RegExp(label));
-  assert.doesNotMatch(rest, /Netflix/);
+  assert.doesNotMatch(subscriptions, /Netflix|Spotify/, 'each renewal is listed once, on its date');
+  const order = walk(tree).map((n) => n.props?.testID);
+  assert.ok(order.indexOf('bills-subscriptions') > order.indexOf('payment-agenda'), 'what is due comes first');
   assert.ok(nodeById(tree, 'bills-timeline'));
+});
+// The case an owner's audit found: six subscriptions stood above an
+// electricity bill due in three days, a card statement and the rent.
+test('Bills Next 30 days puts what is late first, then what is due first, whatever kind it is', () => {
+  const h = billsHarness({ now: new Date('2026-09-06T09:00:00Z') });
+  const [netflix] = h.deps['@/lib/subscriptions'].detectSubscriptions();
+  const renewals = [['Netflix', '2026-09-12'], ['Spotify', '2026-09-08'], ['iCloud', '2026-09-14'],
+    ['YouTube', '2026-09-10'], ['Disney', '2026-09-20'], ['Notion', '2026-09-25']]
+    .map(([title, nextExpectedISO]) => ({ ...netflix, title, nextExpectedISO }));
+  h.deps['@/lib/subscriptions'].peekSubscriptionDetection = () => renewals;
+  const [dewa, telecom] = h.state.bills;
+  const rent = { id: 'rent', title: 'Rent', category: 'rent', amountFils: 500000, dueDay: 1, paidMonths: ['2026-09'], accountId: 'enbd' };
+  h.state.bills.push(rent);
+  h.deps['@/lib/bills'].billsForMonth = () => [
+    { bill: rent, status: 'paid', daysLeft: -5, dueISO: '2026-09-01' },
+    { bill: telecom, status: 'overdue', daysLeft: -3, dueISO: '2026-09-03' },
+    { bill: dewa, status: 'upcoming', daysLeft: 3, dueISO: '2026-09-09' },
+  ];
+  h.deps['@/lib/cards'].openDues = () => [{ due: { ...h.state.cardDues[0], dueDate: '2026-09-30' }, daysLeft: 24,
+    remainingFils: 280000, status: 'upcoming', minimumKnown: true }];
+  const list = nodeById(h.render('bills'), 'payment-agenda');
+  const rows = walk(list).filter((n) => n.type === 'Pressable' && n.props?.accessibilityLabel).map((n) => n.props.accessibilityLabel.split('. ').slice(0, 2).join(', '));
+  assert.deepEqual(rows, ['Etisalat, 3 Sept', 'Spotify, 8 Sept', 'DEWA, 9 Sept', 'YouTube, 10 Sept', 'Netflix, 12 Sept', 'iCloud, 14 Sept',
+    'Disney, 20 Sept', 'Notion, 25 Sept', 'NBD credit card, 30 Sept', 'Rent, 1 Oct']);
+  const words = text(list);
+  assert.ok(words.indexOf('Overdue') < words.indexOf('This week') && words.indexOf('This week') < words.indexOf('Later'));
 });
 test('a manually tracked detected subscription is shown once in the due timeline', () => {
   const h = billsHarness();

@@ -148,7 +148,30 @@ function applyLikeStore(state, plan) {
 }
 
 {
-  const privateBody = 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE';
+  // 1.0.8 called this shop "Linkedinprec *····8106". Each month prints another number.
+  const text = 'From HSBC: 03FEB19 LinkedInPreC *12342201 Purchase from 041-340***-001 AED 188.99- by Card Ending with 6737. Your available balance is AED 2,907.89';
+  const read = (overrides) => parseHistoricalMessageRecords([record({ id: id('b'), sender: 'HSBC', text })], overrides, NOW).parsed[0];
+  ok('history follows a category rule made under the shop\'s old name, and still keeps no text',
+    read({}).merchant === 'Linkedinprec' && read({}).categoryGuess !== 'education' &&
+      read({ 'expense:linkedinprec *····8106': 'education' }).categoryGuess === 'education' &&
+      read({ 'expense:linkedinprec *····8106': 'education' }).raw === undefined,
+    [read({}), read({ 'expense:linkedinprec *····8106': 'education' })]);
+}
+
+{
+  const result = parseHistoricalMessageRecords([
+    record({ id: id('b'), sender: 'FAB', text: 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE' }),
+  ], {}, NOW);
+  const row = result.parsed[0];
+  ok('history adds a transfer that came in, names who sent it and asks what it was on its own row',
+    result.parsed.length === 1 && result.reviewCandidates.length === 0 && row.type === 'income' && row.amountFils === 250000 &&
+      row.merchant === 'Incoming transfer' && row.transferHint === true && row.transferEvidence?.counterpartyName === 'JOHN DOE' && !hasPrivateHistoryField(result),
+    result);
+}
+
+{
+  // A bare receipt tells no side: the reader may have paid or been paid.
+  const privateBody = 'Payment received AED 2,500.00. Thank you';
   const result = parseHistoricalMessageRecords([
     record({ id: id('b'), sender: 'FAB', text: privateBody }),
   ], {}, NOW);
@@ -158,9 +181,8 @@ function applyLikeStore(state, plan) {
       result.acceptedCount === 0 &&
       result.ignoredCount === 0 &&
       result.reviewCandidates?.length === 1 &&
-      review?.market === 'AE' &&
-      review?.direction === 'credit' &&
-      review?.amount?.minorUnits === '250000' &&
+      review?.event?.direction === 'credit' &&
+      review?.event?.amount?.value?.minorUnits === '250000' &&
       review?.channel === 'shortcut',
     result);
   ok('historical review identity is stable while body and sender never cross the parser boundary',
@@ -170,7 +192,7 @@ function applyLikeStore(state, plan) {
       review?.expiresAt > NOW.getTime() &&
       !hasPrivateHistoryField(result) &&
       !JSON.stringify(result).includes(privateBody) &&
-      !JSON.stringify(result).includes('JOHN DOE'),
+      !JSON.stringify(result).includes('Thank you'),
     result);
 }
 
@@ -324,11 +346,15 @@ function applyLikeStore(state, plan) {
     }],
   };
   const manualPlan = buildImportPlan(parsed.parsed, manualState, 0, NOW, parsed.declined);
-  ok('history recognizes but never rewrites a matching hand-entered row',
-    manualPlan.txCount === 1 &&
-      manualPlan.batch.updates.length === 0 &&
-      manualState.transactions[0].category === 'shopping',
-    manualPlan.batch);
+  const manualAfter = applyLikeStore(manualState, manualPlan);
+  ok('history recognizes but never rewrites a matching hand-entered row, and remembers which Message it was',
+    manualPlan.txCount === 1 && manualPlan.walletNearMatches.length === 0 &&
+      JSON.stringify(manualPlan.batch.updates) === JSON.stringify([{ id: 'live', absorbedSmsKeys: [`h${id('a')}`] }]) &&
+      JSON.stringify({ ...manualAfter.find((row) => row.id === 'live'), absorbedSmsKeys: undefined }) ===
+        JSON.stringify(manualState.transactions[0]),
+    { plan: manualPlan.batch, manualAfter });
+  ok('…so another import of the same two Messages adds nothing',
+    buildImportPlan(parsed.parsed, { ...manualState, transactions: manualAfter }, 0, NOW, parsed.declined).txCount === 0);
 
   for (const userEdited of [false, true]) {
     const pushState = {
@@ -503,7 +529,8 @@ class FakeHistoryNative {
     try {
       await Promise.resolve();
       if (this.readErrorAt?.index === chunkIndex) throw this.readErrorAt.error;
-      return this.chunks[chunkIndex] ?? [];
+      // Native bridge returns a fresh JS array; zeroing it must not erase the protected queue.
+      return [...(this.chunks[chunkIndex] ?? [])];
     } finally {
       this.activeReads -= 1;
     }
@@ -554,7 +581,7 @@ async function coordinatorTests() {
       record({
         id: id('b'),
         sender: 'FAB',
-        text: 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE',
+        text: 'Payment received AED 2,500.00 from JOHN DOE',
       }),
     ], {}, NOW).reviewCandidates?.[0];
     let release;
@@ -564,9 +591,12 @@ async function coordinatorTests() {
       ok('history review staging waits for encrypted durability', false,
         { persistIosHistoryReviewCandidates, review });
     } else {
-      const pending = persistIosHistoryReviewCandidates([review], (items) => {
+      const pending = persistIosHistoryReviewCandidates([review], (items, _qualifications, _bindings, mode) => {
         events.push(`stage:${items.length}`);
-        return { admitted: items.length, durable };
+        const tray = require('./build/alert-review-tray.js');
+        const batch = tray.admitPreparedReviewAlerts(tray.emptyAlertReviewTray(), items, NOW.getTime(), mode);
+        return { admitted: items.length, durable,
+          retention: () => tray.reviewRetentionReceipts(batch.state, items, NOW.getTime()) };
       }).then((admitted) => {
         events.push(`done:${admitted}`);
       });
@@ -709,26 +739,25 @@ async function coordinatorTests() {
         2: saRecords.slice(50),
       },
     });
-    const result = await loadIosHistorySession({ sessionId: SESSION_ID, native, overrides: {}, now: NOW });
-    ok('a History import keeps every money review candidate instead of trimming to fifty',
-      result.reviewCandidates.length === 60 && result.summary.reviewed === 60 &&
-        result.reviewCandidates.every((item) => item.market === 'SA'),
-      { reviewed: result.summary.reviewed, candidates: result.reviewCandidates.length });
     const tray = require('./build/alert-review-tray.js');
     let state = tray.emptyAlertReviewTray();
-    const admitted = await persistIosHistoryReviewCandidates(result.reviewCandidates, (items) => {
-      let count = 0;
-      for (const item of items) {
-        const next = tray.admitPreparedReviewAlert(state, item, NOW.getTime());
-        state = next.state;
-        if (next.outcome === 'admitted') count += 1;
-      }
-      return { admitted: count, durable: Promise.resolve() };
-    });
-    ok('History money reviews beyond the lane leave a durable, counted tombstone',
-      admitted === 60 && state.pending.length === 50 &&
-        tray.recentlyLostReviewCount(state, NOW.getTime(), 'evicted') === 10,
-      { admitted, pending: state.pending.length, tombstones: state.tombstones.length });
+    const stageReviews = (items, _qualifications, _bindings, mode) => {
+      const batch = tray.admitPreparedReviewAlerts(state, items, NOW.getTime(), mode); state = batch.state;
+      return { admitted: batch.outcomes.filter(outcome => outcome === 'admitted').length, durable: Promise.resolve(),
+        retention: () => tray.reviewRetentionReceipts(state, items, NOW.getTime()) };
+    };
+    let held = false;
+    try { await loadIosHistorySession({ sessionId: SESSION_ID, native, overrides: {}, now: NOW, stageReviews }); }
+    catch (error) { held = error.code === 'review-capacity'; }
+    ok('History keeps fifty exact payloads and holds its native source at capacity',
+      held && state.pending.length === 50 && state.tombstones.length === 0,
+      { held, pending: state.pending.length });
+    for (const item of [...state.pending]) state = tray.resolveReviewAlert(state, item.id, 'dismissed', NOW.getTime());
+    const result = await loadIosHistorySession({ sessionId: SESSION_ID, native, overrides: {}, now: NOW, stageReviews });
+    ok('History resumes the remaining ten without another payload queue or inflated admissions',
+      result.reviewCandidates.length === 0 && result.summary.reviewed === 10 && state.pending.length === 10 &&
+        state.tombstones.filter(item => item.outcome === 'dismissed').length === 50);
+
   }
 
   {
@@ -1284,7 +1313,7 @@ function importPreviewTests() {
       shortDate: date => date.slice(5), router: { push() { throw new Error('Preview must not navigate'); } },
       Animated: { View: 'Animated.View' },
       Section: 'Section', View: 'View', ThemedText: 'ThemedText', SectionHeader: 'SectionHeader',
-      Row: 'Row', CategoryTile: 'CategoryTile', Money: 'Money', Button: 'Button', Block: 'Block', Icon: 'Icon' };
+      Row: 'Row', CategoryTile: 'CategoryTile', Money: 'Money', EButton: 'EButton', band: {}, Block: 'Block', Icon: 'Icon' };
     const selected = new Set();
     function collect(n) {
       if (ts.isIdentifier(n) && !Object.hasOwn(input, n.text)) {
@@ -1451,9 +1480,10 @@ async function main() {
     };
     const refund = one('a', 'استرداد شراء\nبطاقة:6612;مدى\nمبلغ:SAR 27.40\nلدى:Hala Bakery\nفي:25-6-21 16:03',
       'AlRajhiBank', '2025-06-21T14:00:00.000Z');
-    ok('history: a Saudi refund heading posts as income on its year-first date',
-      refund.parsed.length === 1 && refund.parsed[0].type === 'income' && refund.parsed[0].amountFils === 2740 &&
-        refund.parsed[0].date === '2025-06-21', refund.parsed);
+    ok('history: a Saudi refund told field by field is money back from the shop, marked to be checked',
+      refund.parsed.length === 1 && refund.reviewCandidates.length === 0 && refund.parsed[0].type === 'income' &&
+        refund.parsed[0].amountFils === 2740 && refund.parsed[0].currency === 'SAR' && refund.parsed[0].merchant === 'Hala Bakery' &&
+        refund.parsed[0].bestEffort?.format === 'world:refund:credit', refund);
     const code = one('b', 'ننصح بعدم مشاركة الرمز لحمايتك من الاحتيال\nالرمز:572614\nبطاقة:*4417\nمبلغ:SAR 61.25\nلدى:Zain\nفي:24-7-12 18:20',
       'AlRajhiBank', '2024-07-12T16:00:00.000Z');
     ok('history: a labelled Arabic code field never posts', code.parsed.length === 0, code);
@@ -1488,9 +1518,10 @@ async function main() {
       'AlRajhiBank', 'an unfinished refund under a refund heading is never rebuilt as a debit');
     const onRequest = one('p', 'استرداد شراء انترنت\nبطاقة:4471;مدى\nمبلغ:SAR 100\nلدى:NOON\nبناء على طلب الاسترداد المقدم منكم\nفي:26-10-9 21:34',
       'AlRajhiBank', R);
-    ok('history: a refund carried out on request posts as income',
-      onRequest.parsed.length === 1 && onRequest.parsed[0].type === 'income' && onRequest.parsed[0].amountFils === 10000,
-      onRequest.parsed);
+    const requestEvent = onRequest.reviewCandidates[0]?.event;
+    ok('history: a requested refund stays informational with its exact money',
+      onRequest.parsed.length === 0 && onRequest.reviewCandidates.length === 1 && requestEvent?.status === 'informational' &&
+        requestEvent.amount.value?.minorUnits === '10000' && requestEvent.amount.value?.currency === 'SAR', onRequest);
     markets.setLedgerCurrency(null);
     markets.setActiveMarket('AE');
     markets.setLedgerCurrency('AED', 2);
@@ -1513,9 +1544,10 @@ async function main() {
   {
     // Fold review (#151), launch-critical: on the UAE/Saudi launch grammar a
     // BLANK sender (iPhone History) or a phone-number sender is not a bank.
-    // A scam-link text never posts, and a credit that names no own account or
-    // card tail waits in Review instead of being booked as income. A
-    // registered bank header keeps today's behaviour.
+    // A scam-link text never posts. A credit that names no own account or card
+    // tail waits in Review, unless the text shows that only a bank can have
+    // written it ("via Aani", a balance): then it is added outside income and
+    // its own row asks what it was. A registered bank header keeps today's behaviour.
     markets.setActiveMarket('AE');
     markets.setLedgerCurrency('AED', 2);
     const at = '2026-10-10T08:00:00.000Z';
@@ -1531,9 +1563,11 @@ async function main() {
     ok('launch history: a phone-number "you have received" credit naming no own account is not posted',
       phone.parsed.length === 0, phone.parsed);
     const blankAani = one('c', aani, undefined);
-    ok('launch history: the same credit with no sender is not posted', blankAani.parsed.length === 0, blankAani.parsed);
-    ok('launch history: both unverified Aani credits wait in Review instead of being dropped',
-      phone.reviewCandidates.length === 1 && blankAani.reviewCandidates.length === 1, [phone, blankAani]);
+    ok('launch history: the same credit with no sender names the payment system, and is asked about on its own row, outside income',
+      blankAani.parsed.length === 1 && blankAani.parsed[0].merchant === 'Incoming transfer' && blankAani.parsed[0].transferHint === true, blankAani.parsed);
+    const friend = one('e', 'You have received AED 1,500.00 from JOHN.', undefined);
+    ok('launch history: unverified credits wait in Review instead of being dropped',
+      friend.parsed.length === 0 && phone.reviewCandidates.length === 1 && friend.reviewCandidates.length === 1, [phone, friend]);
     const tailed = one('d', 'AED 1,500.00 has been credited to your account XXX1234.', undefined);
     ok('launch history control: a blank-sender credit naming the own account still posts as income',
       tailed.parsed.length === 1 && tailed.parsed[0].type === 'income' && tailed.parsed[0].amountFils === 150000, tailed.parsed);
@@ -1554,7 +1588,8 @@ async function main() {
     // Re-review of the sender-trust rule. (A) a PAYER's account or card is
     // not the reader's own; (B) a credit the rule holds back waits in Review
     // with its amount, never silently dropped, and a field-labelled own tail
-    // ("To: **1234", "الى: 1234") counts. Registered bank headers unchanged.
+    // ("To: **1234", "الى: 1234") counts for absent senders. A present
+    // unverified sender still requires Review. Registered headers unchanged.
     const recordAt = '2026-10-10T08:00:00.000Z';
     let next = 0x40;
     const run = (market, text, sender) => {
@@ -1570,7 +1605,9 @@ async function main() {
       const r = run(market, text, sender);
       ok(`sender trust: ${label} waits in Review with its amount, never posted or dropped`,
         r.parsed.length === 0 && r.reviewCandidates.length === 1 && r.ignoredCount === 0 &&
-          JSON.stringify(r.reviewCandidates[0]).includes(String(minor)), r);
+          r.reviewCandidates[0].event?.amount.value?.minorUnits === String(minor) &&
+          r.reviewCandidates[0].event?.amount.value?.currency === (market === 'SA' ? 'SAR' : 'AED') &&
+          r.reviewCandidates[0].event?.direction === 'credit', r);
     };
     const posts = (label, market, text, sender, minor) => {
       const r = run(market, text, sender);
@@ -1582,7 +1619,7 @@ async function main() {
     posts('a blank-sender Al Rajhi incoming transfer to a labelled own account', 'SA', 'حوالة واردة\nالمبلغ: 500 ريال\nالى: 1234\nمن: احمد', undefined, 50000);
     held('the same Al Rajhi incoming transfer with no own account line', 'SA', 'حوالة واردة\nالمبلغ: 500 ريال\nمن: احمد', undefined, 50000);
     posts('a blank-sender "Incoming Transfer … To: **1234"', 'SA', 'Incoming Transfer\nAmount: 500 SAR\nTo: **1234\nFrom: AHMED', undefined, 50000);
-    posts('a phone-sender "Incoming Transfer … To: **1234"', 'SA', 'Incoming Transfer\nAmount: 500 SAR\nTo: **1234\nFrom: AHMED', '+966501234567', 50000);
+    held('a phone-sender "Incoming Transfer … To: **1234"', 'SA', 'Incoming Transfer\nAmount: 500 SAR\nTo: **1234\nFrom: AHMED', '+966501234567', 50000);
     held('a blank-sender "Incoming Transfer" with no To line', 'SA', 'Incoming Transfer\nAmount: 500 SAR\nFrom: AHMED', undefined, 50000);
     held('a phone-sender "Incoming Transfer" with no To line', 'SA', 'Incoming Transfer\nAmount: 500 SAR\nFrom: AHMED', '+966501234567', 50000);
     held('a blank-sender "credited. Ref No 1234"', 'AE', 'AED 5,000.00 credited. Ref No 1234', undefined, 500000);

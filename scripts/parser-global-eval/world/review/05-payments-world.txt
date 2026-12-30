@@ -1,0 +1,113 @@
+# real payments on the rails named in the task
+-|BR|BRL|push|Nubank|45.60 BRL||Você fez um Pix de R$ 45,60 para Ana Souza.
++|BR|BRL|push|Itaú|1200.00 BRL||Você recebeu um Pix de R$ 1.200,00 de JOAO DA SILVA.
+-|BR|BRL|push|Nubank|89.90 BRL|DROGASIL|Compra de R$ 89,90 APROVADA em DROGASIL para o cartão com final 1234.
+-|BR|BRL|push|Inter|150.00 BRL|NETFLIX|Compra no crédito aprovada: R$ 150,00 em 3x NETFLIX COM
+-|IN|INR|sms|VM-HDFCBK|499.00 INR|SWIGGY|Sent Rs.499.00 From HDFC Bank A/C *1234 To SWIGGY On 12/10/26 Ref 628512345678 Not You? Call 18002586161
+-|IN|INR|sms|AD-SBIUPI|1250.50 INR||Dear UPI user A/C X1234 debited by 1250.50 on date 12Oct26 trf to RAMESH KUMAR Refno 628512345678. If not u? call 1800111109. -SBI
++|IN|INR|sms|VM-ICICIT|125000.00 INR||Dear Customer, Acct XX123 is credited with Rs 1,25,000.00 on 01-Oct-26 from ACME TECH PVT LTD. UPI:628512345678-ICICI Bank.
+-|GB|GBP|push|Monzo|4.35 GBP|PRET|Pret A Manger £4.35
+-|GB|GBP|push|HSBC UK|650.00 GBP||You sent £650.00 to MR J SMITH by Faster Payment.
+-|GB|GBP|push|Starling Bank|12.80 GBP|TFL|£12.80 at TfL Travel Charge. Balance £431.22
+-|US|USD|push|Chase|45.60 USD|TARGET|You made a $45.60 transaction with TARGET on Oct 12, 2026 at 9:14 AM ET.
+-|US|USD|push|Zelle|250.00 USD||You sent $250.00 to Maria Gonzalez with Zelle.
+-|US|USD|sms|73981|100.00 USD||BofA: ATM withdrawal of $100.00 from acct -1234 on 10/12.
+-|CA|CAD|push|TD Canada|80.00 CAD||You sent an INTERAC e-Transfer of $80.00 to Priya Patel.
+-|CA|CAD|push|Tangerine|23.45 CAD|TIM HORTONS|Purchase of $23.45 at TIM HORTONS #2231 with your card ending 1234.
+-|SE|SEK|push|Swish|150.00 SEK||Du har betalat 150 kr till Anna Karlsson
+-|NO|NOK|push|Vipps|249.00 NOK|NARVESEN|Du betalte 249 kr til Narvesen
+-|PL|PLN|push|mBank|59.99 PLN|ALLEGRO|Zapłacono BLIKIEM 59,99 zł w Allegro
+-|PL|PLN|push|IKO|300.00 PLN||Wypłata BLIK z bankomatu 300,00 PLN
+-|ES|EUR|push|BBVA|25.00 EUR||Has enviado un Bizum de 25,00 € a Lucía García.
+-|ES|EUR|push|Santander|45.60 EUR|MERCADONA|Compra de 45,60 € en MERCADONA con tarjeta *1234
+-|CH|CHF|push|TWINT|12.50 CHF|MIGROS|Zahlung von CHF 12.50 an Migros
+-|CH|CHF|push|UBS|1250.50 CHF|IKEA|Kartenzahlung CHF 1'250.50 IKEA Spreitenbach, Karte *1234
+-|TH|THB|push|K PLUS|120.00 THB|7-ELEVEN|จ่ายเงินสำเร็จ 120.00 บาท ให้ 7-ELEVEN สาขา 1234
+-|TH|THB|push|SCB EASY|500.00 THB||โอนเงิน PromptPay 500.00 บาท ไปยัง นายสมชาย ใจดี สำเร็จ
++|TH|THB|sms|KBank|15000.00 THB||เงินเข้าบัญชี X1234 จำนวน 15,000.00 บาท วันที่ 12/10/69 คงเหลือ 23,450.00 บาท
+-|SG|SGD|push|DBS digibank|45.60 SGD||You have sent SGD 45.60 to TAN WEI MING via PayNow.
+-|SG|SGD|sms|OCBC|12.50 SGD|GRAB|SGD 12.50 was charged to your card ending 1234 at GRAB RIDES on 12 Oct.
+-|MY|MYR|push|MAE|45.60 MYR|MYDIN|DuitNow QR payment of RM45.60 to MYDIN was successful.
+-|MY|MYR|sms|CIMB|200.00 MYR||RM0.00 CIMB: RM200.00 withdrawn at ATM KLCC from acc ending 1234 on 12-Oct-26.
+-|ID|IDR|push|GoPay|25000.00 IDR|KOPI KENANGAN|Pembayaran QRIS Rp25.000 ke Kopi Kenangan berhasil
+-|ID|IDR|push|BCA mobile|1500000.00 IDR||Transfer Rp1.500.000 ke BUDI SANTOSO berhasil
+-|PH|PHP|push|GCash|500.00 PHP||You have sent PHP 500.00 of GCash to MARIA S. Your new balance is PHP 1,234.00. Ref. No. 1234567890.
+-|PH|PHP|push|Maya|185.00 PHP|JOLLIBEE|You paid ₱185.00 to Jollibee via QR Ph.
+-|KE|KES|sms|MPESA|450.00 KES|NAIVAS|TJK4AB12CD Confirmed. Ksh450.00 paid to NAIVAS SUPERMARKET on 12/10/26 at 9:14 AM. New M-PESA balance is Ksh1,234.00. Transaction cost, Ksh0.00.
++|KE|KES|sms|MPESA|2000.00 KES||TJK4AB12CE Confirmed. You have received Ksh2,000.00 from JOHN KAMAU 0712***678 on 12/10/26 at 9:14 AM New M-PESA balance is Ksh3,234.00.
+-|TZ|TZS|sms|M-PESA|45600.00 TZS|SHOPPERS|TJK4AB12CF Imethibitishwa. Umelipa Tsh45,600.00 kwa SHOPPERS PLAZA tarehe 12/10/26 saa 9:14 AM. Salio lako ni Tsh12,000.00.
+-|CI|XOF|sms|OrangeMoney|5000.00 XOF||Votre transfert de 5 000 FCFA vers 0707123456 a reussi. Nouveau solde: 12 300 FCFA. ID: MP261012.0914.A12345
+-|SN|XOF|push|Wave|2500.00 XOF||Vous avez envoyé 2.500F à Awa Diop. Nouveau solde: 10.000F
+-|GH|GHS|sms|MobileMoney|120.00 GHS||Payment made for GHS 120.00 to KOFI MENSAH. Current Balance: GHS 45.10. Reference: 1. Transaction ID: 12345678901. Fee charged: GHS 0.90.
+-|NG|NGN|sms|GTBank|4560.00 NGN||Acct: ******789 Amt: NGN4,560.00 DR Desc: POS SHOPRITE LEKKI Avail Bal: NGN12,300.00 Date: 12-Oct-2026 9:14
+-|ZA|ZAR|sms|FNB|450.00 ZAR|CHECKERS|FNB:-) R450.00 reserved for purchase @ Checkers Sandton from FNB card a/c..123456 using card..1234. Avail R1200. 12Oct 09:14
+-|ZA|ZAR|sms|Capitec|89.90 ZAR|SPAR|Capitec: -R89.90; Purchase SPAR TOPS; Card *1234; 12/10/2026; Avail R1 234.50
+-|EG|EGP|sms|InstaPay|500.00 EGP||تم تحويل 500.00 جنيه إلى أحمد محمد بنجاح عبر انستاباي. رقم المرجع 123456789012
+-|EG|EGP|sms|CIB|450.00 EGP|كارفور|تم خصم 450.00 جنيه من بطاقتك المنتهية بـ 1234 لدى كارفور يوم 12/10/2026. الرصيد المتاح 1,200.00 جنيه
+-|QA|QAR|push|QNB|150.00 QAR||Fawran: You have sent QAR 150.00 to MOHAMMED ALI.
+-|BH|BHD|push|BenefitPay|5.250 BHD||You have sent BHD 5.250 to ALI HASSAN via Fawri+.
+-|KW|KWD|sms|NBK|3.750 KWD|JARIR|تم شراء بمبلغ 3.750 د.ك بواسطة بطاقة ****1234 من JARIR بتاريخ 12/10/2026 الرصيد 120.500 د.ك
+-|OM|OMR|sms|BankMuscat|4.500 OMR|LULU|OMR 4.500 has been spent on your card ****1234 at LULU HYPERMARKET on 12/10/2026. Avl bal OMR 210.330
+-|JO|JOD|push|CliQ|25.000 JOD||تم إرسال 25.000 دينار إلى محمد خليل عبر كليك
+-|IL|ILS|push|מקס|45.60 ILS|שופרסל|עסקה בכרטיס 1234 על סך 45.60 ₪ בשופרסל אושרה
+-|IL|ILS|push|bit|50.00 ILS||העברת 50 ₪ לדנה כהן
+-|TR|TRY|push|Garanti BBVA|450.00 TRY|MIGROS|1234 ile biten kartınızla MIGROS'ta 450,00 TL harcama yaptınız.
+-|TR|TRY|push|Ziraat|1000.00 TRY||FAST ile AHMET YILMAZ hesabına 1.000,00 TL gönderdiniz.
+-|IR|IRR|sms|Bank Mellat|450000.00 IRR||بانک ملت\nبرداشت: 450,000 ریال\nحساب: 1234\nمانده: 12,300,000 ریال\n05/07/20 09:14
+-|PK|PKR|sms|HBL|4560.00 PKR|IMTIAZ|PKR 4,560.00 spent at IMTIAZ SUPER MARKET with HBL DebitCard xx1234 on 12-Oct-26 09:14. Avail bal PKR 12,300.00
+-|PK|PKR|push|Easypaisa|1500.00 PKR||آپ نے محمد علی کو 1,500 روپے بھیج دیے ہیں۔
+-|BD|BDT|sms|bKash|500.00 BDT||Send Money Tk 500.00 to 01712345678 successful. Fee Tk 5.00. Balance Tk 1,234.00. TrxID TJK4AB12CD at 12/10/2026 09:14
+-|BD|BDT|sms|bKash|450.00 BDT|SHWAPNO|Payment Tk 450.00 to SHWAPNO successful. Balance Tk 120.00. TrxID TJK4AB12CE at 12/10/2026 09:14
+-|LK|LKR|sms|ComBank|4560.00 LKR|KEELLS|Purchase at KEELLS SUPER for LKR 4,560.00 on 12/10/26 09:14 AM has been authorised on your debit card ending #1234.
+-|NP|NPR|sms|NIBL|1500.00 NPR||Dear Customer, your A/C ###1234 is debited by NPR 1,500.00 on 12/10/2026. Remarks: ATM CASH. Bal NPR 12,300.00
+-|VN|VND|push|Vietcombank|450000.00 VND||TK 1234 -450,000 VND lúc 12-10-2026 09:14. Số dư 1,200,000 VND. ND: THANH TOAN QR CO.OPMART
+-|VN|VND|push|MoMo|55000.00 VND|HIGHLANDS|Thanh toán thành công 55.000đ cho Highlands Coffee
+-|CN|CNY|sms|95588|45.60 CNY|沃尔玛|您尾号1234的储蓄卡10月12日09:14在沃尔玛消费支出人民币45.60元，余额1234.50元。【工商银行】
+-|CN|CNY|push|支付宝|12.50 CNY|肯德基|你在肯德基成功付款12.50元
+-|TW|TWD|push|國泰世華|456.00 TWD|全聯|您的信用卡末四碼1234於10/12 09:14在全聯消費NT$456
+-|HK|HKD|push|HSBC HK|128.00 HKD|WELLCOME|You spent HKD128.00 at WELLCOME with your credit card ending 1234.
+-|HK|HKD|push|PayMe|200.00 HKD||你已向陳大文支付 HK$200.00
+-|JP|JPY|push|PayPay|580.00 JPY|ローソン|ローソンで580円支払いました
+-|JP|JPY|push|三井住友カード|4560.00 JPY|イオン|ご利用のお知らせ 2026/10/12 09:14 イオン 4,560円
+-|KR|KRW|push|신한카드|45600.00 KRW|이마트|신한카드(1234)승인 김*수 45,600원 일시불 10/12 09:14 이마트
+-|KR|KRW|sms|15881688|12000.00 KRW|스타벅스|[Web발신]\nKB국민카드1234승인\n김*수님\n12,000원 일시불\n10/12 09:14\n스타벅스\n누적345,600원
+-|MN|MNT|push|Khan Bank|45600.00 MNT|НОМИН|1234 картаар 45,600.00 MNT НОМИН гүйлгээ хийгдлээ. Үлдэгдэл: 120,000.00 MNT
+-|KH|USD|push|ABA|12.50 USD||You have paid $12.50 to BROWN COFFEE from account 001 234 567.
+-|MM|MMK|push|KBZPay|15000.00 MMK||You have transferred 15,000 Ks to Aung Aung.
+-|LA|LAK|sms|BCEL|150000.00 LAK||ບັນຊີ 1234 ຖືກຕັດ 150,000 LAK ວັນທີ 12/10/2026 ຍອດເຫຼືອ 1,200,000 LAK
+-|GE|GEL|push|TBC|45.60 GEL|CARREFOUR|გადახდა: 45.60 GEL CARREFOUR ბარათი *1234 ნაშთი: 120.00 GEL
+-|AM|AMD|push|Ameriabank|4560.00 AMD|SAS|Գնում 4,560.00 AMD SAS SUPERMARKET քարտ *1234 Մնացորդ 120,000.00 AMD
+-|AZ|AZN|push|Kapital Bank|45.60 AZN|BRAVO|Ödəniş: 45.60 AZN BRAVO, kart *1234. Balans: 120.00 AZN
+-|UZ|UZS|sms|HUMO|45600.00 UZS|KORZINKA|Xarid: 45 600,00 UZS KORZINKA, karta *1234, 12.10.26 09:14. Balans: 120 000,00 UZS
+-|KZ|KZT|push|Kaspi.kz|4560.00 KZT|MAGNUM|Покупка в Magnum: 4 560 ₸. Доступно 12 000 ₸
+-|KG|KGS|sms|DEMIR|1250.00 KGS|GLOBUS|Oplata 1 250.00 KGS GLOBUS karta *1234 12.10.26 Dostupno 3 400.00 KGS
+-|TJ|TJS|sms|Alif|85.00 TJS||Оплата 85.00 TJS карта *1234 АШАН. Баланс 120.00 TJS
+-|RU|RUB|push|Т-Банк|450.00 RUB|ПЯТЁРОЧКА|Покупка, карта *1234. 450 ₽. ПЯТЁРОЧКА. Доступно 12 300 ₽
+-|RU|RUB|sms|900|1500.00 RUB||СЧЁТ1234 09:14 Перевод 1500р Анна С. Баланс: 4100р
+-|UA|UAH|push|monobank|120.50 UAH|СІЛЬПО|−120.50₴ Сільпо. Баланс 1 200.00₴
+-|ET|ETB|sms|CBE|1500.00 ETB||Dear Abebe your Account 1****1234 has been debited with ETB 1,500.00. Your Current Balance is ETB 3,400.00. Thank you for Banking with CBE!
+-|ET|ETB|sms|telebirr|250.00 ETB||ውድ ደንበኛ 250.00 ብር ለ Shoa Supermarket ከፍለዋል። ቀሪ ሂሳብዎ 1,200.00 ብር ነው።
+-|RW|RWF|sms|M-Money|5000.00 RWF||*165*S*5000 RWF transferred to Jean Bosco (250788123456) from 36521 at 2026-10-12 09:14:05. Fee was: 100 RWF. New balance: 12300 RWF.
+-|UG|UGX|sms|MTNMobMoney|45000.00 UGX||You have paid UGX 45,000 to CAPITAL SHOPPERS. Fee: UGX 0. New balance: UGX 120,000. Txn ID: 12345678901
+-|MA|MAD|sms|CIH|450.00 MAD|MARJANE|Paiement CB *1234 de 450,00 DH chez MARJANE le 12/10/2026. Solde: 1.200,00 DH
+-|DZ|DZD|sms|BaridiMob|3500.00 DZD||تم خصم 3,500.00 دج من حسابك 1234. الرصيد: 12,000.00 دج
+-|TN|TND|sms|BIAT|45.600 TND|MONOPRIX|Achat 45,600 DT MONOPRIX carte *1234 le 12/10/2026 09:14
+-|AR|ARS|push|Mercado Pago|12500.00 ARS|COTO|Pagaste $ 12.500 en Coto
+-|CL|CLP|push|Banco de Chile|15990.00 CLP|JUMBO|Compra por $15.990 con tarjeta *1234 en JUMBO el 12/10/2026 09:14
+-|CO|COP|sms|85540|45600.00 COP|EXITO|Bancolombia: Compraste $45.600,00 en EXITO con tu T.Deb *1234, el 12/10/2026 a las 09:14.
+-|PE|PEN|push|Yape|50.00 PEN||¡Yapeaste! S/ 50.00 a Maria Q.
+-|MX|MXN|push|BBVA México|450.00 MXN|OXXO|Compra por $450.00 en OXXO con tu tarjeta *1234
+-|EC|USD|sms|Pichincha|25.00 USD|SUPERMAXI|Banco Pichincha: Consumo por $25.00 en SUPERMAXI con tarjeta XX1234 el 12/10/2026.
+-|BO|BOB|sms|BNB|120.00 BOB||Compra Bs 120.00 HIPERMAXI tarjeta *1234 12/10/2026
+-|PY|PYG|sms|Itau|45600.00 PYG|STOCK|Compra Gs. 45.600 STOCK tarjeta *1234 12/10/2026
+-|UY|UYU|sms|BROU|1250.00 UYU|DISCO|Compra $U 1.250,00 DISCO tarjeta *1234 12/10/2026
+-|DO|DOP|sms|Popular|1250.00 DOP|NACIONAL|Banco Popular: Consumo RD$1,250.00 en SUPERMERCADO NACIONAL tarjeta *1234.
+-|GT|GTQ|sms|BI|150.00 GTQ|PAIZ|BI: Consumo por Q.150.00 en PAIZ con tarjeta *1234 el 12/10/2026
+-|CR|CRC|sms|BAC|12500.00 CRC|AUTOMERCADO|BAC: Compra CRC 12,500.00 en AUTOMERCADO con tarjeta *1234
+-|HN|HNL|sms|Ficohsa|450.00 HNL||Compra L 450.00 LA COLONIA tarjeta *1234 12/10/2026
+-|JM|JMD|sms|NCB|2500.00 JMD|HI-LO|NCB: J$2,500.00 was charged to card *1234 at HI-LO FOOD STORES on 12/10/2026
+-|TT|TTD|sms|Republic|250.00 TTD|MASSY|Republic Bank: TT$250.00 purchase at MASSY STORES card *1234 12-Oct-26
+-|AU|AUD|push|CommBank|45.60 AUD|WOOLWORTHS|$45.60 spent at Woolworths with card ending 1234
+-|NZ|NZD|push|ASB|32.00 NZD|COUNTDOWN|You spent $32.00 at COUNTDOWN with your Visa *1234
+-|FJ|FJD|sms|BSP|45.00 FJD||BSP: FJD45.00 EFTPOS purchase MH SUPERMARKET from A/C 1234 on 12/10/26. Bal FJD320.10
+-|PG|PGK|sms|BSP|85.00 PGK||BSP: K85.00 EFTPOS STOP N SHOP from A/C xx1234 on 12/10/26. Avail Bal K410.20

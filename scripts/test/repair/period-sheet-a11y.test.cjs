@@ -21,11 +21,12 @@ function modules(language) {
   const jsx = (type, props = {}) => typeof type === 'function' ? type(props) : { type, props };
   const boundary = name => props => ({ type: name, props });
   const base = {
-    react: { useMemo: f => f(), useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}] },
+    react: { useMemo: f => f(), useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+      useRef: current => ({ current }), useCallback: f => f },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { Pressable: 'Pressable', View: 'View', Platform: { OS: 'ios' }, StyleSheet: { create: s => s } },
     '@/components/themed-text': { ThemedText: boundary('Text') },
-    '@/constants/theme': { Spacing: { one: 4, two: 8, three: 12, four: 16, five: 24 } },
+    '@/constants/theme': { Spacing: { one: 4, two: 8, three: 12, four: 16, five: 24 }, Radius: {} },
     '@/lib/i18n': i18n,
   };
   return { i18n, base, boundary };
@@ -36,11 +37,16 @@ for (const [language, previous, next] of [['en', 'Previous year, 2025', 'Next ye
     const { base, boundary } = modules(language);
     const { PeriodSheet } = load(path.join(root, 'src/components/period-sheet.tsx'), {
       ...base,
+      '@/lib/haptics': { tapped() {} },
+      '@/lib/reference-copy': load(path.join(root, 'src/lib/reference-copy.ts')),
       '@/components/ui/bottom-sheet': { BottomSheet: props => ({ type: 'Sheet', props }) },
       '@/components/ui/controls': { Button: boundary('Button'), Chip: boundary('Chip') },
       '@/components/ui/icon': { Icon: boundary('Icon') },
       '@/components/ui/text-field': { TextField: boundary('TextField') },
+      '@/hooks/use-band': { useBandScheme: () => 'light' },
+      '@/hooks/use-language': { useLanguage: () => language },
       '@/hooks/use-large-text-layout': { useLargeTextLayout: () => true },
+      '@/hooks/use-today': { useReportingClock: () => [new Date('2026-09-15T12:00:00Z')] },
       '@/hooks/use-theme': { useTheme: () => ({ textSecondary: 'gray', backgroundSelected: 'sel', primary: 'green' }) },
       '@/lib/format': { monthKey: () => '2026-09', monthLabel: key => key, shiftMonthKey: key => key, toISODate: () => '2026-09-15' },
       '@/lib/period-context': { usePeriod: () => ({ period: { mode: 'month', key: '2026-09' }, setPeriod() {} }) },
@@ -58,6 +64,7 @@ for (const [language, previous, next] of [['en', 'Previous year, 2025', 'Next ye
       ...base, '@/lib/haptics': { tapped() {} },
     });
     const value = walk(SectionHeader({ title: 'Spending', value: 'AED 12.00' })).find(node => node.props?.tabular);
-    assert.equal(flatten(value.props.style).textAlign, language === 'ar' ? 'left' : 'right');
+    // On a phone React Native turns 'right' over in a right-to-left layout; a browser gets 'left' (arabic-counts.test.cjs).
+    assert.equal(flatten(value.props.style).textAlign, 'right');
   });
 }

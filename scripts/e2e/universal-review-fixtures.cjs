@@ -61,6 +61,8 @@ function createWebSeed(review = null, now = Date.now(), currency = 'AED') {
       // A real opening balance keeps the test ledger pinned before its first
       // transaction; an entirely empty ledger intentionally has no currency.
       { id: 'qa_current_account', name: 'QA Current Account', kind: 'bank', last4: '1234', openingFils: 100000, color: '#637581' },
+      // The French specimen names its card ("Carte terminant par 7316"); the review refuses a different account.
+      { id: 'qa_french_card_7316', name: 'QA French Card', kind: 'card', cardType: 'debit', last4: '7316', openingFils: 0, color: '#367A61' },
       { id: 'qa_refund_card_7214', name: 'QA Refund Card', kind: 'card', cardType: 'credit', last4: '7214', openingFils: 0, color: '#637581' },
     ],
     budgets: [], bills: [], cardDues: [], goals: [],

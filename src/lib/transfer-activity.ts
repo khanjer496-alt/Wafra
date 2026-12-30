@@ -1,6 +1,6 @@
 import type { Account, Transaction } from '@/lib/types';
 import type { TransferAssessment, TransferReconciliationResult } from '@/lib/transfer-reconciliation-types';
-import { isTransferCandidate, reconcileTransfers, transferOwnership } from '@/lib/transfer-reconciliation';
+import { isTransferCandidate, reconcileTransfers, transferAnswerLapsed, transferOwnership } from '@/lib/transfer-reconciliation';
 
 export interface TransferActivityRecord {
   transaction: Transaction;
@@ -69,7 +69,10 @@ export function confirmedTransferIds(
  * Rows whose account is not a known account (an unresolved or holding source)
  * are still listed, labelled "Account not identified"; Transactions keeps such
  * a row in its own list and hidden count too unless it counts in totals.
- * Duplicate-id observations are left to the review queue.
+ * Duplicate-id observations are left to the review queue. An unanswered
+ * transfer whose question lapsed (`transferAnswerLapsed`) is no longer asked
+ * about: it stays in Transactions, still out of the totals, and answerable
+ * from its entry.
  */
 export function getTransferActivity(
   transactions: Transaction[], accounts: Account[],
@@ -90,7 +93,8 @@ export function getTransferActivity(
     // Card repayments (including likely ones) and corroborating bank
     // observations have their own surfaces. Do not let internalIds, legacy
     // isTransfer, or a likely match turn them into transfers here.
-    if (!isTransferCandidate(transaction) || !UNCONFIRMED_STATUSES.has(assessment.status)) continue;
+    if (!isTransferCandidate(transaction) || !UNCONFIRMED_STATUSES.has(assessment.status) ||
+      transferAnswerLapsed(transaction)) continue;
     result.push({ transaction, assessment, ownership: transferOwnership(transaction) ?? 'unknown',
       confirmed: false, needsReview: reconciliation.pendingIds.has(transaction.id) });
   }

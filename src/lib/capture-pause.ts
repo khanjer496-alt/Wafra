@@ -16,25 +16,34 @@
  * same threshold measured from that moment. Nothing here reads message text.
  *
  * Pure and dependency-free so the date arithmetic is testable on its own.
+ *
+ * captureNeverStarted, at the end, covers what this cannot: a set-up that has
+ * never delivered anything has no rhythm to fall silent from.
  */
+import type { CaptureSurfaceState } from '@/hooks/use-auto-import';
 
 export const DAY_MS = 86_400_000;
 /** History needed before a "usual" rhythm exists. */
-export const MIN_HISTORY_MS = 14 * DAY_MS;
+const MIN_HISTORY_MS = 14 * DAY_MS;
 /** Floor on the silence that can ever count as stopped. */
-export const MIN_SILENCE_MS = 3 * DAY_MS;
+const MIN_SILENCE_MS = 3 * DAY_MS;
+/**
+ * How long a new set-up may stay quiet. Three full days always reach past a
+ * weekend to a working day, and no shorter silence is mentioned above either.
+ */
+const FIRST_CAPTURE_WAIT_MS = MIN_SILENCE_MS;
 /** How much longer than usual the silence must be. */
-export const GAP_MULTIPLIER = 3;
+const GAP_MULTIPLIER = 3;
 /** Captures needed in the window for a median to mean anything. */
-export const MIN_CAPTURES = 6;
+const MIN_CAPTURES = 6;
 /** Rhythm is read from recent captures only; habits change. */
-export const RHYTHM_WINDOW_MS = 90 * DAY_MS;
+const RHYTHM_WINDOW_MS = 90 * DAY_MS;
 /** A clock skewed into the future is not evidence of a recent capture. */
 const FUTURE_TOLERANCE_MS = DAY_MS;
 
-export type CaptureRhythm = 'several-a-day' | 'about-daily' | 'every-few-days';
+type CaptureRhythm = 'several-a-day' | 'about-daily' | 'every-few-days';
 
-export interface CapturePauseInput {
+interface CapturePauseInput {
   /** Epoch ms of live captures (bank text, app alert, Apple Pay). Any order. */
   captureTimes: readonly number[];
   nowMs: number;
@@ -42,7 +51,7 @@ export interface CapturePauseInput {
   snoozedAtMs: number | null;
 }
 
-export interface CapturePause {
+interface CapturePause {
   stopped: boolean;
   lastCaptureMs: number;
   /** Whole days since the last capture (not since the snooze). */
@@ -58,7 +67,7 @@ function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
-export function captureRhythm(typicalGapMs: number): CaptureRhythm {
+function captureRhythm(typicalGapMs: number): CaptureRhythm {
   if (typicalGapMs <= DAY_MS / 2) return 'several-a-day';
   if (typicalGapMs <= DAY_MS * 1.5) return 'about-daily';
   return 'every-few-days';
@@ -99,4 +108,51 @@ export function detectCapturePause(input: CapturePauseInput): CapturePause | nul
     thresholdMs,
     rhythm: captureRhythm(typicalGapMs),
   };
+}
+
+const isPast = (ms: number | null, nowMs: number): ms is number =>
+  ms !== null && Number.isFinite(ms) && ms > 0 && ms <= nowMs;
+
+/**
+ * When the wait for a first payment began, to be kept between runs
+ * (trackCaptureReadySince in capture-pause-state).
+ *
+ * The ledger records no set-up time, so an install from before this version
+ * starts counting the first time it runs. Only days on which a payment could
+ * have arrived may count: switching off, running out of free days or undoing
+ * the set-up ends the wait. A status still being worked out leaves it alone.
+ */
+export function captureReadySince(
+  status: CaptureSurfaceState, hasLiveCapture: boolean, readySinceMs: number | null, nowMs: number,
+): number | null {
+  if (hasLiveCapture) return null;
+  if (!Number.isFinite(nowMs) || status === 'checking' || status === 'queue-warning' || status === 'migration-retry') return readySinceMs;
+  if (status !== 'waiting-for-alert') return null;
+  return isPast(readySinceMs, nowMs) ? readySinceMs : nowMs;
+}
+
+interface CaptureNeverStartedInput {
+  /**
+   * Home's capture status. Only 'waiting-for-alert' counts: set up, switched
+   * on, permitted, and allowed by free days or Pro. Adding by hand and a
+   * missing permission are 'off'; an unfinished set-up is 'needs-automation'.
+   */
+  status: CaptureSurfaceState;
+  /** Any bank text, app alert or Apple Pay payment has ever arrived. */
+  hasLiveCapture: boolean;
+  readySinceMs: number | null;
+  /** When the person last said "I haven't paid for anything yet", or null. */
+  notPaidYetAtMs: number | null;
+  nowMs: number;
+}
+
+/**
+ * Set up and switched on for more than three days, and nothing has ever
+ * arrived. "I haven't paid for anything yet" starts the three days again.
+ */
+export function captureNeverStarted(input: CaptureNeverStartedInput): boolean {
+  const { status, hasLiveCapture, readySinceMs, notPaidYetAtMs, nowMs } = input;
+  if (status !== 'waiting-for-alert' || hasLiveCapture || !isPast(readySinceMs, nowMs)) return false;
+  const waitingSince = isPast(notPaidYetAtMs, nowMs) ? Math.max(readySinceMs, notPaidYetAtMs) : readySinceMs;
+  return nowMs - waitingSince > FIRST_CAPTURE_WAIT_MS;
 }

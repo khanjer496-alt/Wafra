@@ -7,11 +7,25 @@ export const validatePublishRevision = ({ branch, head, remoteMain }) => {
   return failures;
 };
 
+// `builds` is docs/store-runtimes.json: the runtime version inside each store
+// build, newest first.
+export const storeRuntimeFailures = (runtimes, builds) => [['ios', 'iPhone'], ['android', 'Android']]
+  .flatMap(([platform, name]) => {
+    const runtime = runtimes[platform];
+    const shipped = builds[platform] ?? [];
+    if (runtime && shipped.some((build) => build.runtimeVersion === runtime)) return [];
+    const newest = shipped[0]
+      ? `The newest, ${shipped[0].version} (${shipped[0].build}), takes ${shipped[0].runtimeVersion}.`
+      : 'None is recorded in docs/store-runtimes.json.';
+    return [`No ${name} store build takes runtime version ${runtime ?? '(none)'}. ${newest} This change needs a store release.`];
+  });
+
 export const validateUpdateGroup = ({
   updates,
   expectedGroup,
   expectedBranch,
   isCommitMerged = () => true,
+  storeBuilds,
 }) => {
   const failures = [];
   if (!Array.isArray(updates) || updates.length === 0) {
@@ -33,6 +47,10 @@ export const validateUpdateGroup = ({
   if (updates.some((update) =>
     typeof update?.runtimeVersion !== 'string' || update.runtimeVersion.length === 0)) {
     failures.push('Every platform bundle must use an explicit runtime version.');
+  }
+  if (storeBuilds) {
+    failures.push(...storeRuntimeFailures(
+      Object.fromEntries(updates.map((update) => [update?.platform, update?.runtimeVersion])), storeBuilds));
   }
 
   for (const hash of new Set(updates.map((update) => update?.gitCommitHash))) {

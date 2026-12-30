@@ -23,6 +23,8 @@ function harness({ capable = true, modern = true, channel = 'push', optOut = fal
       preflightLocalMessageRecord: () => ({ id: 'event-id', valid: true, market: 'AE', observedAt: receipt }),
       // No SMS text in these stubs, so no carrier re-delivery facts to fold.
       localMessageCarrierFacts: () => null,
+      // No layout has been taught in these stubs.
+      parseLocalMessageRecordConfirmed: async () => null,
       parseLocalMessageRecord: () => ({ kind: 'parsed', market: 'AE', milestone: 'financial', row: { smsTs: receipt, channel } }),
     },
     '@/lib/types': { normalizeLocalCaptureQualifications: () => [], isLocalCaptureQualificationCandidate: () => true },

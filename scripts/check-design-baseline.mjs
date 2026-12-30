@@ -32,7 +32,11 @@ for (const [path, expected] of Object.entries(baseline.assets)) {
     `Launcher/splash is not the reviewed W-arrow asset: ${path}`);
 }
 const tabs = read('src/components/tab-bar.tsx');
-assert.doesNotMatch(tabs, /withSpring|useSharedValue|entering=/);
+// The slider is shared by all tabs. Keep individual buttons and screens stable.
+assert.equal((tabs.match(/<TabSlider\b/g) ?? []).length, 1, 'Expected one shared tab slider');
+assert.match(tabs, /useSharedValue\(selected\)/);
+assert.match(tabs, /instant \? slot : withSpring/);
+assert.doesNotMatch(tabs, /withRepeat|requestAnimationFrame|setInterval|\b(?:entering|exiting|layout)\s*=/);
 assert.match(tabs, /useLanguage/);
 assert.match(read('src/components/reference-home-summary.tsx'), /testID="home-spending-total"/);
 assert.match(read('src/components/spending/spending-overview.tsx'), /spendingShare/);

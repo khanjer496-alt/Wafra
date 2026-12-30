@@ -51,6 +51,12 @@ const credentials = [
   ['nonadjacent OTP reference ID', 'Your OTP for transaction reference TX123456 is 448122.'],
   ['nonadjacent security code reference ID', 'Your security code for payment reference ABCD1234 is 448122.'],
   ['nonadjacent OTP numeric ref', 'Your OTP for transaction ref 789012 is 448122.'],
+  ['a code that is called none', 'Use 000111 for your purchase of AED 64.00 at BLUE DOOR BOOKS.'],
+  ['a code with its name behind the verb', 'Enter OTP 000111 to finish your payment of AED 64.00.'],
+  ['Arabic activation code', 'رمز التفعيل: 000111 لبطاقتك.'],
+  ['Arabic temporary secret number', 'الرقم السري المؤقت 000111 لإتمام شراء بمبلغ 64.00 درهم لدى مكتبة الميناء.'],
+  ['Arabic temporary password', 'كلمة المرور المؤقتة: ٠٠٠١١١ لعملية بمبلغ 64.00 ر.س.'],
+  ['Arabic, your own code', 'رمزك السري 000111 لدفع 64.00 ر.س.'],
   ['English grouped', 'Verification code: 123 456 for AED 25.00 purchase.'],
   ['English Unicode', 'OTP ١٢٣٤٥٦ for AED 25.00 purchase.'],
   ['English fullwidth', 'Your OTP is １２３４５６ for USD 25.00 purchase.'],
@@ -96,7 +102,17 @@ open class Context {
   var smsPermission = android.content.pm.PackageManager.PERMISSION_GRANTED
   var defaultSms: String? = null
   fun checkSelfPermission(permission: String): Int = smsPermission
+  fun getSystemService(name: String): Any? = null
+  companion object { const val TELEPHONY_SERVICE = "phone" }
 }
+`,
+  'Resources.kt': `package android.content.res
+class LocaleList(private val all: List<java.util.Locale>) { fun size() = all.size; operator fun get(index: Int): java.util.Locale = all[index] }
+class Configuration { val locales = LocaleList(listOf(java.util.Locale("en", "US"))) }
+class Resources { val configuration = Configuration(); companion object { private val shared = Resources(); @JvmStatic fun getSystem() = shared } }
+`,
+  'TelephonyManager.kt': `package android.telephony
+class TelephonyManager { val simCountryIso: String? = ""; val networkCountryIso: String? = "" }
 `,
   'Intent.kt': `package android.content
 class Intent(val action: String) {
@@ -105,7 +121,7 @@ class Intent(val action: String) {
 }
 `,
   'PackageManager.kt': `package android.content.pm
-class ApplicationInfo
+class ApplicationInfo { @JvmField val flags = 0; companion object { const val FLAG_SYSTEM = 1 } }
 class InstallSourceInfo(val installingPackageName: String?)
 class PackageManager {
   var installer: String? = "com.android.vending"
@@ -157,6 +173,9 @@ ${credentials.map(([name, body]) => `  expect(${quote(name)}, SensitiveNotificat
   expect("SMS advice cannot cross into reference", SensitiveMessageFilter.shouldReject("Card ending 1234 was used for JOD 15.251. Never share your OTP for any transaction. Your reference is 123456."), false)
   expect("notification advice cannot cross into reference", SensitiveNotificationFilter.shouldReject("Transfer USD 25.00 completed. Never share your verification code for payments. Transaction reference is 123456."), false)
   expect("SMS advice cannot consume comma/reference clause", SensitiveMessageFilter.shouldReject("Card ending 1234 was used for USD 25.00. Never share your OTP for transactions, your reference is 123456."), false)
+  expect("Arabic advice about the secret number", SensitiveMessageFilter.shouldReject("تم خصم 64.00 درهم لدى مكتبة الميناء. لا تشارك الرقم السري مع أحد. رقم العملية 000111."), false)
+  expect("Arabic notice with advice about a code", SensitiveNotificationFilter.shouldReject("شراء بمبلغ 64.00 ر.س من مكتبة الميناء. لا تعطِ رمز التحقق لأي شخص. مرجع 000111."), false)
+  expect("a card to use", SensitiveMessageFilter.shouldReject("AED 64.00 spent at BLUE DOOR BOOKS. Use your card ending 2211 for more offers."), false)
   expect("money without financial context", TrustedBankNotificationPackages.sourceClass(context, unknown, "EUR 12,34"), null)
   expect("ordinary promotion", TrustedBankNotificationPackages.sourceClass(context, unknown, "Rabatt EUR 12,34 auf Schuhe"), null)
   expect("French promotion", TrustedBankNotificationPackages.sourceClass(context, unknown, "Offre spéciale EUR 12,34 sur les chaussures"), null)
@@ -196,6 +215,9 @@ test('European financial context and credential rejection execute in the product
     fs.writeFileSync(path.join(dir, 'AdmissionCheck.kt'), kotlin);
     execFileSync(compiler, [
       path.join(sources, 'TrustedBankNotificationPackages.kt'),
+      path.join(sources, 'FinanceAppNames.kt'),
+      path.join(sources, 'FinanceAppNameRules.kt'),
+      path.join(sources, 'OneTimeCodes.kt'),
       path.join(sources, 'SensitiveNotificationFilter.kt'),
       path.join(root, 'modules/sms-reader/android/src/main/java/expo/modules/smsreader/SensitiveMessageFilter.kt'),
       ...Object.keys(contextStubs).map(file => path.join(dir, file)),

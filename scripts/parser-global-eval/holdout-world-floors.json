@@ -1,0 +1,38 @@
+{
+  "android": {
+    "payments": 386,
+    "others": 133,
+    "added": 384,
+    "shopRight": 211,
+    "dayRight": 222,
+    "cardRight": 231,
+    "wrong": 0,
+    "false": 0,
+    "silent": 1,
+    "cardWrong": 1
+  },
+  "iphone": {
+    "payments": 242,
+    "others": 98,
+    "added": 241,
+    "shopRight": 132,
+    "dayRight": 215,
+    "cardRight": 186,
+    "wrong": 0,
+    "false": 0,
+    "silent": 1,
+    "cardWrong": 1
+  },
+  "live": {
+    "payments": 317,
+    "others": 124,
+    "added": 316,
+    "shopRight": 176,
+    "dayRight": 221,
+    "cardRight": 218,
+    "wrong": 0,
+    "false": 0,
+    "silent": 1,
+    "cardWrong": 1
+  }
+}

@@ -9,7 +9,6 @@ import { BandScaffold } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
 import { SetupStep, SetupResult } from '@/components/ios-message-setup/setup-step';
 import { ThemedText } from '@/components/themed-text';
-import { Fonts } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useBand } from '@/hooks/use-band';
 import { iosSetupBandCopy } from '@/lib/ios-setup-band-copy';
@@ -139,9 +138,8 @@ export default function IosNotificationSetup() {
 
   return <View testID={onboarding ? 'onboarding-setup-shell' : 'settings-setup-shell'} style={{ flex: 1 }}>
   <BandScaffold band="flow" testID="ios-notification-setup"
-    nav={{ back: () => { if (!busy) back(); }, backDisabled: busy }}
+    nav={{ back: () => { if (!busy) back(); }, backDisabled: busy, title: w.title }}
     bandContent={<View style={styles.bandContent}>
-      <ThemedText accessibilityRole="header" style={[styles.bandTitle, { color: band.onBand }]}>{w.title}</ThemedText>
       <ThemedText type="small" style={{ color: band.onBandSecondary }}>{w.subtitle}</ThemedText>
       {supported && available && received && <View style={[styles.receipt, { backgroundColor: band.tile }]}>
         <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{w.last}</ThemedText>
@@ -201,7 +199,6 @@ export default function IosNotificationSetup() {
 
 const styles = StyleSheet.create({
   bandContent: { gap: 12, paddingTop: 4, paddingBottom: 8 },
-  bandTitle: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
   receipt: { padding: 14, borderRadius: 16, gap: 4, alignSelf: 'stretch' },
   sheet: { gap: 14 },
   delivery: { paddingVertical: 14, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },

@@ -269,15 +269,21 @@ for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) 
   test(`${platform}/${language}/large=${largeText}: shared repayment rows use real currency formatting`, () => {
     // Components execute; native primitives are explicit harness substitutes, not a device test.
     const { createHarness, text } = require('./reference-harness.cjs');
+    const load = require('./load-typescript.cjs');
     const h = createHarness({ platform, language, largeText });
-    h.deps['@/lib/format'].formatAmount = formatAmount;
-    h.deps['@/lib/markets'].ledgerCurrencyCode = markets.ledgerCurrencyCode;
+    // The money hook captures its formatters at module load. Load the row
+    // with the real formatter already installed instead of mutating the AED fixture.
+    const { TransactionRow } = load(require.resolve('../../../src/components/transaction-row.tsx'), {
+      ...h.deps,
+      '@/lib/format': { ...h.format, formatAmount },
+      '@/lib/markets': { ...h.deps['@/lib/markets'], ledgerCurrencyCode: markets.ledgerCurrencyCode },
+    });
     for (const [currency, exponent] of currencies) {
       markets.setLedgerCurrency(currency, exponent);
       const tx = { ...live('Card payment'), type: 'income', isTransfer: true, cardPaymentSide: 'receipt',
         captureSource: 'pdf', amountFils: 12345 };
       const before = JSON.stringify(tx);
-      const row = h.deps['@/components/transaction-row'].TransactionRow({ transaction: tx, onPress() {} });
+      const row = TransactionRow({ transaction: tx, onPress() {} });
       const exact = formatAmount(tx.amountFils, { decimals: true });
       assert.ok(text(row).includes(exact));
       assert.ok(row.props.accessibilityLabel.includes(exact));

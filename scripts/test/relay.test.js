@@ -71,8 +71,16 @@ function reviewFixture(label) {
     event: inspectGenericBankEventForReview('Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234'),
   });
 }
-function persistFixtureReviews(state, items) {
-  const batch = reviewTrayApi.admitPreparedReviewAlerts(state.reviewTray ?? reviewTrayApi.emptyAlertReviewTray(), items, Date.now());
+// Like the store: a stage receipt reports each source from the ledger's current
+// tray, so a retention-required review is ACKed only while it is really kept.
+function fixtureRetention(getState, items) {
+  return () => reviewTrayApi.reviewRetentionReceipts(
+    getState().reviewTray ?? reviewTrayApi.emptyAlertReviewTray(), items, Date.now());
+}
+
+// Forwards the caller's admission mode like the real store (ReviewAdmissionMode).
+function persistFixtureReviews(state, items, mode) {
+  const batch = reviewTrayApi.admitPreparedReviewAlerts(state.reviewTray ?? reviewTrayApi.emptyAlertReviewTray(), items, Date.now(), mode);
   state.reviewTray = batch.state;
   return batch.outcomes.filter(value => value === 'admitted').length;
 }
@@ -1387,6 +1395,8 @@ async function queueItem(id, row, publicKey) {
     !relay.isParsedRelayRow({ ...row, raw: 'full bank SMS' }) &&
       !relay.isParsedRelayRow({ ...row, raw: '' }) &&
       !relay.isParsedRelayRow({ ...row, raw: undefined }));
+  ok('row: a relay cannot supply local balance comparison evidence',
+    !relay.isParsedRelayRow({ ...row, captureBalanceKey: 'b1:0123456789abcdef:0123456789abcdef' }));
   ok('row: every required parser field must be present',
     [
       'kind', 'type', 'amountFils', 'currency', 'merchant', 'date', 'dueDay',
@@ -1710,7 +1720,8 @@ async function queueItem(id, row, publicKey) {
         reviewCollected.parsed[0]?.captureAutomation?.generation ===
           preparedCfg.automationGeneration &&
       !dumpAll().includes('FAB payroll') && !dumpAll().includes('WPS credit') &&
-        !JSON.stringify(reviewCollected.parsed).includes('WPS'));
+        // The pairing's own random name is left out: 43 random letters may spell WPS, too.
+        !JSON.stringify(reviewCollected.parsed.map(({ captureAutomation: _paired, ...row }) => row)).includes('WPS'));
     await relay.ackRelay(cfg, reviewCollected.ids);
 
     const globalShortcutText = 'Chase Alert: Your card ending 1234 was charged USD 20.00 at TARGET.';
@@ -1859,6 +1870,7 @@ async function queueItem(id, row, publicKey) {
       if (id === '@/lib/capture-source-identity') return require('./build/capture-source-identity.js');
       if (id === '@/lib/runtime-performance') return require('./build/runtime-performance');
       if (id === '@/lib/review-source-bindings') return require('./build/review-source-bindings');
+      if (id === '@/lib/inbox-names') return require('./build/inbox-names');
       if (id === '@/lib/background-relay-storage') return { backgroundRelayStorage: storage };
       if (id === '@/lib/background-relay') {
         return {
@@ -1902,6 +1914,7 @@ async function queueItem(id, row, publicKey) {
         if (id === '@/lib/capture-source-identity') return require('./build/capture-source-identity.js');
         if (id === '@/lib/runtime-performance') return require('./build/runtime-performance');
         if (id === '@/lib/review-source-bindings') return require('./build/review-source-bindings');
+        if (id === '@/lib/inbox-names') return require('./build/inbox-names');
         if (id === '@/lib/background-relay-storage') return { backgroundRelayStorage: storage };
         if (id === '@/lib/background-relay') {
           return {
@@ -1921,6 +1934,7 @@ async function queueItem(id, row, publicKey) {
         if (id === '@/lib/auto-import') {
           return {
             isSmsScanningAvailable: () => true,
+            hasSmsPermission: async () => true,
             scanInbox: async (since) => {
               requestedSince = since;
               return {
@@ -2414,10 +2428,10 @@ async function queueItem(id, row, publicKey) {
               events.push(`flush:${current.ledgerId}`);
               await ledgerDurable;
             },
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: reviewDurable };
+              return { admitted: 1, durable: reviewDurable, retention: fixtureRetention(() => this.getState(), items) };
             },
           },
           dependencies: {
@@ -2557,8 +2571,9 @@ async function queueItem(id, row, publicKey) {
             getState: () => current,
             importBatch: () => ({ ids: [], durable: Promise.resolve() }),
             ensureDurable: async () => {},
-            stageReviewAlerts: (items) => ({
-              admitted: persistFixtureReviews(current, items),
+            stageReviewAlerts: (items, _qualifications, _bindings, mode) => ({
+              admitted: persistFixtureReviews(current, items, mode),
+              retention: fixtureRetention(() => current, items),
               durable: new Promise((resolve) => { releaseReview = resolve; }),
             }),
           },
@@ -2594,10 +2609,10 @@ async function queueItem(id, row, publicKey) {
               events.push('persist');
               return { ids: [], durable: Promise.resolve() };
             },
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: Promise.resolve() };
+              return { admitted: 1, durable: Promise.resolve(), retention: fixtureRetention(() => this.getState(), items) };
             },
             ensureDurable: async () => void events.push('flush'),
             markParserVersion: () => void events.push('parser'),
@@ -2636,10 +2651,10 @@ async function queueItem(id, row, publicKey) {
         const executor = executorModule.createCaptureExecutor({
           ledger: {
             ...ledger(Promise.resolve(), events),
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: reviewDurable };
+              return { admitted: 1, durable: reviewDurable, retention: fixtureRetention(() => this.getState(), items) };
             },
           },
           dependencies: {
@@ -2677,10 +2692,10 @@ async function queueItem(id, row, publicKey) {
               events.push('persist');
               return { ids: [], durable: Promise.resolve() };
             },
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: reviewDurable };
+              return { admitted: 1, durable: reviewDurable, retention: fixtureRetention(() => this.getState(), items) };
             },
             ensureDurable: async () => void events.push('flush'),
             markParserVersion: () => void events.push('parser'),
@@ -2711,10 +2726,10 @@ async function queueItem(id, row, publicKey) {
         const executor = executorModule.createCaptureExecutor({
           ledger: {
             ...ledger(Promise.resolve(), events),
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: Promise.resolve() };
+              return { admitted: 1, durable: Promise.resolve(), retention: fixtureRetention(() => this.getState(), items) };
             },
           },
           dependencies: {
@@ -2737,10 +2752,11 @@ async function queueItem(id, row, publicKey) {
         const executor = executorModule.createCaptureExecutor({
           ledger: {
             ...ledger(Promise.resolve(), events),
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
               return {
+                retention: fixtureRetention(() => this.getState(), items),
                 admitted: 1,
                 durable: Promise.reject(new Error('review durability failed')),
               };
@@ -2832,10 +2848,10 @@ async function queueItem(id, row, publicKey) {
           ledger: {
             getState: () => current,
             setMarket: (market) => { events.push(`market:${market}`); return true; },
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('stage-review');
-              return { admitted: 1, durable: Promise.resolve() };
+              return { admitted: 1, durable: Promise.resolve(), retention: fixtureRetention(() => this.getState(), items) };
             },
             importBatch: () => {
               events.push('persist');
@@ -2885,10 +2901,11 @@ async function queueItem(id, row, publicKey) {
         const executor = executorModule.createCaptureExecutor({
           ledger: {
             getState: () => current,
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('stage-review');
               return {
+                retention: fixtureRetention(() => this.getState(), items),
                 admitted: 1,
                 durable: reviewDurability.promise.then(() => void events.push('review-durable')),
               };
@@ -2989,10 +3006,10 @@ async function queueItem(id, row, publicKey) {
         const executor = executorModule.createCaptureExecutor({
           ledger: {
             ...ledger(Promise.resolve(), events),
-            stageReviewAlerts(items) {
-              persistFixtureReviews(this.getState(), items);
+            stageReviewAlerts(items, _qualifications, _bindings, mode) {
+              persistFixtureReviews(this.getState(), items, mode);
               events.push('review-stage');
-              return { admitted: 1, durable: Promise.resolve().then(() => events.push('review-durable')) };
+              return { admitted: 1, durable: Promise.resolve().then(() => events.push('review-durable')), retention: fixtureRetention(() => this.getState(), items) };
             },
           },
           dependencies: {
@@ -3566,6 +3583,7 @@ async function queueItem(id, row, publicKey) {
             if (id === '@/lib/charge-alert') return { buildChargeAlert: () => null };
             if (id === '@/lib/i18n') return { detectLanguage: () => 'en', getLanguage: () => 'en' };
             if (id === '@/lib/notifications') return {};
+            if (id === '@/lib/notification-tap') return execute('src/lib/notification-tap.ts', () => ({}));
             if (id === '@/lib/relay') return {};
             if (id === '@/lib/background-relay-storage') return {
               backgroundRelayStorage: {
@@ -3675,6 +3693,7 @@ async function queueItem(id, row, publicKey) {
           if (id === '@/lib/notifications') return {
             ensureNotificationHandler() {}, notificationsAllowed: () => false,
           };
+          if (id === '@/lib/notification-tap') return execute('src/lib/notification-tap.ts', () => ({}));
           if (id === '@/lib/relay') return {
             getRelayConfig: async () => null,
             recordRelayAutomationProof: async () => {},

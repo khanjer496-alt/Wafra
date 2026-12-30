@@ -16,7 +16,7 @@ function load(name) {
   };
   if (name === 'i18n') return { getLanguage: () => 'en', t: (key) => key };
   if (cache.has(name)) return cache.get(name);
-  assert.ok(['format', 'date-time-locale', 'country-names', 'ledger-money', 'currency-metadata', 'arabic-sms'].includes(name));
+  assert.ok(['format', 'money-code-run', 'date-time-locale', 'country-names', 'ledger-money', 'currency-metadata', 'arabic-sms'].includes(name));
   const filename = path.join(__dirname, '../../src/lib', `${name}.ts`);
   const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -47,7 +47,7 @@ for (const [code, digits, minor, exact, fixedWhole] of [
   assert.equal(display.formatAmount(minor, { decimals: false }), exact,
     `${code}: legacy false means optional decimals, never discarded minor units`);
   assert.equal(display.formatAmount(minor, { decimals: true }), exact);
-  assert.equal(display.formatAED(-minor, { decimals: false }), `${code} -${exact}`);
+  assert.equal(display.formatAED(-minor, { decimals: false }), `−${code} ${exact}`);
   assert.equal(display.formatAmount(10 ** digits), '1');
   assert.equal(display.formatAmount(10 ** digits, { decimals: true }), fixedWhole);
   assert.equal(display.formatAmount(0), '0');

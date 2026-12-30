@@ -9,8 +9,6 @@
 
 import '@/global.css';
 
-import { Platform } from 'react-native';
-
 // Original palette, with explicit control/inverse roles required by current screens.
 export const Colors = {
   light: {
@@ -218,7 +216,6 @@ export const CoinColors = {
  */
 export const ScreenPadding = 18;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -356,19 +353,21 @@ const BAND_CORE: Record<'light' | 'dark', Record<BandId, BandCore>> = {
       tint: INK, fill: INK, onFill: CREAM, selected: INK, onSelected: CREAM, statusBar: 'dark', tabTint: INK },
   },
   // Dark mode deepens each band so it never glares at night; text on every band is light.
+  // The selected pill is light with the band's own colour as its text, as in light mode:
+  // the dark sheet colour it used before disappeared into the dark track.
   dark: {
     home: { band: '#0B0A08', onBand: '#F2EFE8', onBandSecondary: '#96938E', tile: '#1D1C1A', bandRule: '#353330', bandMark: '#605F5B',
-      tint: '#F2EFE8', fill: '#F2EFE8', onFill: INK, selected: '#1C1A16', onSelected: '#F2EFE8', statusBar: 'light', tabTint: '#F2EFE8' },
+      tint: '#F2EFE8', fill: '#F2EFE8', onFill: INK, selected: DARK_TEXT, onSelected: '#0B0A08', statusBar: 'light', tabTint: '#F2EFE8' },
     spending: { band: '#0C0C0C', onBand: '#F2EFE8', onBandSecondary: '#A6A39C', tile: '#1F1F1D', bandRule: '#333331', bandMark: '#666460',
       tint: '#F2EFE8', fill: '#F2EFE8', onFill: INK, ...SPENDING_SELECTED, statusBar: 'light', tabTint: LOGO_GREEN_LIGHT },
     bills: { band: '#5E4719', onBand: '#F2EFE8', onBandSecondary: '#D6CFC1', tile: '#6A542A', bandRule: '#79653E', bandMark: '#A4967A',
-      tint: '#D9AE62', fill: '#D9AE62', onFill: INK, selected: '#1C1A16', onSelected: '#D9AE62', statusBar: 'light', tabTint: '#D9AE62' },
+      tint: '#D9AE62', fill: '#D9AE62', onFill: INK, selected: DARK_TEXT, onSelected: '#5E4719', statusBar: 'light', tabTint: '#D9AE62' },
     accounts: { band: '#1B3F4A', onBand: '#F2EFE8', onBandSecondary: '#B2BAB9', tile: '#2C4D57', bandRule: '#425F66', bandMark: '#75898C',
-      tint: '#7FB4C4', fill: '#7FB4C4', onFill: INK, selected: '#1C1A16', onSelected: '#7FB4C4', statusBar: 'light', tabTint: '#7FB4C4' },
+      tint: '#7FB4C4', fill: '#7FB4C4', onFill: INK, selected: DARK_TEXT, onSelected: '#1B3F4A', statusBar: 'light', tabTint: '#7FB4C4' },
     flow: { band: '#1D2148', onBand: '#F2EFE8', onBandSecondary: '#B5B9D6', tile: '#2B3060', bandRule: '#3F4475', bandMark: '#7A80AE',
-      tint: '#A8B1F0', fill: '#A8B1F0', onFill: INK, selected: '#1C1A16', onSelected: '#A8B1F0', statusBar: 'light', tabTint: '#A8B1F0' },
+      tint: '#A8B1F0', fill: '#A8B1F0', onFill: INK, selected: DARK_TEXT, onSelected: '#1D2148', statusBar: 'light', tabTint: '#A8B1F0' },
     settings: { band: '#26221C', onBand: '#F2EFE8', onBandSecondary: '#A09D96', tile: '#36322C', bandRule: '#4B4741', bandMark: '#6F6C65',
-      tint: '#F2EFE8', fill: '#F2EFE8', onFill: INK, selected: '#1C1A16', onSelected: '#F2EFE8', statusBar: 'light', tabTint: '#F2EFE8' },
+      tint: '#F2EFE8', fill: '#F2EFE8', onFill: INK, selected: DARK_TEXT, onSelected: '#26221C', statusBar: 'light', tabTint: '#F2EFE8' },
   },
 };
 

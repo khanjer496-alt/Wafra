@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Keyboard, Platform, StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { PeriodSheet } from '@/components/period-sheet';
@@ -13,12 +14,11 @@ import { TransferGroupRow, type TransferGroupView } from '@/components/transfers
 import { TransferPeopleToggle, TransferPersonRow, type TransferPersonView } from '@/components/transfers/transfer-person-row';
 import { TransferQuestionCard } from '@/components/transfers/transfer-question-card';
 import { TransferRouteRow } from '@/components/transfers/transfer-route-row';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
 import { Icon } from '@/components/ui/icon';
 import { Money } from '@/components/ui/money';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -26,10 +26,12 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useTransferAnswer } from '@/hooks/use-transfer-answer';
 import { useTransferBatch } from '@/hooks/use-transfer-batch';
-import { clockTime, formatAED, shortDateWithYear } from '@/lib/format';
+import { AmountsAlwaysShown, useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
+// Search matches the real amount whether or not it is drawn.
+import { clockTime, formatAED as searchableAED, shortDateWithYear } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { accountDisplayName, transferReconciliationForState } from '@/lib/ledger';
-import { formatMinorUnits } from '@/lib/ledger-money';
 import { bankBrandForName } from '@/lib/markets';
 import { inPeriod, isCurrentMonth, periodLabel } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
@@ -89,11 +91,13 @@ function SelectControl({ label, disabled, onPress, palette, testID, stacked }: {
     style={({ pressed }) => [styles.control, stacked && styles.controlStacked,
       { backgroundColor: palette.sheet, borderWidth: 1, borderColor: disabled ? palette.rule : palette.textSecondary,
         opacity: !disabled && pressed ? 0.7 : 1 }]}>
-    <ThemedText type="smallBold" style={[styles.controlLabel, { color: disabled ? palette.textSecondary : palette.text }]}>{label}</ThemedText>
+    <ThemedText inControl type="smallBold" style={[styles.controlLabel, { color: disabled ? palette.textSecondary : palette.text }]}>{label}</ThemedText>
   </Pressable>;
 }
 
 export default function TransfersScreen() {
+  const format = useMoneyFormat();
+  const showAmounts = useShowAmountsAction();
   const router = useRouter();
   const params = useLocalSearchParams<{ transactionId?: string | string[] }>();
   const linkedId = Array.isArray(params.transactionId) ? params.transactionId[0] : params.transactionId;
@@ -147,9 +151,11 @@ export default function TransfersScreen() {
     const account = accounts.get(id);
     return account ? accountDisplayName(account) : words.accountUnknown;
   };
-  const moneyLabel = (fils: number) => moneySpec
-    ? `${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`
-    : formatAED(fils, { decimals: true });
+  const moneyLabel = (fils: number, as?: 'say' | 'exact') => {
+    const { formatMinorUnits, formatAED } = as ? format[as] : format;
+    return moneySpec ? `${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`
+      : formatAED(fils, { decimals: true });
+  };
   const matchesSearch = (tx: Transaction) => {
     const account = accounts.get(tx.accountId);
     return [tx.title, account?.name, account?.bankName, account?.last4,
@@ -210,7 +216,7 @@ export default function TransfersScreen() {
   // entries they hold. Search narrows each group to its matching entries, as the bulk review did.
   const groupLabels = useMemo(() => new Map(state.accounts.map(account => [account.id, accountDisplayName(account)])), [state.accounts]);
   const projected = useMemo(() => projectTransferHistory({ groups: answerGroups, rowsById, accountLabels: groupLabels, scope: 'all',
-    todayISO: new Date().toISOString().slice(0, 10), query: search, moneyLabel: amount => formatAED(amount, { decimals: true }) }).groups,
+    todayISO: new Date().toISOString().slice(0, 10), query: search, moneyLabel: amount => searchableAED(amount, { decimals: true }) }).groups,
   [answerGroups, rowsById, groupLabels, search]);
   /** The other accounts the reconciler suggests these entries moved to or from. */
   const suggestedAccounts = (ids: readonly string[]) => {
@@ -228,7 +234,7 @@ export default function TransfersScreen() {
   };
   // What, when (the app's short date and its clock, as every Transfers line) and how much, each part isolated.
   const matchParts = (other: Transaction) => [other.title, words.dateTime(shortDateWithYear(other.date), clockTime(other)),
-    unbroken(moneyLabel(other.amountFils))];
+    unbroken(moneyLabel(other.amountFils, 'exact'))];
   const matchDetail = (other: Transaction) => transferMetaLine(matchParts(other));
   const groupViews = useMemo<TransferGroupView[]>(() => projected.map(group => {
     const account = accountName(group.accountId);
@@ -419,7 +425,7 @@ export default function TransfersScreen() {
       return { key: row.key, kind: 'pair', ids: [anchor.id], counterpartId: other.id, direction: 'between',
         expectedFingerprints: freezeTransferRows([anchor, other]), expectedGeneration: generation,
         preview: { ...preview, sign: 'none', count: 2,
-          ...(pair.in.amountFils !== pair.out.amountFils ? { note: `${words.incoming}: ${moneyLabel(pair.in.amountFils)}` } : {}) } };
+          ...(pair.in.amountFils !== pair.out.amountFils ? { note: `${words.incoming}: ${moneyLabel(pair.in.amountFils, 'exact')}` } : {}) } };
     }
     const entry = rowsById.get(row.transactionId);
     if (!entry || entry.transferDecision) return null;
@@ -560,12 +566,12 @@ export default function TransfersScreen() {
       const quiet = on ? band.onFill : band.textSecondary;
       return <Pressable key={key} testID={`transfers-tile-${key}`} accessibilityRole="button"
         accessibilityState={{ selected: on }}
-        accessibilityLabel={`${words.tiles[key]}. ${moneyLabel(fils)}${counted ? `. ${words.tiles.counted}` : ''}`}
+        accessibilityLabel={`${words.tiles[key]}. ${moneyLabel(fils, 'say')}${counted ? `. ${words.tiles.counted}` : ''}`}
         onPress={() => setTile(on ? null : key)}
         style={[styles.tile, { backgroundColor: ground, borderWidth: 1, borderColor: on ? band.fill : band.rule }]}>
         <Icon name={icon} size={15} color={ink} />
         <ThemedText type="meta" style={{ color: quiet }}>{words.tiles[key]}</ThemedText>
-        <Money fils={fils} type="smallBold" decimals color={ink} currencyColor={quiet} />
+        <Money fils={fils} type="smallBold" decimals color={ink} currencyColor={quiet} wrapCurrency />
         {counted ? <ThemedText type="meta" style={{ color: quiet }}>{words.tiles.counted}</ThemedText> : null}
       </Pressable>;
     })}
@@ -574,7 +580,7 @@ export default function TransfersScreen() {
   const periodChip = <Pressable testID="transfers-period" accessibilityRole="button"
     accessibilityLabel={tf('reportingPeriod', { period: periodLabel(period) }, language)}
     onPress={() => setPeriodOpen(true)} style={[styles.periodChip, { backgroundColor: band.tile }]}>
-    <ThemedText type="smallBold" style={[styles.periodLabel, { color: band.onBand }]}>{periodLabel(period)}</ThemedText>
+    <ThemedText inControl type="smallBold" style={[styles.periodLabel, { color: band.onBand }]}>{periodLabel(period)}</ThemedText>
     <Icon name="chevron-down" size={16} color={band.onBand} />
   </Pressable>;
   // To answer | History. Switching clears the search and a History filter, so neither narrows the other view unseen.
@@ -593,7 +599,7 @@ export default function TransfersScreen() {
       return <Pressable key={key} testID={`transfers-view-${key}`} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: busy }}
         aria-selected={on} disabled={busy} accessibilityLabel={key === 'answer' && answerCount > 0 ? `${words.views.answer}. ${words.card.title(answerCount)}` : words.views[key]}
         onPress={() => showView(key)} style={[styles.viewTab, on && { backgroundColor: band.fill }]}>
-        <ThemedText type="smallBold" numberOfLines={large ? undefined : 1} style={{ color: on ? band.onFill : band.text, textAlign: 'center' }}>{label}</ThemedText>
+        <ThemedText inControl type="smallBold" numberOfLines={large ? undefined : 1} style={{ color: on ? band.onFill : band.text, textAlign: 'center' }}>{label}</ThemedText>
       </Pressable>;
     })}
   </View>;
@@ -637,7 +643,7 @@ export default function TransfersScreen() {
 
   return <>
     <BandScaffold band="accounts" scroll={false} testID="transfers-screen" contentStyle={styles.sheet}
-      nav={{ back: () => { if (router.canGoBack()) router.back(); else router.replace('/wallet'); }, title: words.title, trailing: periodChip,
+      nav={{ back: () => { if (router.canGoBack()) router.back(); else router.replace('/wallet'); }, title: words.title, trailing: periodChip, actions: showAmounts,
         backDisabled: busy || (batch.needsDurability && !batch.stale) }}
       footer={selecting ? <View testID="transfer-selection-footer" style={styles.footer}>
         <ThemedText type="smallBold" accessibilityLiveRegion="polite">
@@ -685,12 +691,8 @@ export default function TransfersScreen() {
               <ThemedText type="small" style={{ color: band.tint }}>{words.card.seeAllPlain}</ThemedText>
             </Pressable> : null}
           {/* Under the card in To answer (it narrows the list below), above the transfers in History. */}
-          {tab === 'history' || selecting || listedPeople.length + groupRows.length > 0 || query ? <TextField label={words.search} value={query} onChangeText={setQuery}
-            inputMode="search" returnKeyType="search" placeholder={words.searchPlaceholder}
-            onSubmitEditing={() => Keyboard.dismiss()}
-            leading={<Icon name="search" size={17} color={band.textSecondary} />}
-            trailing={query ? <ActionIconButton icon="close" label={t('clearSearch', language)}
-              variant="plain" onPress={() => setQuery('')} /> : undefined} /> : null}
+          {tab === 'history' || selecting || listedPeople.length + groupRows.length > 0 || query ? <SearchField palette={band} label={words.search}
+            placeholder={words.searchPlaceholder} value={query} onChangeText={setQuery} onSubmitEditing={() => Keyboard.dismiss()} /> : null}
           {listHead}
         </View>}
         renderItem={({ item, index }) => {
@@ -774,11 +776,12 @@ export default function TransfersScreen() {
     <EntryDetailSheet transaction={selectedTransaction ?? null} transferAssessment={selectedAssessment} transferAnswers={answers}
       showMerchantLink={false} startWithAccountPicker={!!selectedId && pickFor === selectedId}
       onClose={() => { setSelectedId(null); setPickFor(null); }} />
-    {batch.batch ? <TransferAnswerSheet batch={batch.batch} palette={band} busy={batch.busy} stale={batch.stale} error={batch.error}
+    {/* Answering needs the amount: two transfers can differ by nothing else. */}
+    {batch.batch ? <AmountsAlwaysShown><TransferAnswerSheet batch={batch.batch} palette={band} busy={batch.busy} stale={batch.stale} error={batch.error}
       needsDurability={batch.needsDurability} suggestion={sheetSuggestion} entries={sheetEntries}
       suggestionDetail={sheetMatch ? matchDetail(sheetMatch) : undefined} entryMatch={entryMatch}
       onChoose={batch.choose} onSave={() => void batch.save(batch.batch)} onClose={batch.close}
-      onOpenEntry={id => { if (batch.close()) setSelectedId(id); }} /> : null}
+      onOpenEntry={id => { if (batch.close()) setSelectedId(id); }} /></AmountsAlwaysShown> : null}
   </>;
 }
 
@@ -788,15 +791,15 @@ const styles = StyleSheet.create({
   tilesStack: { flexDirection: 'column' },
   tile: { flex: 1, minHeight: 72, borderRadius: 14, padding: Spacing.two, gap: 2 },
   sheet: { paddingTop: Spacing.two },
-  content: { gap: 0 }, controls: { gap: Spacing.three, paddingBottom: Spacing.two },
+  content: { gap: 0, paddingTop: Spacing.two }, controls: { gap: Spacing.three, paddingBottom: Spacing.two },
   periodChip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%', flexShrink: 1 },
   periodLabel: { flexShrink: 1 },
   clearTile: { minHeight: 44, justifyContent: 'center' },
   reviewLink: { minHeight: 56, borderWidth: 1, borderRadius: 18, padding: Spacing.three, flexDirection: 'row', flexWrap: 'wrap',
-    alignItems: 'center', gap: Spacing.two },
+    alignItems: 'center', alignContent: 'center', gap: Spacing.two },
   notice: { minHeight: 48, borderWidth: 1, borderRadius: 14, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   grow: { flexGrow: 1, flexShrink: 1 },
-  listHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
+  listHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: Spacing.two, minHeight: 44 },
   headAction: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sectionHead: { paddingTop: Spacing.four, paddingBottom: Spacing.two },
   selectControls: { gap: Spacing.two },

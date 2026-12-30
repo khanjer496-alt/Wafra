@@ -13,7 +13,7 @@ internal object SensitiveMessageFilter {
     "\\b(?:otp|one[ -]?time password|verification code|security code|authentication code|login code|passcode)\\b\\s*(?:is\\s*)?[:\\-]?\\s*[0-9]{4,8}\\b" +
       "|\\b[0-9]{4,8}\\s*(?:is\\s*)?(?:your\\s*)?(?:otp|one[ -]?time password|verification code|security code|authentication code|login code|passcode)\\b" +
       "|\\b(?:approve|authori[sz]e|confirm) (?:this )?(?:payment|purchase|transaction|login)\\b" +
-      "|\\b(?:use|enter|input|key in)\\s+[0-9]{4,8}\\s+(?:to|for)\\s+(?:authenticate|verify|confirm|approve|authori[sz]e|complete)\\b" +
+      "|\\b(?:use|enter|input|key in)\\s+(?:(?:code|otp|pin)\\s+)?[0-9]{4,8}\\s+(?:to|for|as)\\b" +
       "|(?:رمز (?:التحقق|التأكيد|الأمان)|كلمة المرور لمرة واحدة|ओटीपी|सत्यापन कोड)\\s*[:\\-]?\\s*[0-9٠-٩]{4,8}" +
       "|\\b(?:otp|one[ -]?time password|verification code|security code|authentication code|login code|passcode)\\b\\s+(?:for|to)\\b(?:(?!\\b(?:ref(?:erence)?|receipt|rrn)\\s*(?:is\\b|[:#=]))[^\\r\\n.!?;,]|(?<=\\p{Nd})[.,](?=\\p{Nd})){0,120}?\\s+(?:is\\s+|[:#=]\\s*)(?<!\\p{Nd})\\p{Nd}(?:[\\p{Zs}\\t\\p{Pd}]{0,3}\\p{Nd}){3,7}(?![\\p{Zs}\\t\\p{Pd}]{0,3}\\p{Nd})",
     RegexOption.IGNORE_CASE
@@ -29,7 +29,8 @@ internal object SensitiveMessageFilter {
     "|c[oó]digo\\s+(?:de\\s+)?(?:verificaci[oó]n|seguridad|validaci[oó]n|autenticaci[oó]n|acceso)|contrase[nñ]a\\s+de\\s+un\\s+solo\\s+uso" +
     "|codice\\s+(?:di\\s+)?(?:verifica|sicurezza|autenticazione|accesso)|codice\\s+monouso|password\\s+monouso" +
     "|verificatiecode|beveiligingscode|inlogcode|authenticatiecode|eenmalige\\s+(?:code|wachtwoord)" +
-    "|رمز\\s+(?:التحقق|التأكيد|التاكيد|الأمان|الامان)|كلمة\\s+المرور\\s+لمرة\\s+واحدة|ओटीपी|सत्यापन\\s+कोड)"
+    "|(?:ال)?رمز(?:ك|كم)?\\s+(?:ال)?(?:تحقق|ت[أا]كيد|[أا]مان|تفعيل|سر[يى]|م[ؤو]قت)(?:\\s+(?:ال)?م[ؤو]قت)?|(?:ال)?رقم(?:ك|كم)?\\s+(?:ال)?(?:سر[يى]|م[ؤو]قت)(?:\\s+(?:ال)?م[ؤو]قت)?" +
+    "|(?:ال)?كلمة\\s+(?:ال)?(?:مرور|سر)(?:\\s+(?:لمرة\\s+واحدة|(?:ال)?م[ؤو]قتة))?|ओटीपी|सत्यापन\\s+कोड)"
 
   // Four to eight digits may be displayed in groups. Keep separators bounded
   // and do not match a suffix/prefix of a longer grouped number. This pattern

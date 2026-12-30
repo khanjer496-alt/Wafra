@@ -9,8 +9,8 @@ const root = path.resolve(__dirname, '../../..');
 const byId = (tree, id) => walk(tree).find((node) => node.props?.testID === id);
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-09-06T12:00:00Z');
-// Home's own useState order: ... 10 pendingTransfers, 11 captureSnoozedAt, 12 budgetSheetOpen.
-const PENDING = 10; const SNOOZE = 11; const BUDGET_SHEET = 12;
+// Home's own useState order: ... 11 pendingTransfers, 12 captureSnoozedAt, 13 budgetSheetOpen.
+const PENDING = 11; const SNOOZE = 12; const BUDGET_SHEET = 13;
 
 /** Four bank texts a day for a month, the last `quietDays` ago. */
 function capturedMonth(quietDays) {
@@ -72,7 +72,7 @@ test('capture stopped: notice, "I was away" snooze and the Left to spend caveat'
   assert.match(text(notice), /No payments captured for 5 days/);
   assert.match(text(notice), /several are captured a day/);
   assert.doesNotMatch(text(notice), /No bank texts/, 'Wafra sees captures, not the inbox');
-  assert.match(text(byId(tree, 'home-left-caveat')), /May be too high until capture resumes/);
+  assert.match(text(byId(tree, 'home-left-caveat')), /May be too high until automatic capture resumes/);
   byId(tree, 'home-capture-check').props.onPress();
   assert.deepEqual(h.events.at(-1), ['route', '/ios-setup']);
   byId(tree, 'home-capture-away').props.onPress();

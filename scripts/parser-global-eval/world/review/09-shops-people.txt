@@ -1,0 +1,59 @@
+# shops with everyday words in the name, shops called after banks, cities and people, people with a trade in the name
+-|GB|GBP|push|Monzo|4.35 GBP|PRET|You spent £4.35 at Pret A Manger
+-|FR|EUR|push|Boursorama|62.10 EUR|TOTAL|Paiement par carte de 62,10 € chez TOTAL
+-|FR|EUR|push|BNP Paribas|62.10 EUR|TOTALENERGIES|Paiement carte *1234 62,10 EUR TOTALENERGIES ACCESS
+-|ZA|ZAR|sms|ABSA|650.00 ZAR|TOTAL|Absa: CARD1234, Pur, 12/10/26 TOTAL SANDTON, R-650.00, Available R1,234.56.
+-|US|USD|push|Chase|12.00 USD|MEDIUM|You made a $12.00 transaction with MEDIUM on Oct 12, 2026.
+-|GB|GBP|push|Starling Bank|21.40 GBP|BANK|£21.40 at The Bank Tavern
+-|US|USD|push|Capital One|14.20 USD|CHASE|A charge of $14.20 at CHASE STREET DELI was made with your card 1234
+-|DE|EUR|push|N26|18.90 EUR|LONDON|Du hast 18,90 € bei London Coffee bezahlt
+-|DE|EUR|push|Sparkasse|23.40 EUR|PARIS|Kartenzahlung 23,40 € bei PARIS PARFUM Karte *1234
+-|GB|GBP|push|Barclays|32.00 GBP|PAUL|You paid £32.00 at PAUL SMITH with card 1234
+-|ES|EUR|push|BBVA|15.20 EUR|MARIA|Compra de 15,20 € en CASA MARIA con tarjeta *1234
+-|IT|EUR|push|Intesa Sanpaolo|18.00 EUR|DA MARIO|Pagamento di 18,00 € presso DA MARIO con carta *1234
+-|GB|GBP|push|HSBC UK|300.00 GBP||You sent £300.00 to PAUL BAKER by Faster Payment.
+-|GB|GBP|push|HSBC UK|300.00 GBP||You sent £300.00 to SARAH COOK by Faster Payment.
+-|GB|GBP|push|Monzo|40.00 GBP||You sent £40.00 to Grace Church
+-|GB|GBP|push|Monzo|40.00 GBP||You sent £40.00 to John Barber
+-|GB|GBP|push|Lloyds Bank|85.00 GBP||You've sent £85.00 to Will Butcher
+-|US|USD|push|Zelle|120.00 USD||You sent $120.00 to Dr. Amy Farmer with Zelle.
+-|US|USD|push|Venmo|22.00 USD||You paid Jack Fisher $22.00
+-|US|USD|push|Cash App|15.00 USD||You sent $15 to Rose Garden
+-|DE|EUR|push|DKB|55.00 EUR||Du hast 55,00 € an Peter Bäcker überwiesen.
+-|DE|EUR|push|N26|75.00 EUR||Überweisung an Julia Apotheker: 75,00 €
+-|DE|EUR|push|ING|60.00 EUR||Überweisung an Thomas Metzger über 60,00 € ausgeführt.
+-|FR|EUR|push|Lydia|25.00 EUR||Tu as envoyé 25,00 € à Marc Boulanger
+-|FR|EUR|push|Crédit Agricole|90.00 EUR||Virement de 90,00 € vers Sophie Boucher effectué
+-|IT|EUR|push|Satispay|12.00 EUR||Hai inviato 12,00 € a Luca Barbieri
+-|ES|EUR|push|CaixaBank|30.00 EUR||Has enviado un Bizum de 30,00 € a Juan Panadero.
+-|ES|EUR|push|Santander|30.00 EUR||Bizum enviado a Carmen Iglesia por 30,00 €
+-|PT|EUR|push|MB WAY|12.00 EUR||Enviou 12,00 € a José Padeiro.
+-|BR|BRL|push|Nubank|80.00 BRL||Você enviou um Pix de R$ 80,00 para Maria Farmacia Souza.
+-|BR|BRL|push|Itaú|65.00 BRL||Pix enviado: R$ 65,00 para PADARIA SOL LTDA
+-|IN|INR|push|PhonePe|250.00 INR||Paid ₹250 to Rajesh Medical
+-|IN|INR|push|Google Pay|500.00 INR||You paid ₹500.00 to Anil Kirana
+-|IN|INR|sms|VM-HDFCBK|1200.00 INR||Sent Rs.1200.00 From HDFC Bank A/C *1234 To DR SHARMA CLINIC On 12/10/26 Ref 628512345678
+-|PL|PLN|push|mBank|150.00 PLN||Wysłano przelew 150,00 zł do Jan Piekarz
+-|PL|PLN|push|IKO|150.00 PLN||Przelew na telefon BLIK 150,00 PLN do ANNA KOWAL wysłany.
+-|RU|RUB|push|Т-Банк|1500.00 RUB||Перевод 1 500 ₽ Анна Пекарь. Доступно 12 300 ₽
+-|TR|TRY|push|Papara|200.00 TRY||Ali Berber'e 200,00 TL gönderdin.
+-|TR|TRY|push|Garanti BBVA|350.00 TRY||MEHMET KASAP hesabına 350,00 TL gönderdiniz.
+-|NL|EUR|push|ING|30.00 EUR||Je hebt € 30,00 overgemaakt naar J. Bakker
+-|NL|EUR|push|bunq|45.00 EUR||You sent €45.00 to Kees Slager
+-|SE|SEK|push|Swish|200.00 SEK||Du har skickat 200 kr till Lars Bagare
+-|KR|KRW|push|토스|30000.00 KRW||이마트님에게 30,000원을 보냈어요
+-|JP|JPY|push|PayPay|3000.00 JPY||田中 花子さんに3,000円送りました
+-|CN|CNY|push|微信支付|88.00 CNY||你向李超市转账88.00元
+-|AU|AUD|push|CommBank|45.00 AUD|KFC|$45.00 spent at KFC SYDNEY using card ending 1234
+-|CA|CAD|push|Scotiabank|18.20 CAD|TIM|$18.20 purchase at TIM HORTONS with card 1234
+-|GB|GBP|push|Revolut|2.80 GBP|TFL|Paid £2.80 at Transport for London
+-|DE|EUR|push|N26|9.99 EUR|SPOTIFY|Spotify hat 9,99 € abgebucht
+-|GB|GBP|push|NatWest|54.00 GBP|BRITISH GAS|A Direct Debit of £54.00 to BRITISH GAS was taken from your account today.
+-|FR|EUR|push|LCL|39.99 EUR|FREE|Prélèvement de 39,99 € par FREE MOBILE le 12/10
+-|US|USD|push|Apple Card|3.99 USD|APPLE|APPLE.COM/BILL $3.99
+-|US|USD|push|Google Wallet|12.40 USD|WHOLE FOODS|[Whole Foods Market] $12.40 with Visa ••1234
+-|GB|GBP|push|Google Wallet|8.20 GBP|SAINSBURY|[Sainsbury's] £8.20 with Mastercard •• 1234
+-|DE|EUR|push|Google Wallet|8.20 EUR|EDEKA|[EDEKA Müller] 8,20 € mit Visa •••• 1234
+-|KR|KRW|push|삼성월렛|8200.00 KRW|GS25|[삼성월렛] GS25 역삼점 8,200원 결제 완료
+-|PL|PLN|push|Portfel Google|18.20 PLN|ŻABKA|[Żabka] 18,20 zł kartą Visa •• 1234
+-|FR|EUR|push|Google Wallet|18.20 EUR|MONOPRIX|[Monoprix] 18,20 € avec Mastercard •• 1234

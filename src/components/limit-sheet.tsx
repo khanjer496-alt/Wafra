@@ -1,7 +1,8 @@
 import { CategoryChips } from '@/components/ui/category-chips';
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -14,14 +15,16 @@ import { ghostTone } from '@/components/ui/coins/coin-disc';
 import { CoinStack } from '@/components/ui/coins/coin-stack';
 import { SectionHeader } from '@/components/ui/period-pill';
 import { TextField } from '@/components/ui/text-field';
+import { useToast } from '@/components/ui/toast';
 import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
 
-import { formatAED, formatAmountForInput, ledgerNiceMinor, ledgerTypicalMinor, monthLabel, monthStartISO, parseAmountWithMoneySpec, shiftMonthKey } from '@/lib/format';
+import { formatAmountForInput, ledgerNiceMinor, ledgerTypicalMinor, monthLabel, monthStartISO, parseAmountWithMoneySpec, shiftMonthKey } from '@/lib/format';
 import { spentInMonthForCategory } from '@/lib/insights';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { limitStatus } from '@/lib/limit-status';
@@ -57,6 +60,7 @@ interface LimitSheetProps {
  * the figure — which is the question anyone types a number in here to answer.
  */
 export function LimitSheet({ category, open, monthKey: key, onClose }: LimitSheetProps) {
+  const { formatAED, say, exact } = useMoneyFormat();
   const { categoryLabel, getCategory, expenseCategories } = useCategoryCatalog();
   const theme = useTheme();
   // Limits belong to Spending: the Spending band's sheet, lifted.
@@ -65,7 +69,8 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
   const language = useLanguage();
   const words = limitSheetCopy[language === 'ar' ? 'ar' : 'en'];
   const bandWords = everydayBandCopy(language);
-  const { state, upsertBudget, deleteBudget, setLedgerMoney } = useStore();
+  const { state, getStateGeneration, getStateSnapshot, upsertBudget, deleteBudget, setLedgerMoney } = useStore();
+  const toast = useToast();
 
   const [picked, setPicked] = useState<CategoryId | null>(category);
   const [text, setText] = useState('');
@@ -235,7 +240,10 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
     const add = (fils: number, note: string, highlight = false) => {
       if (!out.some((s) => s.fils === fils)) out.push({ fils, note, highlight });
     };
-    if (spent > 0) add(roundToHundred(spent * 0.9), t('tenPercentUnderMonth'));
+    // Rounded for a small month, it came out above what was spent: "AED 100 ·
+    // 10% under this month" beside AED 46.50. Then it is not offered.
+    const tenPercentUnder = roundToHundred(spent * 0.9);
+    if (tenPercentUnder < spent) add(tenPercentUnder, t('tenPercentUnderMonth'));
     // AED 500 / 1,000 / 2,000, sized to the ledger currency (¥50,000 for JPY,
     // KWD 50 for KWD) rather than read as fils of whatever the ledger holds.
     for (const major of [500, 1000, 2000]) add(ledgerTypicalMinor(major), '');
@@ -269,8 +277,23 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
 
   const removeExisting = () => {
     if (!existing) return;
+    const removed = existing;
+    const generation = getStateGeneration();
     deleteBudget(existing.category);
     onClose();
+    toast.show(tf('limitRemoved', { category: categoryLabel(getCategory(removed.category)) }), {
+      tone: 'success',
+      actions: [{
+        label: t('undo'),
+        // A limit is only its category and amount, so this restores it exactly.
+        // One set again since, or another ledger, is left as it is.
+        onPress: () => {
+          if (getStateGeneration() !== generation
+            || getStateSnapshot().budgets.some((b) => b.category === removed.category)) return;
+          upsertBudget(removed);
+        },
+      }],
+    });
   };
 
   return (
@@ -311,18 +334,18 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       type="smallBold"
                       tabular
                       style={{ color: over ? band.statusOver : band.text }}>
-                      {formatAED(shownTotalFils, { decimals: false })}
+                      {formatAED(shownTotalFils)}
                       <ThemedText type="meta" themeColor="textTertiary" tabular>
-                        {'  / '}
-                        {formatAED(limitFils, { decimals: false })}
+                        {' / '}
+                        {exact.formatAED(limitFils, { decimals: false })}
                       </ThemedText>
                     </ThemedText>
                   </View>
                   <LimitStatusBar spentMinor={spent} limitMinor={limitFils} palette={band} testID="limit-status-bar" />
                   <ThemedText type="meta" themeColor="textTertiary">
                     {over
-                      ? tf('limitOverBy', { amount: formatAED(spent - limitFils, { decimals: false }) })
-                      : tf('limitAmountLeft', { amount: formatAED(limitFils - spent, { decimals: false }) })}
+                      ? tf('limitOverBy', { amount: formatAED(spent - limitFils) })
+                      : tf('limitAmountLeft', { amount: formatAED(limitFils - spent) })}
                     {daysLeft > 0 ? tf('timeStillToGo', { days: daysLeft, s: daysLeft === 1 ? '' : 's' }) : '.'}
                   </ThemedText>
                 </View>
@@ -375,11 +398,11 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
               <View style={styles.history} testID="limit-history">
                 <SectionHeader title={words.lastMonths} />
                 {limitFils ? <ThemedText type="meta" tabular maxFontSizeMultiplier={1.5} testID="limit-history-reference">
-                  {words.limitLine}: {formatAED(limitFils)}
+                  {words.limitLine}: {exact.formatAED(limitFils, { decimals: false })}
                 </ThemedText> : null}
                 <View style={styles.bars}>
                   {bars.map((bar) => <View key={bar.key} style={styles.barColumn} accessible accessibilityRole="text"
-                    accessibilityLabel={words.month(bar.current ? `${monthLabel(bar.key)} ${words.thisMonth}` : monthLabel(bar.key), formatAED(bar.fils))}>
+                    accessibilityLabel={words.month(bar.current ? `${monthLabel(bar.key)} ${words.thisMonth}` : monthLabel(bar.key), say.formatAED(bar.fils))}>
                     <View style={styles.historyHeading}>
                       <ThemedText type="meta" themeColor={bar.current ? 'text' : 'textSecondary'}>
                         {monthLabel(bar.key)}{bar.current ? ` · ${words.thisMonth}` : ''}
@@ -419,8 +442,8 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                         borderColor: s.highlight ? band.tint : band.rule,
                       },
                     ]}>
-                    <ThemedText type="meta" tabular>
-                      {formatAED(s.fils, { decimals: false })}
+                    <ThemedText inControl type="meta" tabular>
+                      {exact.formatAED(s.fils, { decimals: false })}
                       {s.note ? (
                         <ThemedText type="meta" themeColor="textTertiary">
                           {` · ${s.note}`}
@@ -452,7 +475,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       {m.count}×
                     </ThemedText>
                     <ThemedText type="smallBold" tabular style={[styles.whereFigure, { textAlign: alignEnd() }]}>
-                      {formatAED(m.totalFils, { decimals: false })}
+                      {formatAED(m.totalFils)}
                     </ThemedText>
                   </View>
                 ))}
@@ -466,7 +489,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       {tf('moreMerchants', { count: restCount, s: restCount === 1 ? '' : 's' })}
                     </ThemedText>
                     <ThemedText type="smallBold" tabular themeColor="textSecondary" style={[styles.whereFigure, { textAlign: alignEnd() }]}>
-                      {formatAED(restFils, { decimals: false })}
+                      {formatAED(restFils)}
                     </ThemedText>
                   </View>
                 )}

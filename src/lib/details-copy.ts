@@ -8,7 +8,7 @@
  * of one fixed noun after every number.
  */
 
-export interface ArabicForms {
+interface ArabicForms {
   /** The whole phrase for exactly one, e.g. "دفعة واحدة". */
   one: string;
   /** The whole phrase for exactly two (dual), e.g. "دفعتان". */
@@ -56,7 +56,7 @@ const AR_ANSWERS: ArabicForms = { one: 'إجابة واحدة', two: 'إجابت
 const AR_CURRENCIES: ArabicForms = { one: 'عملة واحدة', two: 'عملتان', few: 'عملات', many: 'عملة' };
 
 /** How each converted payment got its ledger amount (the shape `summarizeForeignActivity` returns). */
-export type FxQualityCounts = { bankQuotedCount: number; referenceCount: number; estimatedCount: number };
+type FxQualityCounts = { bankQuotedCount: number; referenceCount: number; estimatedCount: number };
 
 const en = {
   payments: (n: number) => enCount(n, 'payment', 'payments'),
@@ -92,7 +92,7 @@ const en = {
   },
 
   currency: {
-    ledgerTitle: 'Ledger currency',
+    ledgerTitle: 'Main currency',
     ledgerBody: (code: string) => `Everything adds up in ${code}`,
     caption: (n: number, currencies: number) =>
       `${enCount(n, 'payment', 'payments')} · ${enCount(currencies, 'currency', 'currencies')}`,
@@ -115,7 +115,7 @@ const en = {
 
   review: {
     why: {
-      currency: 'It is in a currency this ledger cannot hold, so it cannot be added.',
+      currency: 'Wafra can’t add an alert in this currency.',
       'not-a-payment': 'This alert is a statement, balance, reminder or pending update, not a completed payment.',
       'amount-choice': 'The alert shows more than one amount.',
       'amount-missing': 'Wafra could not find the amount in this alert.',
@@ -149,6 +149,8 @@ const en = {
     save: (n: number) => `Save ${enCount(n, 'answer', 'answers')}`,
     saved: (entries: number) => `${enCount(entries, 'entry', 'entries')} moved`,
     pending: (n: number) => `${enCount(n, 'answer', 'answers')} not saved yet`,
+    leaveBody: 'If you leave now, what you chose will not be saved.',
+    leave: 'Leave without saving',
   },
 
   accuracy: {
@@ -164,8 +166,14 @@ const en = {
     quietBody: 'Nothing has been handled for a while. That is normal if you have not paid by card; otherwise check the automation.',
     never: 'Nothing handled yet',
     neverBody: 'Wafra has not handled a message from the automation yet.',
-    notIphone: 'Capture status is only available on iPhone.',
-    queue: 'in the queue',
+    android: {
+      checking: 'Checking automatic capture…', allowed: 'Automatic capture is allowed',
+      off: 'Automatic capture is off', paused: 'Automatic capture is paused',
+      unavailable: 'Couldn’t check automatic capture',
+      sms: 'Bank SMS', notifications: 'Bank app notifications',
+      inbox: 'Inbox only', delivery: 'Inbox and new messages', on: 'On', disabled: 'Off',
+    },
+    queue: 'waiting',
     review: 'waiting for you in Review',
     added: 'added from bank messages this month',
     banksTitle: 'Banks seen in your alerts',
@@ -180,19 +188,19 @@ const en = {
     trouble: 'Check the automation step by step',
     openReview: 'Open Review',
     refresh: 'Check again',
-    openStatus: 'Open capture status',
+    openStatus: 'Open automatic capture',
   },
 
   applePay: {
     step1: 'Add the Wafra Apple Pay shortcut',
-    step1Body: 'Add it, confirm it, then run the permission check once.',
+    step1Body: 'Add it, then come back: Wafra runs the permission check once.',
     step2: 'Create a Wallet automation',
     step2Body: 'Choose your cards, then Run Immediately.',
     example: 'Example',
     exampleMerchant: 'Coffee shop',
     exampleDestination: 'Goes to Review',
     exampleA11y: 'Example only. A card tap arrives with its merchant and amount and waits in Review for you to add it.',
-    duplicate: 'If a bank message looks like a purchase you already saved from Apple Pay, Wafra asks you in Review before adding it.',
+    duplicate: 'If your bank also texts you about the same purchase, Wafra counts it once: it matches the two when the card and amount agree within two minutes, and asks you in Review when it is not sure.',
     done: 'Done',
   },
 };
@@ -233,7 +241,7 @@ const ar: DetailsCopy = {
   },
 
   currency: {
-    ledgerTitle: 'عملة السجل',
+    ledgerTitle: 'العملة الرئيسية',
     ledgerBody: (code) => `كل المبالغ تُجمع بعملة ${code}`,
     caption: (n, currencies) => `${arCount(n, AR_PAYMENTS)} · ${arCount(currencies, AR_CURRENCIES)}`,
     meta: (amount, n) => `${amount} · ${arCount(n, AR_PAYMENTS)}`,
@@ -255,7 +263,7 @@ const ar: DetailsCopy = {
 
   review: {
     why: {
-      currency: 'العملة غير مدعومة في هذا السجل، لذلك لا يمكن إضافتها.',
+      currency: 'لا يستطيع وفرة إضافة تنبيه بهذه العملة.',
       'not-a-payment': 'هذا التنبيه كشف حساب أو رصيد أو تذكير أو تحديث معلّق، وليس دفعة مكتملة.',
       'amount-choice': 'يذكر التنبيه أكثر من مبلغ.',
       'amount-missing': 'لم يجد وفرة المبلغ في هذا التنبيه.',
@@ -288,7 +296,9 @@ const ar: DetailsCopy = {
     clear: 'مسح الإجابة',
     save: (n) => n === 1 ? 'حفظ الإجابة' : n === 2 ? 'حفظ الإجابتين' : `حفظ ${arCount(n, AR_ANSWERS)}`,
     saved: (entries) => `نُقلت ${arCount(entries, AR_ENTRIES)}`,
-    pending: (n) => `${arCount(n, AR_ANSWERS)} لم تُحفظ بعد`,
+    pending: (n) => n === 2 ? 'إجابتان لم تُحفظا بعد' : `${arCount(n, AR_ANSWERS)} لم تُحفظ بعد`,
+    leaveBody: 'إذا خرجت الآن فلن يُحفظ ما اخترته.',
+    leave: 'الخروج دون حفظ',
   },
 
   accuracy: {
@@ -304,8 +314,14 @@ const ar: DetailsCopy = {
     quietBody: 'لم تُعالج أي رسالة منذ فترة. هذا طبيعي إن لم تدفع بالبطاقة؛ وإلا فتحقّق من الأتمتة.',
     never: 'لم تُعالج أي رسالة بعد',
     neverBody: 'لم يعالج وفرة أي رسالة من الأتمتة حتى الآن.',
-    notIphone: 'حالة الالتقاط متاحة على الآيفون فقط.',
-    queue: 'في قائمة الانتظار',
+    android: {
+      checking: 'جارٍ التحقّق من الالتقاط التلقائي…', allowed: 'الالتقاط التلقائي مسموح به',
+      off: 'الالتقاط التلقائي متوقف', paused: 'الالتقاط التلقائي متوقف مؤقتاً',
+      unavailable: 'تعذّر التحقّق من الالتقاط التلقائي',
+      sms: 'رسائل البنك النصية', notifications: 'إشعارات تطبيقات البنوك',
+      inbox: 'صندوق الوارد فقط', delivery: 'الوارد والرسائل الجديدة', on: 'مفعّل', disabled: 'متوقف',
+    },
+    queue: 'في الانتظار',
     review: 'بانتظارك في المراجعة',
     added: 'أُضيفت من رسائل البنك هذا الشهر',
     banksTitle: 'بنوك ظهرت في تنبيهاتك',
@@ -320,19 +336,19 @@ const ar: DetailsCopy = {
     trouble: 'تحقّق من الأتمتة خطوة بخطوة',
     openReview: 'فتح المراجعة',
     refresh: 'تحقّق مجدداً',
-    openStatus: 'فتح حالة الالتقاط',
+    openStatus: 'فتح الالتقاط التلقائي',
   },
 
   applePay: {
     step1: 'أضف اختصار Wafra Apple Pay',
-    step1Body: 'أضفه وأكّد إضافته ثم شغّل فحص الأذونات مرة واحدة.',
+    step1Body: 'أضفه ثم عد إلى وفرة: سيشغّل فحص الأذونات مرة واحدة.',
     step2: 'أنشئ أتمتة للمحفظة',
     step2Body: 'اختر بطاقاتك ثم تشغيل فوراً.',
     example: 'مثال',
     exampleMerchant: 'مقهى',
     exampleDestination: 'تنتقل إلى المراجعة',
     exampleA11y: 'مثال فقط. تصل عملية البطاقة مع التاجر والمبلغ وتنتظر في المراجعة حتى تضيفها.',
-    duplicate: 'إذا بدت رسالة البنك مطابقة لعملية شراء حفظتها من Apple Pay، يسألك وفرة في المراجعة قبل إضافتها.',
+    duplicate: 'إذا أرسل بنكك رسالة عن العملية نفسها، يحتسبها وفرة مرة واحدة: يطابق الاثنتين عند تطابق البطاقة والمبلغ خلال دقيقتين، ويسألك في المراجعة إن لم يكن متأكداً.',
     done: 'تم',
   },
 };

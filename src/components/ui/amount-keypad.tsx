@@ -1,9 +1,10 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, Motion, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { keypadHasDecimal, type KeypadDigit, type KeypadKey } from '@/lib/amount-keypad';
@@ -71,7 +72,7 @@ export function AmountKeypad({
       opacity: disabled ? 0.4 : 1 },
   ];
   const digit = (value: KeypadDigit) => (
-    <Pressable key={value} testID={`${testID}-${value}`} accessibilityRole="button"
+    <Pressable haptic="none" key={value} testID={`${testID}-${value}`} accessibilityRole="button"
       accessibilityLabel={value} accessibilityState={{ disabled }} disabled={disabled}
       onPress={() => press(value)} style={keyStyle}>
       <ThemedText style={[styles.keyText, { color: keyInk }]}>{value}</ThemedText>
@@ -84,14 +85,14 @@ export function AmountKeypad({
       ))}
       <View style={styles.row}>
         {keypadHasDecimal(exponent) ? (
-          <Pressable testID={`${testID}-decimal`} accessibilityRole="button"
+          <Pressable haptic="none" testID={`${testID}-decimal`} accessibilityRole="button"
             accessibilityLabel={labels.decimal} accessibilityState={{ disabled }} disabled={disabled}
             onPress={() => press('decimal')} style={keyStyle}>
             <ThemedText style={[styles.keyText, { color: keyInk }]}>{decimalMark}</ThemedText>
           </Pressable>
         ) : <View style={styles.key} importantForAccessibility="no" />}
         {digit('0')}
-        <Pressable testID={`${testID}-backspace`} accessibilityRole="button"
+        <Pressable haptic="none" testID={`${testID}-backspace`} accessibilityRole="button"
           accessibilityLabel={labels.backspace} accessibilityState={{ disabled }} disabled={disabled}
           onPress={() => press('backspace')} style={keyStyle}>
           <BackspaceGlyph color={keyInk} />
@@ -115,6 +116,9 @@ interface KeypadAmountDisplayProps {
   /** One sentence for a screen reader: the currency and the whole amount. */
   spokenLabel: string;
   errorText?: string;
+  /** Available width for a complete, single-line amount when large text cannot fit. */
+  fitWidth?: number;
+  fontScale?: number;
   testID?: string;
   /**
    * Design language E: the figure is the band's one figure — light text in
@@ -124,7 +128,7 @@ interface KeypadAmountDisplayProps {
 }
 
 /** What a form can do with the display: move assistive focus to it. */
-export interface KeypadAmountDisplayHandle {
+interface KeypadAmountDisplayHandle {
   focus: () => void;
 }
 
@@ -146,6 +150,8 @@ export const KeypadAmountDisplay = forwardRef<KeypadAmountDisplayHandle, KeypadA
   invalid = false,
   spokenLabel,
   errorText,
+  fitWidth,
+  fontScale = 1,
   testID = 'amount-display',
   palette,
 }, ref) {
@@ -165,14 +171,27 @@ export const KeypadAmountDisplay = forwardRef<KeypadAmountDisplayHandle, KeypadA
     : text.length > 12 ? { fontSize: 32, lineHeight: 40 }
       : text.length > 8 ? { fontSize: 40, lineHeight: 50 } : null;
   const onBand = palette ? styles.figureOnBand : null;
+  // The fitted run uses the monospaced figure font for both ISO code and
+  // digits. Reserve a conservative glyph width, including separators; the
+  // full spoken amount is unchanged. Scaling is accounted for before paint.
+  const fullValue = `${currency} ${text}`;
+  const baseSize = size?.fontSize ?? 48;
+  const estimatedWidth = (Array.from(text).length * 0.7 * baseSize +
+    Array.from(currency).length * 0.7 * 18) * Math.max(fontScale, 1) + Spacing.two;
+  const fitSize = fitWidth === undefined ? null : Math.min(baseSize,
+    fitWidth / (Math.max(1, Array.from(fullValue).length) * 0.7 * Math.max(fontScale, 1)));
+  const fitted = fitWidth !== undefined && fitSize !== null && estimatedWidth > fitWidth;
   const head = empty ? text : text.slice(0, -1);
   const tail = empty ? '' : text.slice(-1);
   return (
     <View style={[styles.displayWrap, palette && styles.displayWrapOnBand]}>
       <View ref={figureRef} testID={testID} accessible accessibilityRole="text" accessibilityLabel={spokenLabel}
         accessibilityLiveRegion="polite"
-        style={[styles.display, palette && styles.displayOnBand,
+        style={[styles.display, palette && styles.displayOnBand, fitted && styles.fittedDisplay,
           { borderBottomColor: invalid ? (palette ? palette.onBand : theme.expense) : 'transparent' }]}>
+        {fitted ? <ThemedText testID={`${testID}-fitted-value`} tabular numberOfLines={1} maxFontSizeMultiplier={0}
+          style={[styles.figureText, { color, fontSize: fitSize, lineHeight: fitSize * 1.25, letterSpacing: 0,
+            writingDirection: 'ltr' }]}>{fullValue}</ThemedText> : <>
         <ThemedText type="smallBold" themeColor="textSecondary"
           style={[styles.displayCurrency, palette && { color: palette.onBandSecondary }]}>{currency}</ThemedText>
         <View style={styles.figure}>
@@ -184,6 +203,7 @@ export const KeypadAmountDisplay = forwardRef<KeypadAmountDisplayHandle, KeypadA
             </Animated.View>
           ) : null}
         </View>
+        </>}
       </View>
       {errorText ? (
         <ThemedText type="meta" themeColor="expense" accessibilityLiveRegion="polite"
@@ -222,6 +242,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   displayCurrency: { fontSize: 18, lineHeight: 24 },
+  fittedDisplay: { width: '100%', alignSelf: 'stretch' },
   figure: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1 },
   figureText: { fontFamily: Fonts.monoSemi, fontSize: 48, lineHeight: 58, letterSpacing: -1 },
   displayError: { textAlign: 'center' },

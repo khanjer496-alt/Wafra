@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.ComponentName
+import android.net.Uri
 import android.os.Build
 import android.os.Debug
 import android.os.Handler
@@ -15,6 +16,7 @@ import android.os.Looper
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class NotificationReaderModule : Module() {
@@ -100,6 +102,13 @@ class NotificationReaderModule : Module() {
       if (!TrustedBankNotificationPackages.CAPTURE_ENABLED) return@Function false
       val context = appContext.reactContext ?: return@Function false
       NotificationCapturePolicy.isLeaseActive(context)
+    }
+
+    /** When that lease ends (0 when there is none), so a background wake can renew it in time. */
+    Function("getAdmissionExpiresAt") {
+      if (!TrustedBankNotificationPackages.CAPTURE_ENABLED) return@Function 0.0
+      val context = appContext.reactContext ?: return@Function 0.0
+      NotificationCapturePolicy.expiresAt(context).toDouble()
     }
 
     /** The OS grant, even while Wafra's saved tracking choice is off. */
@@ -368,12 +377,20 @@ class NotificationReaderModule : Module() {
         )
       }
 
+      // A tap opens Transactions, where the new row is. See InstantAlert.kt in
+      // sms-reader for why this is a VIEW intent with a random value.
+      val noticeId = noticeIds.incrementAndGet()
       val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+        ?.apply {
+          action = Intent.ACTION_VIEW
+          removeCategory(Intent.CATEGORY_LAUNCHER)
+          data = Uri.parse("wafra://open?to=transactions&tap=${UUID.randomUUID()}")
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
       val pending = open?.let {
         PendingIntent.getActivity(
           context,
-          0,
+          noticeId,
           it,
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -397,7 +414,7 @@ class NotificationReaderModule : Module() {
         builder.setDefaults(Notification.DEFAULT_SOUND or Notification.DEFAULT_VIBRATE)
       }
       if (pending != null) builder.setContentIntent(pending)
-      manager.notify(IMPORT_NOTICE_TAG, noticeIds.incrementAndGet(), builder.build())
+      manager.notify(IMPORT_NOTICE_TAG, noticeId, builder.build())
       true
     }
 

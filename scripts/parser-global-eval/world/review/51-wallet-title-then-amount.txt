@@ -1,0 +1,39 @@
+# the shop (or the card) in the notification's title, the amount first in the body: the wallets' own layout, joined by the app with one space
+-|NO|NOK|push|Google Wallet|1249.00 NOK|REMA 1000|[REMA 1000] 1 249,00 kr med Visa •••• 5678
+-|NO|NOK|push|Google Wallet|249.00 NOK|REMA 1000|[REMA 1000] 249,00 kr med Visa •••• 5678
+-|NO|NOK|push|Google Wallet|249.00 NOK|KIWI|[KIWI 505] 249,00 kr med Visa •••• 5678
+-|NO|NOK|push|DNB|1249.00 NOK|REMA 1000|Varekjøp REMA 1000 1 249,00 kr kort *1234
+-|NO|NOK|push|DNB|1249.00 NOK|REMA 1000|[Varekjøp REMA 1000] 1 249,00 kr
+-|SE|SEK|push|Google Wallet|249.00 SEK|COOP|[Stora Coop 21] 249,00 kr med Mastercard •••• 5678
+-|SE|SEK|push|Google Wallet|1249.00 SEK|CIRCLE K|[Circle K 24] 1 249,00 kr med Mastercard •••• 5678
+-|SE|SEK|push|Klarna|499.00 SEK|HI3G|[Tre 3] 499,00 kr betalat
+-|DK|DKK|push|Google Wallet|249.00 DKK|COOP 365|[Coop 365] 249,00 kr. med Visa •••• 5678
+-|DK|DKK|push|Google Wallet|149.00 DKK|7-ELEVEN|[7-Eleven 105] 149,00 kr. med Visa •••• 5678
+-|FI|EUR|push|Google Wallet|145.60 EUR|PRISMA|[Prisma 24] 145,60 € – Visa •••• 5678
+-|FR|EUR|push|Google Wallet|145.60 EUR|CARREFOUR|[Carrefour Paris 15] 145,60 € avec Visa •••• 5678
+-|FR|EUR|push|Google Wallet|250.00 EUR|HOTEL F1|[Hotel F1] 250,00 € avec Visa •••• 5678
+-|FR|EUR|push|Google Wallet|1145.60 EUR|LECLERC|[E.Leclerc 44] 1 145,60 € avec Visa •••• 5678
+-|PL|PLN|push|Google Wallet|145.60 PLN|ORLEN|[ORLEN 27] 145,60 zł kartą Visa •••• 5678
+-|PL|PLN|push|Google Wallet|1145.60 PLN|LIDL|[Lidl 1021] 1 145,60 zł kartą Visa •••• 5678
+-|PL|PLN|push|Google Wallet|120.00 PLN|ROSSMANN|[Rossmann 45] 120,00 zł kartą Visa •••• 5678
+-|CZ|CZK|push|Google Wallet|456.00 CZK|ALBERT|[Albert 212] 456,00 Kč kartou Visa •••• 5678
+-|CZ|CZK|push|Google Wallet|299.00 CZK|O2|[O2] 299,00 Kč kartou Visa •••• 5678
+-|SK|EUR|push|Google Wallet|145.60 EUR|LIDL|[Lidl 14] 145,60 € kartou Visa •••• 5678
+-|HU|HUF|push|Google Wallet|990.00 HUF|SPAR|[SPAR 21] 990 Ft – Visa •••• 5678
+-|HU|HUF|push|Google Wallet|12990.00 HUF|TESCO|[TESCO 41] 12 990 Ft – Visa •••• 5678
+-|DE|EUR|push|Google Wallet|145.60 EUR|O2|[o2] 145,60 € mit Visa •••• 5678
+-|DE|EUR|push|Google Wallet|145.60 EUR|REWE|[REWE Markt 24] 145,60 € mit Visa •••• 5678
+-|AT|EUR|push|Google Wallet|145.60 EUR|A1|[A1] 145,60 € mit Visa •••• 5678
+-|IT|EUR|push|Google Wallet|145.60 EUR|BAR|[Bar 90] 145,60 € con Visa •••• 5678
+-|ES|EUR|push|Google Wallet|145.60 EUR|CAFE|[Cafe 33] 145,60 € con Visa •••• 5678
+-|PT|EUR|push|Google Wallet|145.60 EUR|PINGO DOCE|[Pingo Doce 3] 145,60 € com Visa •••• 5678
+-|NL|EUR|push|Google Wallet|145.60 EUR|JUMBO|[Jumbo 12] € 145,60 met Visa •••• 5678
+-|BE|EUR|push|Google Wallet|145.60 EUR|DELHAIZE|[Delhaize 12] 145,60 € met Visa •••• 5678
+-|GR|EUR|push|Google Wallet|145.60 EUR|LIDL|[Lidl 24] 145,60 € με Visa •••• 5678
+-|UA|UAH|push|Google Wallet|450.00 UAH|АТБ|[АТБ 45] 450,00 ₴ – Visa •••• 5678
+-|KZ|KZT|push|Google Wallet|990.00 KZT|MAGNUM|[Magnum 45] 990,00 ₸ – Visa •••• 5678
+-|US|USD|push|Google Wallet|12.30 USD|TARGET|[Target 1021] $12.30 with Visa •••• 5678
+-|GB|GBP|push|Google Wallet|4.50 GBP|PRET|[Pret 1021] £4.50 with Visa •••• 5678
+-|PL|PLN|push|mBank|1145.60 PLN|IKEA|[Karta *1234] 1 145,60 zł IKEA
+-|SE|SEK|push|Swedbank|1249.00 SEK|IKEA|[Kortköp 14:30] 1 249,00 kr IKEA
+-|FR|EUR|push|BNP Paribas|1250.00 EUR|DARTY|[Paiement carte *1234] 1 250,00 € DARTY

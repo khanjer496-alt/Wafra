@@ -1,9 +1,12 @@
 package expo.modules.wafrawidgets
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
@@ -147,6 +150,11 @@ internal object WidgetGraphics {
   const val STRIP_TILE_DP = 20f
   const val STRIP_LIFT_DP = 6f
   const val STRIP_HEIGHT_DP = 30
+  /** A row's tile; its corner is 8dp, and in proportion on the strip's smaller tiles. */
+  private const val LOGO_TILE_DP = 28f
+  private const val TILE_CORNER = 8f / 28f
+  /** The app asks for 192 px. Anything far larger is no logo, and too much to decode here. */
+  private const val LOGO_MAX_SIDE = 1024
 
   fun todayCoins(count: Int): Int = count.coerceIn(0, TODAY_COINS)
 
@@ -419,11 +427,40 @@ internal object WidgetGraphics {
     return bitmap
   }
 
+  /**
+   * A loaded logo as a row's tile: all of it, on no ground, with the tile's
+   * corners (LogoTile in merchant-avatar.tsx). Null when it isn't an image, or
+   * is too small or too large to use. The size is read first, so only the
+   * pixels the tile needs are ever decoded.
+   */
+  fun logoTile(context: Context, image: ByteArray, minSide: Int): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(image, 0, image.size, options)
+    val longest = maxOf(options.outWidth, options.outHeight)
+    if (minOf(options.outWidth, options.outHeight) < minSide || longest > LOGO_MAX_SIDE) return null
+    val side = Math.round(LOGO_TILE_DP * context.resources.displayMetrics.density)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = maxOf(1, Integer.highestOneBit(longest / side))
+    val logo = BitmapFactory.decodeByteArray(image, 0, image.size, options) ?: return null
+
+    val (tile, canvas) = canvasOf(side, side)
+    val scale = side.toFloat() / maxOf(logo.width, logo.height)
+    val left = (side - logo.width * scale) / 2f
+    val top = (side - logo.height * scale) / 2f
+    canvas.drawBitmap(logo, null, RectF(left, top, side - left, side - top), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    val square = RectF(0f, 0f, side.toFloat(), side.toFloat())
+    canvas.drawPath(Path().apply {
+      fillType = Path.FillType.EVEN_ODD
+      addRect(square, Path.Direction.CW)
+      addRoundRect(square, side * TILE_CORNER, side * TILE_CORNER, Path.Direction.CW)
+    }, cut())
+    return tile
+  }
+
   /** One bill on Coming up's strip: its centre and what its tile carries. */
   internal class StripPin(
     val center: Float,
     val logo: Bitmap?,
-    val monoLogo: Bitmap?,
     val initial: String?,
     val glyph: Drawable?,
   )
@@ -459,7 +496,7 @@ internal object WidgetGraphics {
       markCanvas.drawOval(RectF(first.center - tile * 0.4f, lineY - density, first.center + tile * 0.4f, lineY + 2f * density),
         paint(0.18f))
     }
-    val radius = tile * 8f / 28f
+    val radius = tile * TILE_CORNER
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = Color.WHITE
       textAlign = Paint.Align.CENTER
@@ -472,15 +509,14 @@ internal object WidgetGraphics {
       val top = if (index == 0) 0f else lift
       val rect = RectF(pin.center - tile / 2f, top, pin.center + tile / 2f, top + tile)
       // A gap around the tile keeps overlapping tiles apart.
-      tileCanvas.drawRoundRect(RectF(rect.left - line, rect.top - line, rect.right + line, rect.bottom + line),
-        radius + line, radius + line, cut())
-      tileCanvas.drawRoundRect(rect, radius, radius, paint())
+      val gap = inset(rect, -line)
+      tileCanvas.drawRoundRect(gap, radius + line, radius + line, cut())
+      logoCanvas.drawRoundRect(gap, radius + line, radius + line, cut())
       markCanvas.drawRoundRect(rect, radius, radius, cut())
-      logoCanvas.drawRoundRect(rect, radius, radius, cut())
-      val logoRect = inset(rect, tile * 3f / 28f)
+      // As in the rows, a logo is the whole tile and has no ground.
+      if (pin.logo == null) tileCanvas.drawRoundRect(rect, radius, radius, paint())
       when {
-        pin.logo != null -> logoCanvas.drawBitmap(pin.logo, null, logoRect, bitmapPaint)
-        pin.monoLogo != null -> markCanvas.drawBitmap(pin.monoLogo, null, logoRect, bitmapPaint)
+        pin.logo != null -> logoCanvas.drawBitmap(pin.logo, null, rect, bitmapPaint)
         pin.initial != null -> {
           val baseline = rect.centerY() - (text.ascent() + text.descent()) / 2f
           markCanvas.drawText(pin.initial, rect.centerX(), baseline, text)

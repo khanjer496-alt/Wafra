@@ -1,11 +1,14 @@
 import { captureSourceTimeMatches, isValidAndroidSourceKey } from '@/lib/capture-source-identity';
+import { validateLayoutDraft, type LayoutDraft } from '@/lib/confirmed-layout';
 import { sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
+import { pairMessageCopies, saidByReview, validSaidPayment, type SaidPayment } from '@/lib/message-copies';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
 import type { UniversalBankEvent } from '@/lib/universal-types';
 import type { AlertFamily, MoneyDirection } from '@/lib/alert-market-pack-types';
 import type { DetectedMarket, UniversalAlertReview } from '@/lib/alert-market-detection';
 import type { InstitutionGrammarMetadata } from '@/lib/alert-institution-grammars';
 import type { UnparsedLaunchAlertReview } from '@/lib/unparsed-launch-alert';
+import type { Transaction } from '@/lib/types';
 import { sharedAlertShapeHash, validateSharedAlertShape, type SharedAlertShape } from '@/lib/shared-alert-formats';
 
 /**
@@ -34,15 +37,40 @@ export const validateReviewShareCandidate = (value: unknown): ReviewShareCandida
     shareBasis: { amountMinor: basis.amountMinor, currency: basis.currency, direction: basis.direction } };
 };
 
+/** The message a Possible-transaction item keeps, on this device only, until it is answered or expires. */
+export interface PossibleTransactionSource {
+  v: 1;
+  text: string;
+  /** The SMS header or app name; null on iPhone History, which has none. */
+  sender: string | null;
+}
+
+/** Same bound as the personal-format engine, so every shown message can be taught. */
+export const POSSIBLE_TRANSACTION_MAX_TEXT = 1000;
+const MAX_SENDER = 80;
+const UNSAFE_TEXT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u;
+
+/** Re-validate stored source; anything off drops the text (never the Review item). */
+export const validatePossibleTransactionSource = (value: unknown): PossibleTransactionSource | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Partial<PossibleTransactionSource>;
+  if (row.v !== 1 || typeof row.text !== 'string' || !row.text.trim() ||
+    row.text.length > POSSIBLE_TRANSACTION_MAX_TEXT || UNSAFE_TEXT.test(row.text)) return null;
+  if (row.sender !== null && (typeof row.sender !== 'string' || !row.sender.trim() ||
+    row.sender.length > MAX_SENDER || /[\u0000-\u001F\u007F-\u009F]/u.test(row.sender))) return null;
+  if (Object.keys(row).some((key) => key !== 'v' && key !== 'text' && key !== 'sender')) return null;
+  return { v: 1, text: row.text, sender: row.sender ?? null };
+};
+
 export const REVIEW_ALERT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const REVIEW_TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const REVIEW_TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const REVIEW_ALERT_CAP = 50;
 export const REVIEW_TOMBSTONE_CAP = 1000;
-export const REVIEW_TEMPLATE_RULE_CAP = 200;
+const REVIEW_TEMPLATE_RULE_CAP = 200;
 const APPLE_MESSAGE_ID_RE = /^[0-9a-f]{64}$/;
 
 /** Mirrors WafraLiveCaptureStore.maxApplePayCardOrPassCharacters (UTF-16 units). */
-export const MAX_WALLET_CARD_NAME_LENGTH = 80;
+const MAX_WALLET_CARD_NAME_LENGTH = 80;
 const UNSAFE_WALLET_CARD_RE = /[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 
 /**
@@ -74,13 +102,15 @@ type ReviewableFamily = Extract<AlertFamily,
 /**
  * Why a review needs a closer look before adding. A notification replay may be
  * an OS re-delivery; a possible Apple Pay duplicate is a bank alert that
- * nearly matches an already-recorded Wallet purchase. Both only ask.
+ * nearly matches an already-recorded Wallet purchase; a possible same payment
+ * is an alert about one the ledger may already have in other words ("Lunch
+ * 25.00", typed in by hand). They only ask.
  */
-export type ReviewAttentionReason = 'possible-notification-replay' | 'possible-apple-pay-duplicate';
+type ReviewAttentionReason = 'possible-notification-replay' | 'possible-apple-pay-duplicate' | 'possible-same-payment';
 
 export interface ReviewAlert {
   attentionReason?: ReviewAttentionReason;
-  /** possible-apple-pay-duplicate only: the Wallet row "Already recorded" binds to. */
+  /** The two possible duplicates only: the row "Already recorded" binds to. */
   walletTransactionId?: string;
   kind?: 'registered';
   id: string;
@@ -106,7 +136,7 @@ export interface ReviewAlert {
 
 export interface UniversalReviewAlert {
   attentionReason?: ReviewAttentionReason;
-  /** possible-apple-pay-duplicate only: the Wallet row "Already recorded" binds to. */
+  /** The two possible duplicates only: the row "Already recorded" binds to. */
   walletTransactionId?: string;
   kind: 'universal';
   id: string;
@@ -134,6 +164,20 @@ export interface UniversalReviewAlert {
   shareShape?: ReviewShareCandidate['shareShape'];
   shareHash?: ReviewShareCandidate['shareHash'];
   shareBasis?: ReviewShareCandidate['shareBasis'];
+  /**
+   * A "Possible transaction" (possible-transaction.ts): a bank or wallet
+   * message no rule could book. Unlike every other item it keeps the message
+   * text and sender, so the person can see what they confirm and so that
+   * confirmation can teach the format. Encrypted with the tray, on this device
+   * only (never in a backup or export), and gone when the item is answered,
+   * expires or is evicted: tombstones keep no text.
+   */
+  possible?: PossibleTransactionSource;
+  /**
+   * The layout of the message, so that the answer can teach it (confirmed-layout.ts): digests under this phone's own key, never
+   * a word of the message. Useless on any other phone, and gone when the item is answered or expires.
+   */
+  layout?: LayoutDraft;
 }
 
 export type ReviewEntry = ReviewAlert | UniversalReviewAlert;
@@ -148,14 +192,24 @@ export const isUniversalReviewAlert = (item: ReviewEntry): item is UniversalRevi
   item.kind === 'universal';
 export const isCurrencyConflictReview = (item: ReviewEntry): boolean =>
   isUniversalReviewAlert(item) && item.currencyConflict === true;
+/** A bank alert withheld as a possible duplicate of an already-posted Apple Pay row. */
+const isWalletDuplicateReview = (item: ReviewEntry): boolean =>
+  (item as { attentionReason?: unknown }).attentionReason === 'possible-apple-pay-duplicate';
+/** An alert withheld because the ledger may already have its payment, typed in by hand for one. */
+export const isSamePaymentReview = (item: ReviewEntry): boolean => item.attentionReason === 'possible-same-payment';
 /**
- * Three independent lanes of up to fifty: foreign-currency money reviews,
- * iOS notification/Wallet reviews, and the Message/relay/history lane.
+ * Five independent lanes of up to fifty: foreign-currency money reviews,
+ * iOS notification/Wallet reviews, possible Apple Pay duplicates, possible
+ * same payments, and the Message/relay/history lane. Possible duplicates have
+ * their own lanes (CEO d81a0462) so a Message lane full of money can never
+ * defer them into a second posting next to the row that is already there.
  */
-type ReviewLane = 'currency' | 'protected' | 'legacy';
+type ReviewLane = 'currency' | 'protected' | 'wallet-duplicate' | 'same-payment' | 'legacy';
 const reviewLane = (item: ReviewEntry): ReviewLane =>
   isCurrencyConflictReview(item) ? 'currency'
-    : isProtectedIosCaptureReview(item) ? 'protected' : 'legacy';
+    : isProtectedIosCaptureReview(item) ? 'protected'
+      : isWalletDuplicateReview(item) ? 'wallet-duplicate'
+        : isSamePaymentReview(item) ? 'same-payment' : 'legacy';
 
 export interface UniversalReviewAdmissionInput {
   id: string;
@@ -167,8 +221,16 @@ export interface UniversalReviewAdmissionInput {
   shareShape?: unknown;
   shareHash?: unknown;
   shareBasis?: unknown;
+  possible?: unknown;
+  layout?: unknown;
 }
 
+/** A Possible transaction keeps the message it shows; see UniversalReviewAlert.possible. */
+export const isPossibleTransactionReview = (item: ReviewEntry): item is UniversalReviewAlert & { possible: PossibleTransactionSource } =>
+  isUniversalReviewAlert(item) && !!item.possible;
+
+/** Families whose answer says what the next message with the same words means. */
+const TEACHES: ReadonlySet<UniversalBankEvent['family']> = new Set(['purchase', 'transfer', 'cash-withdrawal', 'fee', 'refund', 'utility', 'recurring-payment', 'card-payment', 'unknown']);
 export const prepareUniversalReviewAlert = (
   input: UniversalReviewAdmissionInput,
 ): UniversalReviewAlert | null => {
@@ -180,9 +242,14 @@ export const prepareUniversalReviewAlert = (
   const expiresAt = input.observedAt + REVIEW_ALERT_TTL_MS;
   if (!validTimestamp(expiresAt)) return null;
   const share = input.shareShape === undefined ? null : validateReviewShareCandidate(input);
+  // Only an ordinary posting question keeps its message; information never does.
+  const possible = input.possible === undefined || !['posted', 'unknown'].includes(event.status) ? null
+    : validatePossibleTransactionSource(input.possible);
+  // What a statement or a balance says teaches nothing about a payment.
+  const layout = input.layout === undefined || !['posted', 'unknown'].includes(event.status) || !TEACHES.has(event.family) ? null : validateLayoutDraft(input.layout);
   return { kind: 'universal', id: input.id, sourceKey: input.sourceKey,
     observedAt: input.observedAt, expiresAt, channel: input.channel,
-    parserVersion: parserVersion!, event, ...(share ? share : {}) };
+    parserVersion: parserVersion!, event, ...(share ? share : {}), ...(possible ? { possible } : {}), ...(layout ? { layout } : {}) };
 };
 
 export interface ReviewTemplateRule {
@@ -200,7 +267,7 @@ export interface ReviewTemplateRule {
   updatedAt: number;
 }
 
-export interface ReviewTombstone {
+interface ReviewTombstone {
   sourceKey: string;
   resolvedAt: number;
   expiresAt: number;
@@ -208,13 +275,21 @@ export interface ReviewTombstone {
    * `expired` records an unresolved review that aged out before the user saw
    * it. `evicted` records a possible money movement the full Message lane
    * could not keep; `currency-evicted` records the same for the bounded
-   * foreign-currency lane. All three are counted on the Review screen.
+   * foreign-currency lane. `duplicate-posted` records a possible
+   * duplicate that was posted because even its own lane was full. All of
+   * these are counted on the Review screen.
    */
-  outcome: 'added' | 'dismissed' | 'duplicate' | 'expired' | 'evicted' | 'currency-evicted';
+  outcome: 'added' | 'dismissed' | 'duplicate' | 'expired' | 'evicted' | 'currency-evicted' | 'duplicate-posted';
+  /**
+   * The person's own answer only: when, how much and which way, no words. The
+   * same message can come back under another name (message-copies.ts), and the
+   * answer still stands.
+   */
+  said?: SaidPayment;
 }
 
 const TOMBSTONE_OUTCOMES: readonly ReviewTombstone['outcome'][] = [
-  'added', 'dismissed', 'duplicate', 'expired', 'evicted', 'currency-evicted',
+  'added', 'dismissed', 'duplicate', 'expired', 'evicted', 'currency-evicted', 'duplicate-posted',
 ];
 /** Outcomes a user or promotion decision may record; loss outcomes are system-only. */
 export type ReviewResolutionOutcome = Extract<ReviewTombstone['outcome'], 'added' | 'dismissed' | 'duplicate'>;
@@ -224,17 +299,22 @@ const isResolutionOutcome = (outcome: ReviewTombstone['outcome']): outcome is Re
 /**
  * Keep at most REVIEW_TOMBSTONE_CAP tombstones. User/promotion resolutions
  * are dedupe barriers that stop a dismissed or posted alert from returning,
- * so they are kept ahead of loss records (expired/evicted), which only feed
- * the Review counts. Within each class the newest survive.
+ * so they are kept first. 'expired' is also a barrier (an expired source is a
+ * settled, counted-once loss that must never be staged again), so it ranks
+ * next. Eviction records (evicted/currency-evicted) only feed the Review
+ * counts and are trimmed first. Within each tier the newest survive.
  */
 const capTombstones = (tombstones: ReviewTombstone[]): ReviewTombstone[] => {
   if (tombstones.length <= REVIEW_TOMBSTONE_CAP) return tombstones;
   const resolutions = tombstones.filter((item) => isResolutionOutcome(item.outcome))
     .slice(-REVIEW_TOMBSTONE_CAP);
-  const room = REVIEW_TOMBSTONE_CAP - resolutions.length;
+  const expiredRoom = REVIEW_TOMBSTONE_CAP - resolutions.length;
+  const expired = expiredRoom > 0
+    ? tombstones.filter((item) => item.outcome === 'expired').slice(-expiredRoom) : [];
+  const room = expiredRoom - expired.length;
   const losses = room > 0
-    ? tombstones.filter((item) => !isResolutionOutcome(item.outcome)).slice(-room) : [];
-  const kept = new Set([...resolutions, ...losses]);
+    ? tombstones.filter((item) => !isResolutionOutcome(item.outcome) && item.outcome !== 'expired').slice(-room) : [];
+  const kept = new Set([...resolutions, ...expired, ...losses]);
   return tombstones.filter((item) => kept.has(item));
 };
 
@@ -256,7 +336,7 @@ export const stripReviewShareCandidates = (tray: AlertReviewTrayState): AlertRev
   }) };
 };
 
-export interface ReviewAdmissionInput {
+interface ReviewAdmissionInput {
   id: string;
   sourceKey: string;
   observedAt: number;
@@ -264,13 +344,13 @@ export interface ReviewAdmissionInput {
   inspection: UniversalAlertReview;
 }
 
-export interface ReviewAdmissionResult {
+interface ReviewAdmissionResult {
   state: AlertReviewTrayState;
-  outcome: 'admitted' | 'duplicate' | 'refused';
+  outcome: 'admitted' | 'duplicate' | 'refused' | 'deferred' | 'expired';
   reason?: string;
 }
 
-export interface LaunchReviewAdmissionInput {
+interface LaunchReviewAdmissionInput {
   id: string;
   sourceKey: string;
   observedAt: number;
@@ -316,7 +396,7 @@ const reviewableFamily = (family: AlertFamily): family is ReviewableFamily => [
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Rows show a visible expiry countdown during their final week. */
-export const REVIEW_EXPIRY_WARNING_DAYS = 7;
+const REVIEW_EXPIRY_WARNING_DAYS = 7;
 
 /**
  * Expiry is a loss of reviewable money evidence. Record it as a source-free
@@ -332,11 +412,16 @@ const expiryTombstones = (
   for (const item of state.pending) {
     if (item.expiresAt > now) continue;
     const sourceKey = canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
-    const expiresAt = item.expiresAt + REVIEW_TOMBSTONE_TTL_MS;
-    if (known.has(sourceKey) || !validTimestamp(item.expiresAt) || !validTimestamp(expiresAt) ||
-      expiresAt <= now) continue;
+    // An item that expired so long ago that its natural tombstone window has
+    // also lapsed is still a loss that must be counted exactly once: date the
+    // tombstone at discovery so the disclosure shows it and re-reads are blocked.
+    const lapsed = validTimestamp(item.expiresAt) && item.expiresAt + REVIEW_TOMBSTONE_TTL_MS <= now;
+    const resolvedAt = lapsed ? now : item.expiresAt;
+    const expiresAt = (lapsed ? now : item.expiresAt) + REVIEW_TOMBSTONE_TTL_MS;
+    if (known.has(sourceKey) || !validTimestamp(item.expiresAt) || !validTimestamp(resolvedAt) ||
+      !validTimestamp(expiresAt) || expiresAt <= now) continue;
     known.add(sourceKey);
-    added.push({ sourceKey, resolvedAt: item.expiresAt, expiresAt, outcome: 'expired' });
+    added.push({ sourceKey, resolvedAt, expiresAt, outcome: 'expired' });
   }
   return added.sort((a, b) => a.resolvedAt - b.resolvedAt);
 };
@@ -358,11 +443,106 @@ export const isMoneyMovementReview = (item: ReviewEntry): boolean => {
     (event.status === 'posted' || event.status === 'unknown');
 };
 
+/** "It, AED 100.00, has been refunded" inside a purchase alert: the purchase is the row, this question is about the refund. */
+export const asksAboutRefund = (item: ReviewEntry): boolean =>
+  isUniversalReviewAlert(item) && item.event.issues.includes('supplementary-reversal-info');
+
+/** Retention is not posting eligibility. Exact repayment evidence stays informational. */
+export const requiresReviewRetention = (item: ReviewEntry): boolean => {
+  if (isMoneyMovementReview(item)) return true;
+  if (!isUniversalReviewAlert(item)) return false;
+  const event = sanitizeUniversalReviewEvent(item.event);
+  if (event?.status === 'informational' && (event.issues.includes('unsettled-credit-not-posting') ||
+    event.issues.includes('supplementary-reversal-info'))) return true;
+  return event?.family === 'card-payment' && event.amount.evidence === 'explicit' &&
+    event.amount.value !== null && positiveMinorUnits(event.amount.value.minorUnits) &&
+    event.amount.alternatives.length === 0;
+};
+
+export interface ReviewSourceReceipt {
+  sourceKey: string;
+  outcome: 'pending' | 'resolved' | 'deferred' | 'expired' | 'refused';
+}
+/** The canonical identity a receipt, claim or tombstone uses for one review source. */
+export const reviewSourceKeyOf = (item: Pick<ReviewEntry, 'sourceKey' | 'observedAt'>): string =>
+  canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
+/**
+ * A source is settled when Review holds it (pending), the user decided it
+ * (resolved), or its 30-day payload expired. Expiry is a terminal, disclosed
+ * loss counted once through its tombstone: it is never posted or re-staged,
+ * and it must not freeze a cursor. 'evicted'/'currency-evicted', deferred and
+ * refused stay held because capacity can still free.
+ */
+export const reviewReceiptSettled = (outcome: ReviewSourceReceipt['outcome'] | undefined): boolean =>
+  outcome === 'pending' || outcome === 'resolved' || outcome === 'expired';
+/**
+ * Whether a caller that holds a whole PAGE or cursor behind its sources (the
+ * Android first history import, a manual Import scan, the live inbox cursor,
+ * iOS History) may move past this source. A settled source may. So may a
+ * 'refused' one: the tray will never admit it (it failed Review validation,
+ * or its review id already belongs to another source), so holding the page
+ * cannot retain it and would freeze every later message behind it, as a
+ * single balance SMS did on Android RC 396. Only a missing receipt or a
+ * capacity deferral holds the page. Per-record holds (Wallet and relay ACKs)
+ * keep using reviewReceiptSettled: they withhold one record, not a page.
+ */
+export const reviewReceiptReleasesPage = (outcome: ReviewSourceReceipt['outcome'] | undefined): boolean =>
+  reviewReceiptSettled(outcome) || outcome === 'refused';
+export interface ReviewStageReceipt {
+  admitted: number;
+  durable: Promise<void>;
+  /** Read only AFTER durable; recomputed on current state, never a provisional insert count. */
+  retention?: () => ReviewSourceReceipt[];
+  /** Positive canonical claims in this receipt's written snapshot AND current generation. */
+  retainedSourceKeys?: () => string[];
+}
+
+export const reviewRetentionReceipts = (
+  tray: AlertReviewTrayState, inputs: readonly ReviewEntry[], now: number,
+): ReviewSourceReceipt[] => inputs.map((input) => {
+  const sourceKey = canonicalUniversalSourceKey(input.sourceKey, input.observedAt);
+  const item = normalizeReviewEntry(input, now);
+  if (!item) return { sourceKey, outcome: 'refused' };
+  const decision = tray.tombstones.find(entry => entry.expiresAt > now &&
+    canonicalUniversalSourceKey(entry.sourceKey) === sourceKey && isResolutionOutcome(entry.outcome));
+  if (decision) return { sourceKey, outcome: 'resolved' };
+  if (item.expiresAt <= now || tray.tombstones.some(entry => entry.expiresAt > now &&
+    canonicalUniversalSourceKey(entry.sourceKey) === sourceKey && entry.outcome === 'expired')) {
+    return { sourceKey, outcome: 'expired' };
+  }
+  const pending = tray.pending.find(entry => entry.expiresAt > now &&
+    canonicalUniversalSourceKey(entry.sourceKey, entry.observedAt) === sourceKey);
+  if (pending) return { sourceKey, outcome: 'pending' };
+  // The same review id already holds a DIFFERENT source: admission refuses it,
+  // so the receipt says so instead of implying that waiting could retain it.
+  const collision = tray.pending.some(entry => entry.id === item.id &&
+    canonicalUniversalSourceKey(entry.sourceKey, entry.observedAt) !== sourceKey);
+  return { sourceKey, outcome: collision ? 'refused' : 'deferred' };
+});
+
+export const reviewClaimSourceKeys = (tray: AlertReviewTrayState, now: number): string[] => [
+  ...tray.pending.filter(item => item.expiresAt > now).map(item => canonicalUniversalSourceKey(item.sourceKey, item.observedAt)),
+  ...tray.tombstones.filter(item => item.expiresAt > now && (isResolutionOutcome(item.outcome) || item.outcome === 'expired'))
+    .map(item => canonicalUniversalSourceKey(item.sourceKey)),
+];
+
+/** Missing/old receipts cannot authorize disposal of retention-required source. */
+export const settleReviewStage = async (
+  inputs: readonly ReviewEntry[], receipt: ReviewStageReceipt,
+): Promise<ReviewSourceReceipt[]> => {
+  await receipt.durable;
+  if (!receipt.retention) {
+    return inputs.map(item => ({ sourceKey: canonicalUniversalSourceKey(item.sourceKey, item.observedAt),
+      outcome: 'deferred' as const }));
+  }
+  return receipt.retention();
+};
+
 /**
  * Keep the newest fifty legacy reviews, but when the lane overflows, evict
  * informational entries (oldest first) before any possible money movement.
  * Input is sorted oldest first. Returns the kept entries and the evicted
- * possible money movements; informational evictions stay silent.
+ * retention-required evidence; other informational evictions stay silent.
  */
 const trimLegacyLane = (legacy: ReviewEntry[]): { kept: ReviewEntry[]; lostMoney: ReviewEntry[] } => {
   let overflow = legacy.length - REVIEW_ALERT_CAP;
@@ -370,7 +550,7 @@ const trimLegacyLane = (legacy: ReviewEntry[]): { kept: ReviewEntry[]; lostMoney
   const evicted = new Set<ReviewEntry>();
   for (const item of legacy) {
     if (overflow === 0) break;
-    if (!isMoneyMovementReview(item)) { evicted.add(item); overflow -= 1; }
+    if (!requiresReviewRetention(item)) { evicted.add(item); overflow -= 1; }
   }
   const lostMoney: ReviewEntry[] = [];
   for (const item of legacy) {
@@ -420,16 +600,22 @@ export const pruneAlertReviewTray = (
   const currency = fresh.filter(item => reviewLane(item) === 'currency');
   const currencyLost = currency.slice(0, Math.max(0, currency.length - REVIEW_ALERT_CAP));
   const currencyKept = currency.slice(currencyLost.length);
+  // Possible duplicates, of Apple Pay or of any other row: the newest fifty in each lane; each
+  // older one (only from older saved state) leaves a counted tombstone.
+  const newestOf = (lane: ReviewLane) => fresh.filter(item => reviewLane(item) === lane).slice(-REVIEW_ALERT_CAP);
+  const duplicatesKept = new Set([...newestOf('wallet-duplicate'), ...newestOf('same-payment')]);
+  const duplicatesLost = fresh.filter(item => ['wallet-duplicate', 'same-payment'].includes(reviewLane(item)) && !duplicatesKept.has(item));
   const legacy = trimLegacyLane(fresh.filter(item => reviewLane(item) === 'legacy'));
   const known = new Set([...(state.tombstones ?? []), ...expired]
     .map((item) => canonicalUniversalSourceKey(item.sourceKey)));
   const evicted = [
     ...evictionTombstones(known, legacy.lostMoney, 'evicted', now),
     ...evictionTombstones(known, currencyLost, 'currency-evicted', now),
+    ...evictionTombstones(known, duplicatesLost, 'evicted', now),
   ];
   return {
   schemaVersion: 1,
-  pending: [...notifications, ...currencyKept, ...legacy.kept].sort((a, b) => a.observedAt - b.observedAt),
+  pending: [...notifications, ...currencyKept, ...duplicatesKept, ...legacy.kept].sort((a, b) => a.observedAt - b.observedAt),
   tombstones: capTombstones([...(state.tombstones ?? []), ...expired, ...evicted]
     .filter((item) => item.expiresAt > now)),
   templateRules: [...state.templateRules]
@@ -541,105 +727,139 @@ export const admitReviewAlert = (
   return admitPreparedReviewAlert(state, item, input.observedAt);
 };
 
-/** Merge an already sanitized capture item through the same dedupe/retention policy. */
-export const admitPreparedReviewAlert = (
-  current: AlertReviewTrayState,
-  input: ReviewEntry,
-  now: number,
-): ReviewAdmissionResult => {
-  const state = pruneAlertReviewTray(current, now);
-  const item = normalizeReviewEntry(input, now);
-  if (!item) return { state, outcome: 'refused', reason: 'unsafe-review-candidate' };
-  if (item.expiresAt <= now) {
-    return { state, outcome: 'refused', reason: 'expired-review-candidate' };
-  }
-  if (state.pending.some((entry) => entry.id === item.id &&
-    (entry.sourceKey !== item.sourceKey || entry.observedAt !== item.observedAt))) {
-    return { state, outcome: 'refused', reason: 'review-identity-conflict' };
-  }
-  const sourceKey = canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
-  // A Message-lane eviction is a loss record, not a decision: a later re-read
-  // of the same alert (for example a repeated History import) recovers it and
-  // retires that loss record, so the Review count reflects only current losses.
-  const recovered = (entry: ReviewTombstone): boolean => entry.outcome === 'evicted' &&
-    canonicalUniversalSourceKey(entry.sourceKey) === sourceKey;
-  if (state.tombstones.some((entry) => !recovered(entry) &&
-    canonicalUniversalSourceKey(entry.sourceKey) === sourceKey) ||
-    state.pending.some((entry) => canonicalUniversalSourceKey(entry.sourceKey, entry.observedAt) === sourceKey)) {
-    return { state, outcome: 'duplicate' };
-  }
-  // This local notification caller withholds ACK on refusal. Other capture
-  // callers still use the legacy newest-fifty policy and cannot yet apply
-  // backpressure, so do not silently change their admission contract here.
-  // Foreign-currency reviews use their own evicting lane and never refuse.
-  if (reviewLane(item) === 'protected' &&
-    state.pending.filter((entry) => reviewLane(entry) === 'protected').length >= REVIEW_ALERT_CAP) {
-    return { state, outcome: 'refused', reason: 'review-capacity' };
-  }
-  return {
-    outcome: 'admitted',
-    state: pruneAlertReviewTray({ ...state, pending: [...state.pending, item],
-      tombstones: state.tombstones.filter((entry) => !recovered(entry)) }, now),
-  };
-};
+/**
+ * How a full Message/relay/history lane admits new evidence.
+ * - 'bounded' (default): the existing policy. The new item is admitted and the
+ *   lane is trimmed to its cap, informational entries first, then the oldest,
+ *   each counted as a visible 'evicted'/'currency-evicted' loss.
+ * - 'hold-source': strict retention. Acknowledged retention-required evidence is
+ *   never replaced; the new item is 'deferred' instead. Only a caller that keeps
+ *   its source queued until a later retry (withheld ACK, held cursor, held
+ *   session, thrown hold) may pass it; otherwise a deferral would lose the item.
+ */
+export type ReviewAdmissionMode = 'bounded' | 'hold-source';
 
 /**
- * Admit a batch under the same dedupe, identity and lane rules as
- * admitPreparedReviewAlert, but prune once. A History import can stage
- * thousands of candidates; per-item pruning over a full tombstone list would
- * block the JS thread. Lane trimming runs once over the whole batch, so it
- * never evicts more possible money movements than item-by-item admission.
+ * What the person was already asked live about the questions Message History
+ * (iPhone) brings: the question still open, or their answer to it.
  */
+const askedLive = (
+  tray: AlertReviewTrayState, items: readonly (ReviewEntry | null)[],
+): Map<ReviewEntry, ReviewEntry | ReviewTombstone> => {
+  const known = new Set([...tray.pending, ...tray.tombstones].map((entry) => canonicalUniversalSourceKey(entry.sourceKey)));
+  const history = items.filter((item): item is ReviewEntry => item?.channel === 'shortcut' &&
+    item.sourceKey.startsWith('apple_message_review_source_') && !known.has(canonicalUniversalSourceKey(item.sourceKey)));
+  const pairs = history.length === 0 ? new Map<ReviewEntry, ReviewEntry | ReviewTombstone>()
+    : pairMessageCopies<ReviewEntry | ReviewTombstone, ReviewEntry>([...tray.pending, ...tray.tombstones]
+      .filter((entry) => !canonicalUniversalSourceKey(entry.sourceKey).startsWith('h'))
+      .map((entry) => [entry, 'outcome' in entry ? entry.said ?? null : entry.channel === 'push' ? null : saidByReview(entry)] as const),
+    history.map((item) => [item, saidByReview(item)] as const));
+  // Asked now as a possible double, and before only whether to add it: both questions have their own words and buttons.
+  for (const [item, asked] of pairs) if (!('outcome' in asked) && item.attentionReason && asked.attentionReason !== item.attentionReason) pairs.delete(item);
+  return pairs;
+};
+
+/** Merge an already sanitized capture item through the same dedupe/retention policy. */
+export const admitPreparedReviewAlert = (
+  current: AlertReviewTrayState, input: ReviewEntry, now: number, mode: ReviewAdmissionMode = 'bounded',
+): ReviewAdmissionResult => {
+  const result = admitPreparedReviewAlerts(current, [input], now, mode);
+  return { state: result.state, outcome: result.outcomes[0],
+    ...(result.outcomes[0] === 'deferred' ? { reason: 'review-capacity' } : {}) };
+};
+
+/** Bounded lanes; available subsets survive while remaining source must be retried. */
 export const admitPreparedReviewAlerts = (
-  current: AlertReviewTrayState,
-  inputs: readonly ReviewEntry[],
-  now: number,
+  current: AlertReviewTrayState, inputs: readonly ReviewEntry[], now: number,
+  mode: ReviewAdmissionMode = 'bounded',
 ): { state: AlertReviewTrayState; outcomes: ReviewAdmissionResult['outcome'][] } => {
   const state = pruneAlertReviewTray(current, now);
-  const blocked = new Set<string>();
-  const evictedKeys = new Set<string>();
-  for (const entry of state.tombstones) {
-    const key = canonicalUniversalSourceKey(entry.sourceKey);
-    if (entry.outcome === 'evicted') evictedKeys.add(key);
-    else blocked.add(key);
-  }
-  const pendingKeys = new Set(state.pending.map((entry) =>
-    canonicalUniversalSourceKey(entry.sourceKey, entry.observedAt)));
-  const pendingById = new Map(state.pending.map((entry) => [entry.id, entry]));
-  let protectedCount = state.pending.filter((entry) => reviewLane(entry) === 'protected').length;
-  const added: ReviewEntry[] = [];
+  const working = [...state.pending];
+  let tombstones = state.tombstones;
   const recoveredKeys = new Set<string>();
+  const expiredInputs: ReviewEntry[] = [];
   const outcomes: ReviewAdmissionResult['outcome'][] = [];
-  for (const input of inputs) {
-    const item = normalizeReviewEntry(input, now);
-    if (!item || item.expiresAt <= now) { outcomes.push('refused'); continue; }
-    const existing = pendingById.get(item.id);
+  const keys: string[] = [];
+  const decisions = new Map(state.tombstones.map(entry =>
+    [canonicalUniversalSourceKey(entry.sourceKey), entry.outcome]));
+  const pendingKey = (entry: ReviewEntry) => canonicalUniversalSourceKey(entry.sourceKey, entry.observedAt);
+  // O(1) replay check: a bounded batch can grow `working` to thousands before its single prune.
+  const workingKeys = new Set(working.map(pendingKey));
+  const workingById = new Map(working.map(entry => [entry.id, entry]));
+  const laneCounts = new Map<string, number>();
+  for (const entry of working) laneCounts.set(reviewLane(entry), (laneCounts.get(reviewLane(entry)) ?? 0) + 1);
+  const items = inputs.map((input) => normalizeReviewEntry(input, now));
+  const live = askedLive(state, items);
+  for (const [index, input] of inputs.entries()) {
+    const key = canonicalUniversalSourceKey(input.sourceKey, input.observedAt);
+    keys.push(key);
+    const item = items[index];
+    if (!item) { outcomes.push('refused'); continue; }
+    const existing = workingById.get(item.id);
     if (existing && (existing.sourceKey !== item.sourceKey || existing.observedAt !== item.observedAt)) {
-      outcomes.push('refused');
-      continue;
+      outcomes.push('refused'); continue;
     }
-    const key = canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
-    if (blocked.has(key) || pendingKeys.has(key)) { outcomes.push('duplicate'); continue; }
+    const decision = decisions.get(key);
+    if (decision && isResolutionOutcome(decision)) { outcomes.push('duplicate'); continue; }
+    if (item.expiresAt <= now || decision === 'expired') {
+      if (!decision) expiredInputs.push(item);
+      outcomes.push('expired'); continue;
+    }
+    if (workingKeys.has(key)) { outcomes.push('duplicate'); continue; }
+    const asked = live.get(item);
+    if (asked && ('outcome' in asked || working.includes(asked))) {
+      if ('outcome' in asked) {
+        // The answer moves to Apple's own id, and explains no second message.
+        const { said, ...answer } = asked;
+        tombstones = [...tombstones.map((entry) => entry === asked ? answer : entry), { ...answer, sourceKey: key, said }];
+      } else {
+        // The open question stays as it is, under the id Message History can find again.
+        const kept: ReviewEntry = { ...asked, id: item.id, sourceKey: item.sourceKey, observedAt: item.observedAt, channel: 'shortcut', expiresAt: item.expiresAt };
+        working[working.indexOf(asked)] = kept;
+        workingKeys.delete(pendingKey(asked));
+        workingKeys.add(key);
+        workingById.delete(asked.id);
+        workingById.set(kept.id, kept);
+        tombstones = [...tombstones, answerTo(asked, 'duplicate', now)];
+      }
+      outcomes.push('duplicate'); continue;
+    }
     const lane = reviewLane(item);
-    if (lane === 'protected' && protectedCount >= REVIEW_ALERT_CAP) { outcomes.push('refused'); continue; }
-    if (lane === 'protected') protectedCount += 1;
-    if (evictedKeys.has(key)) recoveredKeys.add(key);
-    pendingKeys.add(key);
-    pendingById.set(item.id, item);
-    added.push(item);
+    if ((laneCounts.get(lane) ?? 0) >= REVIEW_ALERT_CAP && (lane === 'protected' || mode === 'hold-source')) {
+      const occupants = working.filter(entry => reviewLane(entry) === lane);
+      // A source-holding caller never replaces acknowledged evidence with a new
+      // observation. Bounded callers keep the existing trim-and-count policy.
+      const disposable = occupants.filter(entry => !requiresReviewRetention(entry))
+        .sort((a, b) => a.observedAt - b.observedAt)[0];
+      if (lane === 'protected' || !disposable ||
+          (!requiresReviewRetention(item) && item.observedAt <= disposable.observedAt)) {
+        outcomes.push('deferred'); continue;
+      }
+      working.splice(working.indexOf(disposable), 1);
+      workingKeys.delete(pendingKey(disposable));
+      workingById.delete(disposable.id);
+      laneCounts.set(lane, (laneCounts.get(lane) ?? 1) - 1);
+    }
+    working.push(item);
+    workingKeys.add(key);
+    workingById.set(item.id, item);
+    laneCounts.set(lane, (laneCounts.get(lane) ?? 0) + 1);
+    recoveredKeys.add(key);
     outcomes.push('admitted');
   }
-  if (added.length === 0) return { state, outcomes };
-  return {
-    outcomes,
-    state: pruneAlertReviewTray({
-      ...state,
-      pending: [...state.pending, ...added],
-      tombstones: state.tombstones.filter((entry) => !(entry.outcome === 'evicted' &&
-        recoveredKeys.has(canonicalUniversalSourceKey(entry.sourceKey)))),
-    }, now),
-  };
+  const next = pruneAlertReviewTray({ ...state, pending: [...working, ...expiredInputs],
+    tombstones: tombstones.filter(entry => !(
+      (entry.outcome === 'evicted' || entry.outcome === 'currency-evicted') &&
+      recoveredKeys.has(canonicalUniversalSourceKey(entry.sourceKey)))) }, now);
+  if (mode === 'bounded') return { state: next, outcomes };
+  const retained = new Set(next.pending.map(pendingKey));
+  return { state: next, outcomes: outcomes.map((outcome, index) =>
+    outcome === 'admitted' && !retained.has(keys[index]) ? 'deferred' : outcome) };
 };
+
+/** What Review still asks about: everything pending that has not expired. Home counts with it too. */
+export const waitingReviews = (pending: readonly ReviewEntry[], now: number): ReviewEntry[] =>
+  pending.filter((item) => item.expiresAt > now);
 
 /** Whole days left before a pending review expires, only inside its final week. */
 export const reviewExpiresInDays = (
@@ -656,7 +876,7 @@ export const reviewExpiresInDays = (
 export const recentlyLostReviewCount = (
   tray: Pick<AlertReviewTrayState, 'tombstones'> | null | undefined,
   now: number,
-  outcome: Extract<ReviewTombstone['outcome'], 'expired' | 'evicted' | 'currency-evicted'>,
+  outcome: Extract<ReviewTombstone['outcome'], 'expired' | 'evicted' | 'currency-evicted' | 'duplicate-posted'>,
 ): number => (tray?.tombstones ?? []).filter((item) => item.outcome === outcome &&
   item.resolvedAt <= now && now - item.resolvedAt < REVIEW_ALERT_TTL_MS).length;
 
@@ -666,7 +886,91 @@ export const recentlyExpiredReviewCount = (
   now: number,
 ): number => recentlyLostReviewCount(tray, now, 'expired');
 
-export interface ReviewTrayCapacity {
+/**
+ * Residual of the possible-duplicate lane (CEO d81a0462): when even that lane
+ * is full and the caller cannot hold its source, the bank row is posted. Keep a
+ * source-free, counted record of each such posting (once per source) so the
+ * Review screen shows how many possible duplicates were posted. Never silent.
+ */
+export const recordPossibleDuplicatesPosted = (
+  tray: AlertReviewTrayState,
+  sourceKeys: readonly string[],
+  now: number,
+): AlertReviewTrayState => {
+  const expiresAt = now + REVIEW_TOMBSTONE_TTL_MS;
+  if (sourceKeys.length === 0 || !validTimestamp(now) || !validTimestamp(expiresAt)) return tray;
+  const known = new Set(tray.tombstones.filter(item => item.outcome === 'duplicate-posted')
+    .map(item => canonicalUniversalSourceKey(item.sourceKey)));
+  const added: ReviewTombstone[] = [];
+  for (const raw of sourceKeys) {
+    const sourceKey = canonicalUniversalSourceKey(raw);
+    if (!sourceKey || known.has(sourceKey)) continue;
+    known.add(sourceKey);
+    added.push({ sourceKey, resolvedAt: now, expiresAt, outcome: 'duplicate-posted' });
+  }
+  return added.length === 0 ? tray : { ...tray, tombstones: capTombstones([...tray.tombstones, ...added]) };
+};
+
+/**
+ * Close the questions whose message an update has learned to read: the payment
+ * is in the ledger, so asking again could only count it twice. `sourceKeys` are
+ * canonical and come from the planner (ImportBatchInput.settledReviews). This
+ * is Wafra's own doing: nothing is kept that could pass for the person's answer.
+ */
+export const settlePostedReviews = (
+  tray: AlertReviewTrayState,
+  sourceKeys: readonly string[],
+  now: number,
+): AlertReviewTrayState => {
+  const posted = new Set(sourceKeys);
+  return tray.pending
+    .filter((item) => posted.has(canonicalUniversalSourceKey(item.sourceKey, item.observedAt)))
+    .reduce((state, item) => resolveReviewAlert(state, item.id, 'duplicate', now, false), tray);
+};
+
+/** Exact native queue identity only. A payment reference or an amount cannot suppress another alert. */
+export function iosNotificationSourceKey(id: unknown): string | null {
+  return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ? `local_review_source_${id.replace(/-/g, '').toLowerCase()}` : null;
+}
+
+/** A single saved payment can acknowledge both the debit and the receipt. */
+export function iosNotificationSourceKeys(rows: readonly Transaction[]): Set<string> {
+  const keys = new Set<string>();
+  // Ledger order is newest first. The bounded tray keeps its newest keys last.
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (!row.notificationObservationId && !row.cardPaymentNotifications) continue;
+    for (const id of [row.notificationObservationId, row.cardPaymentNotifications?.debit,
+      row.cardPaymentNotifications?.receipt]) {
+      const key = iosNotificationSourceKey(id);
+      if (key) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+/**
+ * A native ACK may have failed after the ledger save. Carry the deleted
+ * row's observation receipts into that same deletion write, so a retry is
+ * ACK-only. Use Review's existing retention policy and never keep the row.
+ */
+export function recordRemovedNotificationObservations(
+  tray: AlertReviewTrayState, removed: readonly Transaction[], now: number,
+): AlertReviewTrayState {
+  const keys = iosNotificationSourceKeys(removed);
+  const expiresAt = now + REVIEW_TOMBSTONE_TTL_MS;
+  if (!keys.size || !validTimestamp(now) || !validTimestamp(expiresAt)) return tray;
+  const retained = tray.tombstones.filter(item => item.expiresAt > now && !keys.has(item.sourceKey));
+  for (const sourceKey of keys) retained.push({ sourceKey, resolvedAt: now, expiresAt, outcome: 'dismissed' });
+  return {
+    ...tray,
+    pending: tray.pending.filter(item => !isIosNotificationReview(item) || !keys.has(item.sourceKey)),
+    tombstones: capTombstones(retained),
+  };
+}
+
+interface ReviewTrayCapacity {
   /** iOS notification + Apple Pay lane; refusing admission keeps the native record. */
   protectedFull: boolean;
   /** Message/relay/history lane. */
@@ -686,12 +990,11 @@ export const reviewTrayCapacity = (
 
 /**
  * Backpressure for a caller that can leave its source queued. A full legacy
- * lane admits by evicting, informational entries first. A possible money
- * movement whose admission would evict another money movement (or itself) is
+ * lane may replace disposable informational entries first. Required evidence
+ * whose admission cannot preserve all acknowledged required payloads is
  * returned as `deferred` so its record stays queued. Informational reviews
- * never wait: they keep the evicting policy and cannot block capture.
- * Foreign-currency reviews never wait either: their own lane evicts its
- * oldest entry with a counted tombstone. Duplicates and refusals pass through
+ * may be deferred as well; they cannot evict retained exact-money evidence.
+ * Foreign-currency reviews use the same bounded admission contract. Duplicates and refusals pass through
  * with their existing acknowledgement semantics. Protected iOS reviews refuse
  * at capacity inside admission.
  */
@@ -709,11 +1012,18 @@ export const partitionReviewsByCapacity = <T extends ReviewEntry>(
       admit.push(item);
       continue;
     }
-    const result = admitPreparedReviewAlert(state, item, now);
-    if (lane === 'legacy' && result.outcome === 'admitted' && isMoneyMovementReview(item)) {
+    const result = admitPreparedReviewAlert(state, item, now, 'hold-source');
+    // Only recoverable money evidence waits at its source for Review space. An
+    // informational review that cannot displace kept money is staged and simply
+    // not admitted, so it never holds a native record or an inbox cursor.
+    if (result.outcome === 'deferred') {
+      if (requiresReviewRetention(item)) deferred.push(item); else admit.push(item);
+      continue;
+    }
+    if (lane === 'legacy' && result.outcome === 'admitted' && requiresReviewRetention(item)) {
       const kept = new Set(result.state.pending.map((entry) => entry.id));
       const losesMoneyMovement = !kept.has(item.id) || state.pending.some((entry) =>
-        reviewLane(entry) === 'legacy' && isMoneyMovementReview(entry) && !kept.has(entry.id));
+        reviewLane(entry) === 'legacy' && requiresReviewRetention(entry) && !kept.has(entry.id));
       if (losesMoneyMovement) {
         deferred.push(item);
         continue;
@@ -730,7 +1040,7 @@ export const partitionReviewsByCapacity = <T extends ReviewEntry>(
  * stay in the native queue; this is presentation state, never acknowledgement
  * or durability evidence.
  */
-export interface ReviewCaptureBacklog {
+interface ReviewCaptureBacklog {
   /** Native records waiting for Review space (notification, Message, Apple Pay). */
   waiting: number;
   /**
@@ -766,25 +1076,28 @@ export const reviewCaptureBacklog = {
   },
 };
 
+const answerTo = (item: ReviewEntry, outcome: ReviewResolutionOutcome, now: number): ReviewTombstone => ({
+  sourceKey: canonicalUniversalSourceKey(item.sourceKey, item.observedAt),
+  resolvedAt: now, expiresAt: now + REVIEW_TOMBSTONE_TTL_MS, outcome,
+});
+
 export const resolveReviewAlert = (
   current: AlertReviewTrayState,
   id: string,
   outcome: ReviewResolutionOutcome,
   now: number,
+  answeredByPerson = true,
 ): AlertReviewTrayState => {
   const state = pruneAlertReviewTray(current, now);
   const item = state.pending.find((entry) => entry.id === id);
   // Loss outcomes are recorded only by pruning; never let a caller inflate them.
   if (!item || !isResolutionOutcome(outcome)) return state;
+  // A notification is read once; only a message can be read again under another name.
+  const said = answeredByPerson && item.channel !== 'push' ? saidByReview(item) : null;
   return pruneAlertReviewTray({
     ...state,
     pending: state.pending.filter((entry) => entry.id !== id),
-    tombstones: [...state.tombstones, {
-      sourceKey: canonicalUniversalSourceKey(item.sourceKey, item.observedAt),
-      resolvedAt: now,
-      expiresAt: now + REVIEW_TOMBSTONE_TTL_MS,
-      outcome,
-    }],
+    tombstones: [...state.tombstones, { ...answerTo(item, outcome, now), ...(said ? { said } : {}) }],
   }, now);
 };
 
@@ -804,9 +1117,9 @@ const normalizeReviewEntry = (value: unknown, now: number): ReviewEntry | null =
   const common = value as ReviewEntry;
   const attention = common.channel === 'push' && common.attentionReason === 'possible-notification-replay'
     ? { attentionReason: 'possible-notification-replay' as const }
-    : common.attentionReason === 'possible-apple-pay-duplicate'
+    : common.attentionReason === 'possible-apple-pay-duplicate' || common.attentionReason === 'possible-same-payment'
       ? {
-          attentionReason: 'possible-apple-pay-duplicate' as const,
+          attentionReason: common.attentionReason,
           ...(typeof common.walletTransactionId === 'string' &&
             /^[A-Za-z0-9_.:-]{1,128}$/.test(common.walletTransactionId)
             ? { walletTransactionId: common.walletTransactionId } : {}),
@@ -900,8 +1213,11 @@ export const normalizeAlertReviewTray = (value: unknown, now: number): AlertRevi
     !!item && reviewSourceKey(item.sourceKey) && validTimestamp(item.resolvedAt) &&
     validTimestamp(item.expiresAt) && item.expiresAt > item.resolvedAt &&
     item.expiresAt <= item.resolvedAt + REVIEW_TOMBSTONE_TTL_MS && TOMBSTONE_OUTCOMES.includes(item.outcome))
-    .map((item) => ({ sourceKey: item.sourceKey, resolvedAt: item.resolvedAt,
-      expiresAt: item.expiresAt, outcome: item.outcome }));
+    .map((item) => {
+      const said = validSaidPayment(item.said);
+      return { sourceKey: item.sourceKey, resolvedAt: item.resolvedAt,
+        expiresAt: item.expiresAt, outcome: item.outcome, ...(said ? { said } : {}) };
+    });
   const safeTemplateRules = (Array.isArray(candidate.templateRules) ? candidate.templateRules : [])
     .filter((item): item is ReviewTemplateRule => !!item && opaqueKey(item.templateKey) &&
       markets.includes(item.market) && typeof item.institution === 'string' &&

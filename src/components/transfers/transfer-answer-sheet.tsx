@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { TransferAnswerChoices } from '@/components/transfers/transfer-answer-choices';
@@ -8,11 +8,13 @@ import { TransferRoute } from '@/components/transfers/transfer-route-row';
 import { EButton } from '@/components/ui/band/e-button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Money } from '@/components/ui/money';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import type { TransferBatch } from '@/hooks/use-transfer-batch';
-import { clockTime, formatAmount, shortDateWithYear } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { clockTime, shortDateWithYear } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import type { TransferAnswer } from '@/lib/transfer-answer';
 import { isolateText, transferActivityCopy } from '@/lib/transfer-activity-copy';
@@ -21,11 +23,12 @@ import { TRANSFER_HISTORY_PAGE_SIZE } from '@/lib/transfer-review-presentation';
 import type { Transaction } from '@/lib/types';
 
 function PreviewRoute({ item, palette, testID }: { item: TransferBatchItem; palette: BandPalette; testID: string }) {
+  const { say } = useMoneyFormat();
   const words = transferActivityCopy(useLanguage());
   const ledgerMoney = useLedgerMoney();
   const { preview } = item;
   const person = preview.person;
-  const money = (fils: number) => `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${formatAmount(fils, { decimals: true })}`;
+  const money = (fils: number) => `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${say.formatAmount(fils, { decimals: true })}`;
   const moneyLine = person ? personMoneyLine(person, words, money) : undefined;
   return <View testID={testID} accessible accessibilityRole="text"
     accessibilityLabel={[preview.spoken, preview.count > 1 ? words.group.entries(preview.count) : null, moneyLine, preview.dates, preview.note, preview.hint]
@@ -141,7 +144,7 @@ const styles = StyleSheet.create({
   personText: { flex: 1, minWidth: 0, gap: 2 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   count: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
-  entry: { minHeight: 56, borderWidth: 1, borderRadius: 14, padding: Spacing.three, flexDirection: 'row', alignItems: 'center',
+  entry: { minHeight: 56, borderWidth: 1, borderRadius: 14, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', alignContent: 'center',
     gap: Spacing.two, flexWrap: 'wrap' },
   entryText: { flex: 1, minWidth: 120, gap: 2 },
 });

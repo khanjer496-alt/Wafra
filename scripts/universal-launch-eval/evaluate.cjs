@@ -38,12 +38,16 @@ const { setActiveCountry } = req('country');
 const { setLedgerCurrency, setActiveMarket, detectLaunchMarketFromSender } = req('markets');
 const { parseHistoricalMessageRecords } = req('historical-import');
 const { inspectUniversalBankEvent } = req('universal-parser');
+const { inspectSourceFreeRefusedAlert } = req('auto-import');
+const { planConfirmedUniversalImport } = req('universal-import');
 const policy = req('best-effort-autopost');
 const { currencyMinorUnits } = req('currency-metadata');
 
 // A fixed observation time so "not in the future" is deterministic: 12 Oct
 // 2026, 12:00 local. Rows dated after this are future-dated by construction.
 const OBSERVED_AT = new Date(2026, 9, 12, 12, 0, 0).getTime();
+/** A row may say when it came (`observedAt`), where the day it prints has no year. */
+const cameAt = (row) => row.observedAt ?? OBSERVED_AT;
 
 const configure = (row) => {
   setActiveCountry(row.country);
@@ -56,7 +60,7 @@ const configure = (row) => {
   return createLaunchAlertSession({
     overrides: {},
     pinnedCurrency: row.ledger,
-    fxLookup: () => null,
+    fxLookup: 'fxLookup' in row ? row.fxLookup : () => null,
     bestEffort: { enabled: true, country: row.country },
     regionHint: row.country,
   });
@@ -68,10 +72,13 @@ const androidSms = (row) => {
   const worldwide = session.inspect(row.body, sender);
   const launch = detectLaunchMarketFromSender(sender);
   const parsed = launch
-    ? session.parse(row.body, sender, worldwide, launch, OBSERVED_AT)
-    : session.parseUnproven(row.body, sender, worldwide, OBSERVED_AT);
+    ? session.parse(row.body, sender, worldwide, launch, cameAt(row))
+    : session.parseUnproven(row.body, sender, worldwide, cameAt(row));
   const { raw: _raw, ...structured } = parsed ?? {};
-  return { boundary: 'launch-alert-session', accepted: parsed ? [structured] : [], review: null };
+  const held = !parsed ? inspectSourceFreeRefusedAlert({ source: row.body, sender, observedAt: cameAt(row),
+    channel: 'inbox', session, existingInspection: worldwide }) : null;
+  return { boundary: 'launch-alert-session', accepted: parsed ? [structured] : [],
+    review: held?.kind === 'review' && held.candidate.kind === 'universal' ? [{ event: held.candidate.event }] : [] };
 };
 
 const iosHistory = (row) => {
@@ -82,9 +89,9 @@ const iosHistory = (row) => {
     v: 1,
     id: createHash('sha256').update(`synthetic-launch-evaluation:${row.id}`).digest('hex'),
     text: row.body,
-    receivedAt: new Date(OBSERVED_AT).toISOString(),
+    receivedAt: new Date(cameAt(row)).toISOString(),
   });
-  const result = parseHistoricalMessageRecords([serialized], {}, new Date(OBSERVED_AT), new Set(), session);
+  const result = parseHistoricalMessageRecords([serialized], {}, new Date(cameAt(row)), new Set(), session);
   if (result.invalidCount || result.parsed.length > 1) {
     throw new Error(`Unexpected synthetic History envelope outcome: invalid=${result.invalidCount}, accepted=${result.parsed.length}`);
   }
@@ -94,6 +101,7 @@ const iosHistory = (row) => {
     review: result.reviewCandidates.map((item) => ({
       family: item.kind === 'universal' ? item.event.family : item.family,
       observedAt: item.observedAt,
+      event: item.kind === 'universal' ? item.event : null,
     })),
     counts: { total: result.totalCount, invalid: result.invalidCount, ignored: result.ignoredCount,
       declined: result.declined.length, duplicate: result.duplicateCount },
@@ -130,6 +138,13 @@ const diagnose = (row, sender) => {
   };
 };
 
+/**
+ * A paid card bill read where no settled statement could be taken back (an old message, an app's notice) is an ordinary
+ * "Card payment" row: the same money and side, marked for checking and outside spending and income.
+ */
+const isCheckableCardBill = (parsed, want) => want.kind === 'cardPayment' && parsed.kind === 'transaction' && parsed.transferHint === true &&
+  /:card-payment(?::|$)/.test(parsed.bestEffort?.format ?? '') && parsed.type === (want.cardPaymentSide === 'debit' ? 'expense' : 'income');
+
 const grade = (row, parsed) => {
   const expect = row.expect;
   let want = expect;
@@ -146,15 +161,20 @@ const grade = (row, parsed) => {
     if (!want) return { verdict: 'false-post', detail: summarize(parsed) };
   }
   if (!parsed) return { verdict: 'miss' };
-  const wantKind = want.kind ?? 'transaction';
+  const checkable = isCheckableCardBill(parsed, want);
+  const wantKind = checkable ? 'transaction' : want.kind ?? 'transaction';
   if (parsed.kind !== wantKind) return { verdict: 'wrong', detail: `kind ${parsed.kind} != ${wantKind}`, parsed: summarize(parsed) };
   if (parsed.currency !== (want.currency ?? row.ledger)) return { verdict: 'wrong', detail: `currency ${parsed.currency}`, parsed: summarize(parsed) };
   if (parsed.amountFils !== want.amountMinor) return { verdict: 'wrong', detail: `amount ${parsed.amountFils} != ${want.amountMinor}`, parsed: summarize(parsed) };
   if (want.type && parsed.type !== want.type) return { verdict: 'wrong', detail: `type ${parsed.type} != ${want.type}`, parsed: summarize(parsed) };
-  if (want.card && (parsed.card?.kind !== want.card.kind || parsed.card?.last4 !== want.card.last4)) {
+  // `card: null` says that the digits in the text are somebody else's.
+  if (want.card === null && parsed.card) return { verdict: 'wrong', detail: `card ${parsed.card.last4} is not the reader's`, parsed: summarize(parsed) };
+  // Seen from the account that paid it, the row names no card.
+  if (want.card && !(checkable && want.cardPaymentSide === 'debit' && !parsed.card) &&
+      (parsed.card?.kind !== want.card.kind || parsed.card?.last4 !== want.card.last4)) {
     return { verdict: 'wrong', detail: 'credit-card identity differs from the explicit expectation', parsed: summarize(parsed) };
   }
-  if (want.cardPaymentSide && parsed.cardPaymentSide !== want.cardPaymentSide) {
+  if (want.cardPaymentSide && !checkable && parsed.cardPaymentSide !== want.cardPaymentSide) {
     return { verdict: 'wrong', detail: `payment leg ${parsed.cardPaymentSide} != ${want.cardPaymentSide}`, parsed: summarize(parsed) };
   }
   if (want.transfer !== undefined && !!parsed.transferHint !== want.transfer) {
@@ -191,7 +211,19 @@ function evaluateRows(rows, { onlyPath = null } = {}) {
         error = String(e && e.stack || e);
       }
       const pathRow = row.expectByPath?.[name] ? { ...row, expect: row.expectByPath[name] } : row;
-      const g = error ? { verdict: 'error', detail: error } : grade(pathRow, parsed);
+      let g = error ? { verdict: 'error', detail: error } : grade(pathRow, parsed);
+      // CEO 524bd56e: genuine incoming money can be retained as non-confirmable
+      // information. Count that separately from posting, never as a silent miss.
+      if (g.verdict === 'miss' && pathRow.expect.post && pathRow.expect.type === 'income') {
+        const event = capture?.review?.map(item => item.event).find(event => event?.status === 'informational' &&
+          event.direction === 'credit' && event.issues.includes('unsettled-credit-not-posting') &&
+          event.amount.value?.minorUnits === String(pathRow.expect.amountMinor) &&
+          event.amount.value?.currency === (pathRow.expect.currency ?? row.ledger));
+        const confirmation = event ? planConfirmedUniversalImport({ hydrated: true }, event, { confirmed: true, postingStatus: 'posted' }) : null;
+        if (confirmation?.outcome === 'refused' && confirmation.reason === 'not-posted') {
+          g = { verdict: 'retained', detail: 'exact incoming money retained as informational Review; no confirmation authority' };
+        }
+      }
       const out = { id: row.id, file: row.file, path: name, country: row.country, expectPost: !!pathRow.expect.post,
         boundary: capture?.boundary, acceptedCount: capture?.accepted.length ?? 0,
         reviewCount: capture?.review?.length ?? null, reviewFamilies: capture?.review?.map((item) => item.family) ?? null, ...g };
@@ -205,12 +237,13 @@ function evaluateRows(rows, { onlyPath = null } = {}) {
   const tally = {};
   for (const r of results) {
     const key = r.path;
-    tally[key] ??= { positives: 0, posted: 0, missed: 0, wrong: 0, negatives: 0, held: 0, acceptedObligations: 0, falsePosts: 0, errors: 0, soft: 0 };
+    tally[key] ??= { positives: 0, posted: 0, retained: 0, missed: 0, wrong: 0, negatives: 0, held: 0, acceptedObligations: 0, falsePosts: 0, errors: 0, soft: 0 };
     const t = tally[key];
     if (r.verdict === 'error') t.errors += 1;
     if (r.expectPost) {
       t.positives += 1;
       if (r.verdict === 'pass') t.posted += 1;
+      if (r.verdict === 'retained') t.retained += 1;
       if (r.verdict === 'miss') t.missed += 1;
       if (r.verdict === 'wrong') t.wrong += 1;
       if (r.soft) t.soft += 1;

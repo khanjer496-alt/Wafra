@@ -31,6 +31,8 @@ function harness({ platform = 'android', current = { granted: false }, channelRe
     'react-native': { Platform: { OS: platform } },
     '@/lib/daily-summary': {}, '@/lib/format': {}, '@/lib/i18n': { t: key => key },
     '@/lib/history-import': {}, '@/lib/ledger': {}, '@/lib/reminders': {},
+    '@/lib/notification-tap': load(path.join(root, 'src/lib/notification-tap.ts')),
+    '@/lib/payment-alert-switch': load(path.join(root, 'src/lib/payment-alert-switch.ts')),
     '@/lib/reminder-schedule': load(path.join(root, 'src/lib/reminder-schedule.ts')),
     '@/lib/runtime-performance': {}, '@/lib/subscriptions': {},
   });

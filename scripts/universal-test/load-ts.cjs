@@ -10,6 +10,7 @@ function createLoader() {
   const native = {
     'react-native': 'stub-react-native',
     'expo-constants': 'stub-expo-constants',
+    'expo-device': 'stub-expo-device',
     'expo-crypto': 'stub-expo-crypto',
     'expo-secure-store': 'stub-secure-store',
     '@react-native-async-storage/async-storage': 'stub-async-storage',

@@ -81,6 +81,9 @@ export const SEMANTIC_CANDIDATE_LANGUAGE = new RegExp([
 
 const matchIndex = (pattern: RegExp, source: string): number => pattern.exec(source)?.index ?? Infinity;
 
+const PAID_WITH_CARD = /\b(?:with|using|via|by)\s+(?:(?:your|the)\s+)?(?:\p{L}+\s+){0,2}?(?:credit|covered)\s+card\b/iu;
+const PAID_ONTO_CARD = /\b(?:to|into|towards?|against|for|on|of)\s+(?:(?:your|the|my)\s+)?(?:\p{L}+\s+){0,3}?(?:credit|covered)\s+card\b|\b(?:credit|covered)\s+card\s+(?:bill|payment|dues?|outstanding|statement|settlement)\b/iu;
+
 export const automaticMeaning = (
   source: string,
   review: UnparsedLaunchSemanticReview,
@@ -100,9 +103,10 @@ export const automaticMeaning = (
   if (credit && BUSINESS_INCOME_LANGUAGE.test(semanticText)) return 'business-income';
   if (OWN_ACCOUNT_LANGUAGE.test(semanticText)) return 'own-account-transfer';
   if (credit && isCompletedCashbackCredit(semanticText, legacy)) return null;
-  const hasCreditCard =
-    (review.instrument?.kind === 'card' && review.instrument.last4) ||
-    (legacy?.card?.kind === 'credit' && legacy.card.last4);
+  // "Payment of AED 50.00 to PAID PARKING RTA, DUBAI AE with Credit Card ending 1234": what a card paid with is not what was paid.
+  const hasCreditCard = !(PAID_WITH_CARD.test(semanticText) && !PAID_ONTO_CARD.test(semanticText)) &&
+    ((review.instrument?.kind === 'card' && review.instrument.last4) ||
+    (legacy?.card?.kind === 'credit' && legacy.card.last4));
   const cardSettlementIndex = hasCreditCard
     ? matchIndex(CARD_SETTLEMENT_LANGUAGE, semanticText)
     : Infinity;

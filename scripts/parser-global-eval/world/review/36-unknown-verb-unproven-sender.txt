@@ -1,0 +1,16 @@
+# an unknown status word beside card digits, from senders that are no proven bank (a text called INFO, a private number, an unheard-of bank)
+0|GB|GBP|sms|INFO|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|GB|GBP|sms|+447700900123|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|GB|GBP|sms|Metropolis|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|GB|GBP|push|Metropolis Bank|||Your payment of £45.60 at TESCO was flibbered. Card *1234
+0|GB|GBP|push|Metropolis Bank|||Your payment of £45.60 at TESCO was flibbered.
+0|DE|EUR|sms|INFO|||Zahlung von 45,60 € bei REWE mit Karte *1234 wurde geflibbert.
+0|DE|EUR|sms|INFO|||Zahlung von 45,60 € bei REWE mit Karte *1234 kam nicht zustande.
+0|SE|SEK|sms|INFO|||Köp 456,00 kr ICA gick inte igenom. Kort *1234
+0|NO|NOK|sms|INFO|||Kjøp 456,00 kr REMA gikk ikke gjennom. Kort *1234
+0|HR|EUR|sms|INFO|||Plaćanje 45,60 € u KONZUM nije prošlo. Kartica *1234
+0|TZ|TZS|sms|INFO|||Malipo ya TZS 45,600 kwa SHOPPERS yameshindikana. Kadi *1234
+0|NL|EUR|sms|INFO|||Betaling € 45,60 bij JUMBO ging niet door. Pas *1234
+0|RO|RON|sms|INFO|||Plata de 45,60 RON la KAUFLAND nu a trecut. Card *1234
+0|VN|VND|sms|INFO|||Thanh toan 450.000d tai VINMART khong qua. The *1234
+0|KR|KRW|sms|15881234|||스타벅스 12,500원 결제가 안 됐어요. 카드 1234

@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const load = require('./load-typescript.cjs');
 
@@ -76,4 +77,102 @@ test('future-dated and invalid timestamps are not evidence of a recent capture',
   assert.equal(verdict.stopped, true);
   assert.equal(verdict.lastCaptureMs, NOW - 5 * DAY_MS);
   assert.equal(detectCapturePause({ captureTimes: captures, nowMs: NaN, snoozedAtMs: null }), null);
+});
+
+/* ── Set up, switched on, and nothing has ever arrived ───────────────── */
+
+const { captureNeverStarted, captureReadySince } = pause;
+const waiting = (over = {}) => captureNeverStarted({
+  status: 'waiting-for-alert', hasLiveCapture: false, readySinceMs: NOW - 10 * DAY_MS, notPaidYetAtMs: null, nowMs: NOW, ...over,
+});
+const OTHER_STATUSES = ['checking', 'first-alert-captured', 'needs-automation', 'queue-warning', 'migration-retry', 'off', 'paused', 'unsupported'];
+
+test('a set-up that never delivered is mentioned after three full days, not before', () => {
+  const after = (ms) => waiting({ readySinceMs: NOW - ms });
+  assert.equal(after(HOUR), false);
+  assert.equal(after(2 * DAY_MS), false, 'a quiet weekend is normal');
+  assert.equal(after(3 * DAY_MS), false, 'exactly three days is not beyond them');
+  assert.equal(after(3 * DAY_MS + 1), true);
+  assert.equal(after(60 * DAY_MS), true);
+  // The rhythm check never can: it needs captures to have come first.
+  assert.equal(detectCapturePause({ captureTimes: [], nowMs: NOW, snoozedAtMs: null }), null);
+});
+
+test('only a finished set-up that is on, permitted and allowed can be called silent', () => {
+  // By hand and a missing permission are 'off', no set-up or a statement-only
+  // one 'needs-automation' or 'off', free days over 'paused', the web demo
+  // 'unsupported'. The type keeps this list complete.
+  const type = /export type CaptureSurfaceState =([\s\S]*?);/.exec(fs.readFileSync(path.join(root, 'src/hooks/use-auto-import.ts'), 'utf8'))[1];
+  assert.deepEqual([...type.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort(), [...OTHER_STATUSES, 'waiting-for-alert'].sort());
+  for (const status of OTHER_STATUSES) assert.equal(waiting({ status }), false, status);
+  assert.equal(waiting({ hasLiveCapture: true }), false, 'one capture ever is enough to know it works');
+});
+
+test('"I haven\'t paid for anything yet" is believed for another three days', () => {
+  assert.equal(waiting({ notPaidYetAtMs: NOW - HOUR }), false);
+  assert.equal(waiting({ notPaidYetAtMs: NOW - 3 * DAY_MS }), false);
+  assert.equal(waiting({ notPaidYetAtMs: NOW - 4 * DAY_MS }), true, 'then it may ask again');
+  assert.equal(waiting({ readySinceMs: NOW - DAY_MS, notPaidYetAtMs: NOW - 30 * DAY_MS }), false, 'an old answer does not shorten a new wait');
+  assert.equal(waiting({ notPaidYetAtMs: NOW + DAY_MS }), true, 'an answer from the future is ignored');
+});
+
+test('an unknown, broken or future start says nothing', () => {
+  for (const readySinceMs of [null, NaN, 0, -1, NOW + DAY_MS]) assert.equal(waiting({ readySinceMs }), false, String(readySinceMs));
+  assert.equal(waiting({ nowMs: NaN }), false);
+});
+
+test('the wait starts when capture is first seen ready, and only counts days it could deliver', () => {
+  const since = (status, kept, live = false, now = NOW) => captureReadySince(status, live, kept, now);
+  assert.equal(since('waiting-for-alert', null), NOW, 'an older install starts counting at its first run');
+  assert.equal(since('waiting-for-alert', NOW - 2 * DAY_MS), NOW - 2 * DAY_MS);
+  for (const status of ['off', 'paused', 'needs-automation', 'unsupported', 'first-alert-captured']) assert.equal(since(status, NOW - DAY_MS), null, status);
+  for (const status of ['checking', 'queue-warning', 'migration-retry']) assert.equal(since(status, NOW - DAY_MS), NOW - DAY_MS, status);
+  assert.equal(since('waiting-for-alert', NOW - DAY_MS, true), null, 'a first capture ends it');
+  assert.equal(since('waiting-for-alert', NOW + DAY_MS), NOW, 'a clock set back starts again');
+  assert.equal(since('waiting-for-alert', NOW - DAY_MS, false, NaN), NOW - DAY_MS);
+  // Ready for a day, out of free days for a month, then Pro: ask in three days, not now.
+  const paused = since('paused', NOW - 31 * DAY_MS, false, NOW - 30 * DAY_MS);
+  assert.equal(waiting({ readySinceMs: since('waiting-for-alert', paused) }), false);
+});
+
+test('the start and both answers are kept on the phone, and a broken store never throws', async () => {
+  const kept = new Map();
+  const storage = {
+    getItem: async (key) => kept.get(key) ?? null,
+    setItem: async (key, value) => { kept.set(key, value); },
+    removeItem: async (key) => { kept.delete(key); },
+  };
+  const file = path.join(root, 'src/lib/capture-pause-state.ts');
+  const state = load(file, { '@react-native-async-storage/async-storage': storage, '@/lib/capture-pause': pause });
+  assert.equal(await state.trackCaptureReadySince('checking', false, NOW), null);
+  assert.equal(await state.trackCaptureReadySince('waiting-for-alert', false, NOW), NOW);
+  assert.equal(await state.trackCaptureReadySince('checking', false, NOW + DAY_MS), NOW, 'opening the app again does not restart it');
+  assert.equal(await state.trackCaptureReadySince('waiting-for-alert', false, NOW + 4 * DAY_MS), NOW);
+  assert.equal(await state.loadCaptureNotPaidYet(), null);
+  await state.saveCaptureNotPaidYet(NOW + 0.4);
+  await state.saveCapturePauseSnooze(NOW - DAY_MS);
+  assert.equal(await state.loadCaptureNotPaidYet(), NOW);
+  assert.equal(await state.loadCapturePauseSnooze(), NOW - DAY_MS, 'the two answers are kept apart');
+  assert.equal(kept.get('wafra/ui/capture-pause-snooze/v1'), String(NOW - DAY_MS), 'an answer given in an earlier version still counts');
+  assert.equal(await state.trackCaptureReadySince('off', false, NOW), null);
+  assert.equal(kept.has('wafra/ui/capture-ready-since/v1'), false);
+
+  const fail = async () => { throw new Error('disk'); };
+  const broken = load(file, { '@react-native-async-storage/async-storage': { getItem: fail, setItem: fail, removeItem: fail }, '@/lib/capture-pause': pause });
+  assert.equal(await broken.trackCaptureReadySince('waiting-for-alert', false, NOW), NOW);
+  assert.equal(await broken.loadCaptureNotPaidYet(), null);
+  await broken.saveCaptureNotPaidYet(NOW);
+});
+
+test('the words exist for Android and for each iPhone route, in both languages', () => {
+  const { homeSummaryCopy } = load(path.join(root, 'src/lib/reference-copy.ts'));
+  for (const [language, words] of Object.entries(homeSummaryCopy)) {
+    const said = ['nothingYet', 'nothingYetAndroid', 'nothingYetIosTexts', 'nothingYetIosApp', 'nothingYetIosApplePay', 'notPaidYet'].map((key) => words[key]);
+    assert.equal(new Set(said).size, 6, language);
+    for (const text of said) {
+      assert.ok(text?.length > 8, language);
+      assert.doesNotMatch(text, /[!\u0660-\u0669]/, text);
+      if (language === 'ar') assert.match(text, /[\u0621-\u064A]/);
+    }
+  }
 });

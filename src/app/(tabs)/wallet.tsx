@@ -1,11 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useMemo, useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { CaptureRefreshControl } from '@/components/capture-refresh-control';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +9,7 @@ import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
 import { BalanceOverview } from '@/components/wallet/balance-overview';
 import { AccountGroups, accountRowSpoken, type AccountDisplayRow } from '@/components/wallet/account-groups';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
+import { EButton } from '@/components/ui/band/e-button';
 import { ChoiceSheet } from '@/components/ui/choice-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { AccountTile } from '@/components/ui/tile';
@@ -27,6 +23,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useResumeClock, useToday } from '@/hooks/use-today';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
 import { isSmsScanningAvailable } from '@/lib/auto-import';
 import { isInactiveAccount, openDues, reissueSuggestions } from '@/lib/cards';
 import { tapped } from '@/lib/haptics';
@@ -39,16 +37,9 @@ import {
   isPaymentCard,
   linkedBankAccount,
 } from '@/lib/money-places';
-import { accountsBandCounts } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
-import {
-  formatAED,
-  formatAmount,
-  parseAmountWithMoneySpec,
-  shortDate,
-  toISODate,
-} from '@/lib/format';
+import { parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import type { Account, AccountKind, CardDue } from '@/lib/types';
 import { bankPickerOptions } from '@/lib/known-banks';
@@ -56,6 +47,7 @@ import { accountGroupsCopy } from '@/lib/reference-copy';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { t, tf, type StringKey } from '@/lib/i18n';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
+import { withIosTabGate } from '@/components/ios-tab-gate';
 
 
 const KIND_META: Record<AccountKind, { labelKey: StringKey; icon: import('@/components/ui/icon').IconName }> = {
@@ -103,7 +95,8 @@ type Confirmation = {
 /** The two things a long press on an account row offers. */
 type AccountAction = 'visibility' | 'bank' | 'delete';
 
-export default function WalletScreen() {
+function WalletScreen() {
+  const { formatAED, formatAmount, say } = useMoneyFormat();
   const theme = useTheme();
   // Design language E: Accounts wears the slate band.
   const band = useBand('accounts');
@@ -152,9 +145,11 @@ export default function WalletScreen() {
   const [optionsFor, setOptionsFor] = useState<Account | null>(null);
   const [bankFor, setBankFor] = useState<Account | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const showAmounts = useShowAmountsAction();
   const walletNav: BandNav = {
     title: t('walletTitle'),
     actions: [
+      ...showAmounts,
       {
         label: t('settingsTitle'),
         icon: 'gear',
@@ -197,13 +192,18 @@ export default function WalletScreen() {
     const accounts = state.accounts.filter(
       (account) => !account.archived && !isPaymentCard(account),
     );
+    const known = accounts.filter((account) => balances.balanceByAccountId[account.id] !== null);
     return {
-      known: accounts.filter((account) => balances.balanceByAccountId[account.id] !== null).length,
+      known: known.length,
       total: accounts.length,
+      // Recorded bank/cash balances include negatives; credit-card dues stay
+      // apart. The shared balanceFils subtotal intentionally counts positives.
+      balanceFils: known.reduce((sum, account) => sum + (balances.balanceByAccountId[account.id] ?? 0), 0),
     };
   }, [state.accounts, balances.balanceByAccountId]);
-  const balanceCoverageText =
-    balanceAccountCoverage.total === 0
+  // Said only when the figure leaves something out: "2 of 2" adds nothing.
+  const balanceCoverageText = balanceAccountCoverage.total > 0 && balanceAccountCoverage.known === balanceAccountCoverage.total
+    ? null : balanceAccountCoverage.total === 0
       ? t('addAccountForBalances')
       : tf('balanceCoverage', {
           known: balanceAccountCoverage.known,
@@ -244,9 +244,6 @@ export default function WalletScreen() {
   const activeSources = accountActivity.active;
   const inactiveAccounts = accountActivity.inactive;
   const smsCount = accountActivity.smsCount;
-  // The band's second chip counts the credit cards listed below — the same
-  // active set Payment cards counts, so the two screens never disagree.
-  const bandCounts = useMemo(() => accountsBandCounts(activeSources), [activeSources]);
   const inactiveCardCount = inactiveAccounts.filter(isPaymentCard).length;
   const inactiveLabel = placeWords.inactiveSplit(inactiveAccounts.length - inactiveCardCount, inactiveCardCount);
   const inactiveDisclosureLabel = `${inactiveLabel}. ${showInactive ? t('hide') : t('show')}`;
@@ -293,7 +290,7 @@ export default function WalletScreen() {
       return {
         account, kind: 'credit', figureFils: standing.figureFils, figureCaption, status, statusTone,
         quiet: !statementLine && (reported?.quiet ?? false),
-        spoken: accountRowSpoken(account.name, standing.figureFils, unknown, figureCaption, status,
+        spoken: accountRowSpoken(account.name, standing.figureFils === null ? unknown : say.formatAED(standing.figureFils), figureCaption, status,
           statementLine && reported ? reported.label : ''),
       };
     }
@@ -315,11 +312,11 @@ export default function WalletScreen() {
     return {
       account, kind: 'account', figureFils, figureCaption: '', status, statusTone: 'neutral',
       quiet: reported?.quiet ?? false, balanceEditable: isAccountDetailTarget(account),
-      spoken: accountRowSpoken(account.name, figureFils, unknown, status),
+      spoken: accountRowSpoken(account.name, figureFils === null ? unknown : say.formatAED(figureFils), status),
     };
   // Captions also follow language; unrelated store metadata must not rescan rows.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [activeSources, balances.balanceByAccountId, dueByAccountId, latestStatementByAccount, state.accounts, language, now]);
+  }), [activeSources, balances.balanceByAccountId, dueByAccountId, latestStatementByAccount, state.accounts, language, now, formatAED, say]);
 
   const openingFils = openingText.trim() === ''
     ? 0
@@ -365,6 +362,19 @@ export default function WalletScreen() {
     });
   };
 
+  // Joining moves everything off the older card and drops it from the list, and
+  // the store cannot take it apart again: ask first, naming both cards.
+  const askToLinkCards = (prior: Account, fresh: Account) => {
+    const named = (card: Account) =>
+      card.last4 && !card.name.includes(card.last4) ? `${card.name} •${card.last4}` : card.name;
+    setConfirmation({
+      question: t('linkCardsQuestion'),
+      body: tf('linkCardsBody', { old: named(prior), next: named(fresh) }),
+      confirmLabel: t('linkCardsConfirm'),
+      onConfirm: () => mergeRenewedCard(prior.id, fresh.id),
+    });
+  };
+
   // Hide/unhide applies straight away; delete asks first, exactly as the two
   // stacked alerts did.
   const onAccountAction = (account: Account, action: AccountAction) => {
@@ -387,6 +397,7 @@ export default function WalletScreen() {
   // Bank and cash accounts open their own screen; the manage sheet stays one
   // tap away there (header) and here (the sliders beside each row).
   const openAccount = (account: Account) => {
+    tapped();
     if (account.kind === 'card' || account.cardType) {
       router.push(`/card?id=${encodeURIComponent(account.id)}`);
       return;
@@ -396,6 +407,10 @@ export default function WalletScreen() {
       return;
     }
     setOptionsFor(account);
+  };
+  const openNewGoal = () => {
+    tapped();
+    setGoalVisible(true);
   };
   const updateBalance = (account: Account) =>
     router.push(`/account?id=${encodeURIComponent(account.id)}&set=balance`);
@@ -417,13 +432,11 @@ export default function WalletScreen() {
           <BalanceOverview
             onAddAccount={() => setAdderVisible(true)}
             balanceCoverageText={balanceCoverageText}
-            balanceFils={balances.balanceFils}
+            balanceFils={balanceAccountCoverage.balanceFils}
             knownBalanceCount={balanceAccountCoverage.known}
             activeSourceCount={activeSources.length}
-            creditCardCount={bandCounts.creditCards}
             sourceNote={accountGroupsCopy[language === 'ar' ? 'ar' : 'en'].sourceBody}
             language={language}
-            largeText={largeText}
             palette={band}
           />
         )}>
@@ -462,10 +475,10 @@ export default function WalletScreen() {
                       })}
                       onPress={() => {
                         tapped();
-                        mergeRenewedCard(prior.id, fresh.id);
+                        askToLinkCards(prior, fresh);
                       }}
                       style={[styles.reissueBtn, { backgroundColor: band.fill, borderColor: band.fill }]}>
-                      <ThemedText type="smallBold" style={{ color: band.onFill }}>
+                      <ThemedText inControl type="smallBold" style={{ color: band.onFill }}>
                         {tf('sameAsCard', { last4: prior.last4 ?? '••••' })}
                       </ThemedText>
                     </Pressable>
@@ -479,7 +492,7 @@ export default function WalletScreen() {
                         markCardsDistinct(fresh.id);
                       }}
                       style={[styles.reissueBtn, { backgroundColor: band.sheet, borderColor: band.rule }]}>
-                      <ThemedText type="smallBold">
+                      <ThemedText inControl type="smallBold">
                         {t('differentCard')}
                       </ThemedText>
                     </Pressable>
@@ -492,7 +505,7 @@ export default function WalletScreen() {
               onUpdateBalance={updateBalance} onHide={hideAccount} palette={band} />
             <View style={[styles.linkGroup, { borderColor: band.rule }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={transferWords.title}
-                testID="wallet-transfers-link" onPress={() => router.push('/transfers')}
+                testID="wallet-transfers-link" onPress={() => { tapped(); router.push('/transfers'); }}
                 style={({ pressed }) => [styles.linkRow, { opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.linkTile, { backgroundColor: band.glyphGround }]}>
                   <Icon name="repeat" size={20} color={band.tint} />
@@ -504,7 +517,7 @@ export default function WalletScreen() {
                 <Icon name="chevron-right" size={16} color={band.textSecondary} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t('cardsHeader')} testID="wallet-cards-link"
-                onPress={() => router.push('/cards')}
+                onPress={() => { tapped(); router.push('/cards'); }}
                 style={({ pressed }) => [styles.linkRow, styles.linkRowRule, { borderTopColor: band.rule, opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.linkTile, { backgroundColor: band.glyphGround }]}>
                   <Icon name="wallet" size={20} color={band.tint} />
@@ -521,8 +534,8 @@ export default function WalletScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={inactiveDisclosureLabel}
                 accessibilityState={{ expanded: showInactive }}
-                onPress={() => setShowInactive((v) => !v)}
-                style={styles.sectionHeader}>
+                onPress={() => { tapped(); setShowInactive((v) => !v); }}
+                style={({ pressed }) => [styles.sectionHeader, pressed && { opacity: 0.7 }]}>
                 <ThemedText type="smallBold" themeColor="textSecondary" style={styles.transferCopy}>
                   {inactiveLabel}
                 </ThemedText>
@@ -541,14 +554,17 @@ export default function WalletScreen() {
                       accessibilityLabel={`${account.name}. ${account.archived ? t('hidden') : t('noActivity90')}`}
                       onPress={() => openAccount(account)}
                       onLongPress={() => setOptionsFor(account)}
-                      style={[
+                      style={({ pressed }) => [
                         styles.accountRow,
-                        styles.inactiveRow,
+                        pressed && { backgroundColor: theme.backgroundSelected },
                         i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule },
                       ]}>
-                      <AccountTile account={account} />
+                      {/* Only the logo is faded. Fading the row took its words below 4.5:1. */}
+                      <View style={styles.inactiveTile}>
+                        <AccountTile account={account} />
+                      </View>
                       <View style={styles.accountInfo}>
-                        <ThemedText type="default" numberOfLines={1}>
+                        <ThemedText type="default" themeColor="textSecondary" numberOfLines={1}>
                           {account.name}
                         </ThemedText>
                         <ThemedText type="small" themeColor="textSecondary">
@@ -567,7 +583,8 @@ export default function WalletScreen() {
             <View style={styles.sectionTitleRow}>
               <ThemedText type="heading" accessibilityRole="header" style={styles.transferCopy}>{t('goalsHeader')}</ThemedText>
               <Pressable accessibilityRole="button" accessibilityLabel={t('newGoal')} testID="wallet-new-goal"
-                onPress={() => setGoalVisible(true)} hitSlop={4} style={styles.sectionAction}>
+                onPress={openNewGoal} hitSlop={4}
+                style={({ pressed }) => [styles.sectionAction, pressed && { opacity: 0.7 }]}>
                 <ThemedText type="smallBold" style={{ color: band.tint }}>{t('newGoal')}</ThemedText>
               </Pressable>
             </View>
@@ -577,18 +594,19 @@ export default function WalletScreen() {
                 <Pressable
                   key={goal.id}
                   testID={`wallet-goal-${goal.id}`}
-                  onPress={() => router.push(`/goal?id=${encodeURIComponent(goal.id)}`)}
-                  onLongPress={() =>
+                  onPress={() => { tapped(); router.push(`/goal?id=${encodeURIComponent(goal.id)}`); }}
+                  onLongPress={() => {
+                    tapped();
                     setConfirmation({
                       question: t('deleteGoalTitle'),
                       body: goal.title,
                       confirmLabel: t('delete'),
                       destructive: true,
                       onConfirm: () => deleteGoal(goal.id),
-                    })
-                  }
+                    });
+                  }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${goal.title}. ${ledgerCurrencyDisplay()} ${formatAmount(goal.savedFils, { decimals: false })} / ${formatAmount(goal.targetFils, { decimals: false })}`}
+                  accessibilityLabel={`${goal.title}. ${ledgerCurrencyDisplay()} ${say.formatAmount(goal.savedFils, { decimals: false })} / ${say.formatAmount(goal.targetFils, { decimals: false })}`}
                   style={({ pressed }) => [styles.goalRow,
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule },
                     { opacity: pressed ? 0.7 : 1 }]}>
@@ -601,7 +619,7 @@ export default function WalletScreen() {
                       <ThemedText type="small" tabular>
                         {formatAmount(goal.savedFils, { decimals: false })}
                         <ThemedText type="meta" themeColor="textSecondary" tabular>
-                          {'  / '}
+                          {' / '}
                           {formatAmount(goal.targetFils, { decimals: false })}
                         </ThemedText>
                       </ThemedText>
@@ -614,7 +632,7 @@ export default function WalletScreen() {
             {state.goals.length === 0 && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setGoalVisible(true)}
+                onPress={openNewGoal}
                 style={({ pressed }) => [
                   styles.goalEmpty,
                   {
@@ -687,7 +705,7 @@ export default function WalletScreen() {
 
       {/* Add account sheet */}
       <BottomSheet visible={adderVisible} onClose={() => setAdderVisible(false)} title={t('newAccount')}
-        footer={<Button label={t('addAccount')} onPress={saveAccount} disabled={!accountDraftValid} />}>
+        footer={<EButton palette={band} label={t('addAccount')} onPress={saveAccount} disabled={!accountDraftValid} />}>
             <TextField
               label={t('accountNameLabel')}
               value={name}
@@ -736,7 +754,7 @@ export default function WalletScreen() {
               value={openingText}
               onChangeText={setOpeningText}
               keyboardType="numeric"
-              placeholder={t('openingBalanceOptional')}
+              placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{state.ledgerMoney?.currency ?? '—'}</ThemedText>}
             />
 
@@ -761,7 +779,7 @@ export default function WalletScreen() {
 
       {/* New goal sheet */}
       <BottomSheet visible={goalVisible} onClose={() => setGoalVisible(false)} title={t('newGoalTitle')}
-        footer={<Button label={t('createGoal')} onPress={saveGoal}
+        footer={<EButton palette={band} label={t('createGoal')} onPress={saveGoal}
           disabled={!goalTitle.trim() || !goalTargetFils} />}>
             <TextField
               label={t('goalNameLabel')}
@@ -788,7 +806,7 @@ export default function WalletScreen() {
               value={goalTarget}
               onChangeText={setGoalTarget}
               keyboardType="numeric"
-              placeholder={t('targetAmount')}
+              placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{state.ledgerMoney?.currency ?? '—'}</ThemedText>}
             />
 
@@ -830,7 +848,7 @@ export default function WalletScreen() {
               value: 'visibility' as AccountAction,
               label: optionsFor.archived ? t('unhide') : t('hideFromLists'),
             },
-            { value: 'bank' as AccountAction, label: t('accountSetBank'), detail: optionsFor.bankName },
+            ...(optionsFor.kind === 'cash' ? [] : [{ value: 'bank' as AccountAction, label: t('accountSetBank'), detail: optionsFor.bankName }]),
             { value: 'delete' as AccountAction, label: t('delete') },
           ]}
           onSelect={(action) => onAccountAction(optionsFor, action)}
@@ -852,6 +870,7 @@ export default function WalletScreen() {
       {confirmation && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setConfirmation(null)}
           question={confirmation.question}
           body={confirmation.body}
@@ -877,7 +896,7 @@ const styles = StyleSheet.create({
   linkRowRule: { borderTopWidth: StyleSheet.hairlineWidth },
   // One glyph ground for every tile on the sheet (design language E).
   linkTile: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two, minHeight: 44 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', alignContent: 'center', flexWrap: 'wrap', gap: Spacing.two, minHeight: 44 },
   sectionAction: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
   reissue: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -1011,9 +1030,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     marginStart: Spacing.two,
   },
-  inactiveRow: {
-    opacity: 0.55,
-  },
+  inactiveTile: { opacity: 0.6 },
   goalRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1142,3 +1159,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+
+// iOS: NativeTabs mounts every tab at launch and never freezes them; see ios-tab-gate.tsx.
+export default withIosTabGate(WalletScreen);

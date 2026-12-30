@@ -21,9 +21,11 @@ import {
   type ProPlanOffer,
   type ProPurchaseOutcome,
 } from '@/components/superwall-billing-context';
+import { useCheckoutUsage, usePlayPriceRefresh } from '@/hooks/use-checkout-usage';
 import { subscriptionManagementUrl } from '@/lib/billing';
 import { t } from '@/lib/i18n';
-import { billingStore, hasNonTrialAccess, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
+import { billingStore, hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
+import { proCopy } from '@/lib/pro-copy';
 import { PLAN_ORDER } from '@/lib/pro-plans';
 import { configuredPublicUrl } from '@/lib/public-links';
 import { useStore } from '@/lib/store';
@@ -31,14 +33,16 @@ import { useStore } from '@/lib/store';
 export type BillingAction = 'purchase' | 'restore' | 'manage' | null;
 export type OfferState = 'loading' | 'ready' | 'unavailable';
 
-export function useProCheckout() {
+export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'paywall_screen', visible = true) {
   const { state } = useStore();
-  const billing = useWafraBilling();
+  const source = useWafraBilling();
   const [billingAction, setBillingAction] = useState<BillingAction>(null);
   const [offers, setOffers] = useState<ProPlanOffer[]>([]);
   const [offerState, setOfferState] = useState<OfferState>('loading');
   const [selectedPlan, setSelectedPlan] = useState<ProPlan>('yearly');
-  const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
+  // `tone: 'neutral'` is the calm one-line answer to a cancelled purchase (no title, no alert styling); the
+  // surfaces draw it under the buy button, and every other notice keeps its titled alert box.
+  const [notice, setNotice] = useState<{ title: string; body: string; tone?: 'neutral' } | null>(null);
   const offerRequest = useRef(0);
   // `billingAction` is React state, so it is not visible to a second tap that
   // lands in the same frame. A money action needs a guard that closes on the
@@ -50,10 +54,14 @@ export function useProCheckout() {
   const termsOfUseUrl = configuredPublicUrl('termsOfUseUrl');
   const legalReady = privacyPolicyUrl !== null && termsOfUseUrl !== null;
   const store = billingStore();
-  const checkoutReady = billing.available && billing.configured;
+  // An iPhone that cannot run automatic capture has nothing Pro could switch
+  // on. No plan is fetched or shown there and the surfaces say why instead.
+  const sellable = proUsableOnThisDevice();
+  const { billing, prices } = useCheckoutUsage(source, surface, visible && sellable && !entitled);
+  const checkoutReady = sellable && billing.available && billing.configured;
   // A launch that has not configured the storefront yet (it waits for Home to
   // settle) configures it now: this screen needs prices.
-  const configureNow = billing.available && !billing.configured ? billing.configureNow : undefined;
+  const configureNow = sellable && billing.available && !billing.configured ? billing.configureNow : undefined;
   useEffect(() => { configureNow?.(); }, [configureNow]);
 
   // Read through a ref so a new billing snapshot (a status refresh, a customer
@@ -61,10 +69,10 @@ export function useProCheckout() {
   const billingRef = useRef(billing);
   billingRef.current = billing;
 
-  const loadOffers = useCallback(async () => {
-    if (entitled || !checkoutReady) {
+  const loadOffers = useCallback(async (): Promise<ProPlanOffer[] | null> => {
+    if (!visible || entitled || !checkoutReady) {
       setOfferState('unavailable');
-      return;
+      return [];
     }
     const request = ++offerRequest.current;
     setOfferState('loading');
@@ -72,18 +80,21 @@ export function useProCheckout() {
     // screen while its refresh is in flight is a price the CTA could still
     // charge, and the storefront it came from may no longer be this one.
     setOffers([]);
-    const loaded = await billingRef.current.fetchProOffers();
-    if (request !== offerRequest.current) return;
+    const loaded = await billingRef.current.fetchProOffers().catch(() => [] as ProPlanOffer[]);
+    if (request !== offerRequest.current) return null;
+    prices(loaded);
     setOffers(loaded);
     setOfferState(loaded.length > 0 ? 'ready' : 'unavailable');
     setSelectedPlan((current) =>
       loaded.some((offer) => offer.plan === current) ? current : loaded[0]?.plan ?? current);
-  }, [checkoutReady, entitled]);
+    return loaded;
+  }, [checkoutReady, entitled, prices, visible]);
 
   useEffect(() => {
     void loadOffers();
     return () => { offerRequest.current += 1; };
   }, [loadOffers]);
+  usePlayPriceRefresh(visible && checkoutReady && !entitled && !billingAction && offerState === 'unavailable', loadOffers);
 
   const selectedOffer = offerState === 'ready'
     ? offers.find((offer) => offer.plan === selectedPlan) ?? null
@@ -92,6 +103,24 @@ export function useProCheckout() {
     (plan) => !offers.some((offer) => offer.plan === plan));
   // From the two prices this storefront returned; null hides the badge.
   const savingPercent = offerState === 'ready' ? yearlySavingPercent(offers) : null;
+
+  /**
+   * The primary button while the store has returned no plan. It used to stay "Get Wafra Pro" and answer a tap
+   * with the same "price unavailable" text the panel above it already showed, which read as a dead button. It
+   * now says what it will do (load the prices again), shows progress, and when the store still returns nothing
+   * it says so plainly. It never reaches the purchase path: with no store price there is nothing to charge.
+   */
+  const ctaMode: 'buy' | 'retry' | 'loading' = selectedOffer || !checkoutReady
+    ? 'buy'
+    : offerState === 'loading' ? 'loading' : 'retry';
+  const retryOffers = useCallback(async () => {
+    setNotice(null);
+    const loaded = await loadOffers();
+    if (loaded !== null && loaded.length === 0) {
+      const copy = proCopy(state.language);
+      setNotice({ title: copy.pricesStillUnavailable, body: copy.pricesStillUnavailableBody });
+    }
+  }, [loadOffers, state.language]);
 
   /**
    * The one action that can charge money. It refuses before the store is asked
@@ -110,7 +139,7 @@ export function useProCheckout() {
     if (!checkoutReady) {
       setNotice({
         title: t('purchaseUnavailable'),
-        body: billing.configurationError ? t('purchaseFailedBody') : t('playOnlyBody'),
+        body: billing.configurationError ? t('purchaseFailedBody') : t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody'),
       });
       return;
     }
@@ -122,12 +151,15 @@ export function useProCheckout() {
     setBillingAction('purchase');
     let outcome: ProPurchaseOutcome;
     try {
-      outcome = await billing.purchasePro(selectedOffer.productId);
+      outcome = await billing.purchasePro(selectedOffer.productId, selectedOffer);
     } finally {
       actionLatch.current = false;
       setBillingAction(null);
     }
-    if (outcome === 'cancelled') return;
+    if (outcome === 'cancelled') {
+      setNotice({ title: '', body: t('purchaseNotCompleted'), tone: 'neutral' });
+      return;
+    }
     if (outcome === 'purchased') {
       setNotice({ title: t('proPurchaseSuccessTitle'), body: t('proPurchaseSuccessBody') });
       return;
@@ -137,11 +169,17 @@ export function useProCheckout() {
       return;
     }
     if (outcome === 'unavailable') {
-      setNotice({ title: t('purchaseUnavailable'), body: t('playOnlyBody') });
+      // Play may have changed its quote during the final price check. The
+      // next action can only reload prices, never retry this purchase.
+      if (store === 'play') {
+        setOffers([]);
+        setOfferState('unavailable');
+      }
+      setNotice({ title: t('purchaseUnavailable'), body: t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') });
       return;
     }
     setNotice({ title: t('purchaseFailed'), body: t('purchaseFailedBody') });
-  }, [billing, checkoutReady, legalReady, selectedOffer]);
+  }, [billing, checkoutReady, legalReady, selectedOffer, store]);
 
   const restore = async () => {
     if (actionLatch.current) return;
@@ -176,12 +214,12 @@ export function useProCheckout() {
     const url = await subscriptionManagementUrl();
     try {
       if (!url || !(await Linking.canOpenURL(url))) {
-        setNotice({ title: t('manageSubscriptionFailed'), body: t('manageSubscriptionFailedBody') });
+        setNotice({ title: t('manageSubscriptionFailed'), body: t(store === 'appStore' ? 'manageSubscriptionFailedBodyIos' : 'manageSubscriptionFailedBody') });
         return;
       }
       await Linking.openURL(url);
     } catch {
-      setNotice({ title: t('manageSubscriptionFailed'), body: t('manageSubscriptionFailedBody') });
+      setNotice({ title: t('manageSubscriptionFailed'), body: t(store === 'appStore' ? 'manageSubscriptionFailedBodyIos' : 'manageSubscriptionFailedBody') });
     } finally {
       actionLatch.current = false;
       setBillingAction(null);
@@ -213,8 +251,11 @@ export function useProCheckout() {
     privacyPolicyUrl,
     termsOfUseUrl,
     store,
+    sellable,
     checkoutReady,
     loadOffers,
+    ctaMode,
+    retryOffers,
     buySelectedPlan,
     restore,
     manage,
