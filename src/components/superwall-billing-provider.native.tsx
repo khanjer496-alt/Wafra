@@ -26,6 +26,7 @@ import {
   isAndroidPlayBillingAvailable,
   isAndroidPlayBillingAcknowledgementAvailable,
   isAndroidPlayCatalogAvailable,
+  isPlayConnectionFailure,
   playConfirmationDue,
   queryAndroidPlayQuotes,
   queryAndroidPlaySubscriptions,
@@ -115,7 +116,14 @@ type AndroidMoneyAction = { session: number };
 
 // Only retry reads. Never repeat a checkout, an SDK restore, or an ACK here.
 const pauseForPlay = () => new Promise<void>(resolve => setTimeout(resolve, 650));
-const playConnectionErrors = new Set([-3, -1, 2, 6, 12]);
+
+/** Why a price read failed, beside play_catalog_error; nothing when Play gave no usable code. */
+function playPriceFailure(code: number | null): Parameters<PlayDiagnostic> {
+  if (code === 3 || code === -2) return ['play_catalog_error', 'play_catalog_unavailable'];
+  if (code === 4 || code === 5) return ['play_catalog_error', 'play_catalog_refused'];
+  if (isPlayConnectionFailure(code)) return ['play_catalog_error', 'play_catalog_connection'];
+  return ['play_catalog_error'];
+}
 
 async function boundedPlayRead<T>(read: () => Promise<T>, timeoutMs = 8000): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -265,7 +273,7 @@ function SuperwallRuntime({ onValue }: {
     // A native timeout already costs 12 seconds. Don't queue a second timeout.
     // A successful empty answer is authoritative, including after a restore.
     if (action && snapshot.status === 'unknown' && Date.now() - started < 4000 &&
-        (snapshot.responseCode === null ? !!restore : playConnectionErrors.has(snapshot.responseCode))) {
+        (snapshot.responseCode === null ? !!restore : isPlayConnectionFailure(snapshot.responseCode))) {
       await pauseForPlay();
       if (!isCurrent()) return unresolved;
       snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
@@ -275,7 +283,7 @@ function SuperwallRuntime({ onValue }: {
     if (snapshot.status === 'unknown' && restore) {
       const code = snapshot.responseCode;
       restore.report?.(code === 3 || code === -2 ? 'play_restore_unavailable'
-        : code !== null && playConnectionErrors.has(code) ? 'play_restore_connection' : 'play_restore_unknown');
+        : isPlayConnectionFailure(code) ? 'play_restore_connection' : 'play_restore_unknown');
     }
     setAndroidSubscriptionStatus(snapshot.status);
     if (snapshot.status !== 'unknown') {
@@ -633,10 +641,24 @@ function SuperwallRuntime({ onValue }: {
         // process. Repeating the same lookup can fail without asking Play.
         // On a supporting binary use the retry for a fresh SUBS query.
         if (attempt && direct) {
-          const quotes = await boundedPlayRead(queryAndroidPlayQuotes);
+          const asked = Date.now();
+          let quotes = await boundedPlayRead(queryAndroidPlayQuotes);
           if (!current()) return [];
-          if (!quotes?.length) {
-            report?.(quotes ? 'play_catalog_empty' : 'play_catalog_error');
+          // As for ownership: ask once more after a quick connection failure.
+          // A read that timed out already cost six seconds.
+          if (quotes && !Array.isArray(quotes) && quotes.responseCode !== -3 &&
+              isPlayConnectionFailure(quotes.responseCode) && Date.now() - asked < 4000) {
+            await pauseForPlay();
+            if (!current()) return [];
+            quotes = await boundedPlayRead(queryAndroidPlayQuotes);
+            if (!current()) return [];
+          }
+          if (!Array.isArray(quotes)) {
+            report?.(...playPriceFailure(quotes?.responseCode ?? null));
+            return [];
+          }
+          if (!quotes.length) {
+            report?.('play_catalog_empty');
             return [];
           }
           checkouts.current = new Map(quotes.map(quote => [quote.offer.productId, quote]));

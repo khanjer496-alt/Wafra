@@ -4,7 +4,7 @@ import type { ProPlanOffer } from '@/lib/purchases';
 import type { CheckoutCounter } from '@/lib/usage-counts';
 
 /** Optional, closed counters only. Never pass native replies to an observer. */
-export type PlayDiagnostic = (key: Extract<CheckoutCounter, `play_${string}`>) => void;
+export type PlayDiagnostic = (...keys: Extract<CheckoutCounter, `play_${string}`>[]) => void;
 
 export type SuperwallBillingStatus = 'unknown' | 'inactive' | 'active';
 export type SuperwallPaywallStatus = 'idle' | 'presented' | 'dismissed' | 'skipped' | 'error';

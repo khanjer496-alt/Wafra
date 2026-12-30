@@ -968,6 +968,47 @@ test('Play stops after one retry and never relaxes validation to display incompa
   }
 });
 
+test('a failed direct Play price read says why, and only a quick passing failure is asked once more', async () => {
+  for (const [replies, signals, reads, plans] of [
+    // Billing unavailable (no Play account), wrong setup, and a native timeout: asking again cannot help.
+    [[{ responseCode: 3 }], ['play_catalog_error', 'play_catalog_unavailable'], 1, 0],
+    [[{ responseCode: 5 }], ['play_catalog_error', 'play_catalog_refused'], 1, 0],
+    [[{ responseCode: -3 }], ['play_catalog_error', 'play_catalog_connection'], 1, 0],
+    [[{ responseCode: 2 }, [freshPlayPrice]], ['play_prices_recovered'], 2, 1],
+    [[{ responseCode: -1 }, []], ['play_catalog_empty'], 2, 0],
+    [[{ responseCode: 12 }, { responseCode: 12 }], ['play_catalog_error', 'play_catalog_connection'], 2, 0],
+    // An older binary returns null, and an unknown code is never passed on.
+    [[null], ['play_catalog_error'], 1, 0],
+    [[{ responseCode: 999 }], ['play_catalog_error'], 1, 0],
+  ]) {
+    let read = 0;
+    const h = harness({ playNative: () => emptyPlaySubscriptions, products: () => [],
+      queryProPrices: async () => replies[read++], purchaseQuotedPro: async () => 'purchased' });
+    await h.renderRuntime();
+    const seen = [];
+    assert.equal((await h.billing().fetchProOffers((...keys) => seen.push(...keys))).length, plans);
+    assert.deepEqual(seen, signals);
+    assert.equal(read, reads);
+    assert.deepEqual(h.calls.purchases, []);
+  }
+});
+
+test('a second direct Play read cannot displace a newer lookup', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let lookups = 0, reads = 0;
+  const h = harness({ playNative: () => emptyPlaySubscriptions,
+    products: () => lookups++ === 0 ? [] : [planProduct('weekly')],
+    queryProPrices: async () => { reads++; return { responseCode: 2 }; }, purchaseQuotedPro: async () => 'purchased' });
+  await h.renderRuntime();
+  const old = h.billing().fetchProOffers();
+  await tick(); t.mock.timers.tick(650); await tick();
+  const [weekly] = await h.billing().fetchProOffers();
+  t.mock.timers.tick(650);
+  assert.equal((await old).length, 0);
+  assert.equal(reads, 1);
+  assert.equal(await h.billing().purchasePro(productId('weekly'), weekly), 'cancelled');
+});
+
 test('Play never lets a scheduled retry displace a newer lookup', async () => {
   let calls = 0;
   const h = harness({ products: () => ++calls === 1 ? [] : [planProduct('yearly')] });
