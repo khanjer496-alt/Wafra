@@ -1,16 +1,17 @@
 import { readFile } from 'node:fs/promises';
 
-import { validateStorePricing } from './lib/store-pricing.mjs';
+import { validateLocalPrices, validateStorePricing } from './lib/store-pricing.mjs';
 
 const readJson = async (relative) => JSON.parse(
   await readFile(new URL(relative, import.meta.url), 'utf8'),
 );
 
-const [pricing, metadata] = await Promise.all([
+const [pricing, metadata, local] = await Promise.all([
   readJson('../docs/store-pricing.json'),
   readJson('../docs/store-metadata.json'),
+  readJson('../docs/store-local-prices.json'),
 ]);
-const errors = validateStorePricing(pricing, metadata);
+const errors = [...validateStorePricing(pricing, metadata), ...validateLocalPrices(local, pricing)];
 
 if (errors.length > 0) {
   console.error('Store pricing is invalid:\n');

@@ -17,7 +17,8 @@ const ok = (name, condition, detail = '') => {
   const root = path.resolve(__dirname, '../..');
   const pricing = JSON.parse(fs.readFileSync(path.join(root, 'docs/store-pricing.json'), 'utf8'));
   const metadata = JSON.parse(fs.readFileSync(path.join(root, 'docs/store-metadata.json'), 'utf8'));
-  const { validateStorePricing } = await import('../lib/store-pricing.mjs');
+  const local = JSON.parse(fs.readFileSync(path.join(root, 'docs/store-local-prices.json'), 'utf8'));
+  const { validateLocalPrices, validateStorePricing } = await import('../lib/store-pricing.mjs');
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const approvedPricing = () => {
     const value = clone(pricing);
@@ -94,6 +95,26 @@ const ok = (name, condition, detail = '') => {
   ok('pricing rejects product identifier drift', rejects(
     (value) => { value.products.yearly.productId = 'wafra_pro_annual'; },
     /wafra_pro_yearly/,
+  ));
+
+  const localRejects = (mutate, pattern) => {
+    const value = clone(local);
+    mutate(value);
+    return validateLocalPrices(value, pricing).some((error) => pattern.test(error));
+  };
+  ok('every country has a valid local price in both stores', validateLocalPrices(local, pricing).length === 0,
+    validateLocalPrices(local, pricing).join('; '));
+  ok('India, the UAE and the United States do not share one price',
+    new Set(['IN', 'AE', 'US'].map((country) => local.google[country].join(' '))).size === 3 &&
+    new Set(['IND', 'ARE', 'USA'].map((country) => local.apple[country].join(' '))).size === 3);
+  ok('local prices reject a yearly price typed one digit short', localRejects(
+    (value) => { value.google.IN[2] = '99'; }, /google yearly price of IN/,
+  ));
+  ok('local prices keep the United States at the reference price', localRejects(
+    (value) => { value.apple.USA[1] = '3.99'; }, /apple United States weekly/,
+  ));
+  ok('local prices reject a missing launch country', localRejects(
+    (value) => { delete value.apple.SAU; }, /missing SAU/,
   ));
 
   console.log(`\nstore-pricing: ${pass} passed, ${fail} failed`);

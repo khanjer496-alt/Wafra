@@ -43,46 +43,43 @@ base plan. It checks that offer again before checkout through Superwall.
 An unavailable price cannot authorize a purchase. A price lookup retry must
 never resubmit a purchase.
 
-Google Play prices as set in Play Console (base plans `weekly` and `yearly`,
-both active in 174 regions with no offers, verified in Play Console on
-21 Dec 2026, including the UAE, Saudi and US prices). These are the console's
-"Price" column; the "Tax" column is shown for reference. App Store prices were
-read back on 6 Dec 2026 and are listed after this table.
-
-| storefront | weekly | yearly | tax column |
-| --- | --- | --- | --- |
-| United Arab Emirates | AED 18.99 | AED 194.99 | 5% |
-| Saudi Arabia | SAR 21.99 | SAR 214.99 | 15% |
-| Kuwait | USD 4.99 | USD 49.99 | No VAT |
-| Qatar | QAR 18.00 | QAR 180.00 | No VAT |
-| Bahrain | USD 5.49 | USD 54.99 | 10% |
-| Oman | USD 4.99 | USD 49.99 | 5% |
-| United States | USD 4.99 | USD 49.99 | No VAT |
-| Japan | JPY 860 | JPY 8,700 | 10% |
-
-App Store prices, read from App Store Connect on 6 Dec 2026 (customer price in
-each storefront; both subscriptions are in the same 175 territories, with no
-introductory offer). They differ from Play in several markets; aligning them
-is a store pricing decision, not a docs edit.
+Every country has its own price in both stores since 31 December 2026, approved by
+the publisher. A price follows what people in that country usually pay (price level
+and income with local tax, checked against Spotify's and Netflix's local prices). It
+is not an exchange-rate conversion. The full list, 175 App Store and 174 Google Play
+storefronts, is in `docs/store-local-prices.json`; the main ones are below. All of
+them were read back from App Store Connect and the Google Play API on 31 December
+2026 after they were set. A yearly plan costs about ten weekly ones everywhere.
 
 | storefront | weekly | yearly |
 | --- | --- | --- |
 | United States | USD 4.99 | USD 49.99 |
-| United Arab Emirates | AED 18.99 | AED 189.99 |
-| Saudi Arabia | SAR 19.99 | SAR 199.99 |
-| Kuwait | USD 4.99 | USD 49.99 |
-| Qatar | QAR 19.99 | QAR 199.99 |
-| Egypt | EGP 249.99 | EGP 2,499.99 |
-| United Kingdom | GBP 4.99 | GBP 49.99 |
-| Germany, France | EUR 5.99 | EUR 59.99 |
-| Canada | CAD 6.99 | CAD 69.99 |
-| Japan | JPY 800 | JPY 8,000 |
-| India | INR 499 | INR 4,999 |
+| United Kingdom | GBP 4.99 (Play GBP 4.49) | GBP 49.99 (Play GBP 44.49) |
+| Germany, France | EUR 5.99 (Play EUR 5.49) | EUR 59.99 (Play EUR 54.99) |
+| United Arab Emirates | AED 12.99 | AED 129.99 |
+| Saudi Arabia | SAR 11.99 | SAR 119.99 |
+| Qatar | QAR 12.99 | QAR 129.99 |
+| Kuwait | USD 2.99 | USD 29.99 |
+| Bahrain, Oman | USD 2.49 | USD 24.99 |
+| Egypt | EGP 49.99 | EGP 499.99 |
+| India | INR 99 | INR 999 |
+| Pakistan | PKR 290 | PKR 2,900 |
+| Japan | JPY 480 | JPY 4,800 |
 
-Play bills Kuwait, Bahrain and Oman in US dollars, so there is no KWD price on
-Google Play. The earlier suggestion of AED 189.99 yearly and SAR 19.99 /
-199.99 differs from what Play is set to; this table replaces it. Changing a store
-price is a separate, approved store action, not a docs edit.
+The richest countries, the United States included, kept the prices they had; no price
+went up. Mainland China keeps its old App Store price because the app is not offered
+there. The app needs no update for a price change: it always shows the store's own
+formatted price.
+
+On Google Play a new price applies to new subscribers only, until the publisher ends
+the old price group (Play Console, base plan menu, "View legacy price points"). That
+was done on 1 January 2027 for both plans in the 151 countries whose price fell, so
+existing subscribers there pay the lower price from their next renewal. Before ending
+a group, check that no older group pays less than today's price: for those it would be
+an increase. On the App Store a lower price applies to existing subscribers at their
+next renewal. Both stores bill Kuwait, Bahrain and Oman in US dollars, so there is no
+KWD price. Changing a store price is a separate, approved store action, not a docs
+edit.
 
 The native paywalls show the yearly plan first and preselect it when available.
 Each plan shows the storefront’s formatted price and period. Onboarding repeats the

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "approvalStatus": "publisher-approved-pending-store-readback",
-  "publisherApprovalDate": "2026-11-06",
+  "publisherApprovalDate": "2026-12-31",
   "distribution": "worldwide",
   "strategy": "storefront-native-price-points",
   "rules": {
@@ -9,7 +9,8 @@
     "introductoryOffer": false,
     "reason": "Wafra grants its own local three-day access period; a store trial would create a second clock.",
     "display": "Always use the Apple or Google storefront-formatted price returned through Superwall.",
-    "manualFxPricing": false
+    "manualFxPricing": false,
+    "localPrices": "docs/store-local-prices.json"
   },
   "readBackSampleCurrencies": ["JPY", "USD", "KWD"],
   "products": {
@@ -20,12 +21,12 @@
       "referencePrice": { "currency": "USD", "amount": "4.99" },
       "approvedBasePrice": { "currency": "USD", "amount": "4.99", "publisherApproved": true },
       "readBackEvidence": {
-        "source": "Google Play Console, subscription base plan Price column (read-only), app.wafra.android",
-        "readAt": "2026-11-12T08:12:31Z",
-        "note": "googleConsolePrice is what Play Console is set to. googleVerified/googleFormattedPrice stay unset until a license-tester device read of the Superwall storefront-formatted price; Apple is not read back yet.",
+        "source": "Google Play Developer API, subscription base plan prices (read-only), app.wafra.android",
+        "readAt": "2026-12-31T19:17:21Z",
+        "note": "googleConsolePrice is what Play Console is set to. googleVerified/googleFormattedPrice stay unset until a license-tester device read of the Superwall storefront-formatted price. App Store Connect was read back the same day (docs/store-local-prices.json); appleVerified waits for the same device read.",
         "JPY": {
           "googleConsoleVerified": true,
-          "googleConsolePrice": "JPY 860",
+          "googleConsolePrice": "JPY 480",
           "googleStorefront": "Japan",
           "googleVerified": false,
           "googleFormattedPrice": null,
@@ -43,7 +44,7 @@
         },
         "KWD": {
           "googleConsoleVerified": true,
-          "googleConsolePrice": "USD 4.99",
+          "googleConsolePrice": "USD 2.99",
           "googleStorefront": "Kuwait",
           "googleConsoleCurrencyNote": "Play bills the Kuwait storefront in USD; there is no KWD price on Google Play.",
           "googleVerified": false,
@@ -52,12 +53,12 @@
           "appleFormattedPrice": null
         },
         "gulfConsolePrices": {
-          "AE": "AED 18.99",
-          "SA": "SAR 21.99",
-          "KW": "USD 4.99",
-          "QA": "QAR 18.00",
-          "BH": "USD 5.49",
-          "OM": "USD 4.99"
+          "AE": "AED 12.99",
+          "SA": "SAR 11.99",
+          "KW": "USD 2.99",
+          "QA": "QAR 12.99",
+          "BH": "USD 2.49",
+          "OM": "USD 2.49"
         }
       }
     },
@@ -68,12 +69,12 @@
       "referencePrice": { "currency": "USD", "amount": "49.99" },
       "approvedBasePrice": { "currency": "USD", "amount": "49.99", "publisherApproved": true },
       "readBackEvidence": {
-        "source": "Google Play Console, subscription base plan Price column (read-only), app.wafra.android",
-        "readAt": "2026-11-12T08:12:31Z",
-        "note": "googleConsolePrice is what Play Console is set to. googleVerified/googleFormattedPrice stay unset until a license-tester device read of the Superwall storefront-formatted price; Apple is not read back yet.",
+        "source": "Google Play Developer API, subscription base plan prices (read-only), app.wafra.android",
+        "readAt": "2026-12-31T19:17:21Z",
+        "note": "googleConsolePrice is what Play Console is set to. googleVerified/googleFormattedPrice stay unset until a license-tester device read of the Superwall storefront-formatted price. App Store Connect was read back the same day (docs/store-local-prices.json); appleVerified waits for the same device read.",
         "JPY": {
           "googleConsoleVerified": true,
-          "googleConsolePrice": "JPY 8,700",
+          "googleConsolePrice": "JPY 4,800",
           "googleStorefront": "Japan",
           "googleVerified": false,
           "googleFormattedPrice": null,
@@ -91,7 +92,7 @@
         },
         "KWD": {
           "googleConsoleVerified": true,
-          "googleConsolePrice": "USD 49.99",
+          "googleConsolePrice": "USD 29.99",
           "googleStorefront": "Kuwait",
           "googleConsoleCurrencyNote": "Play bills the Kuwait storefront in USD; there is no KWD price on Google Play.",
           "googleVerified": false,
@@ -100,12 +101,12 @@
           "appleFormattedPrice": null
         },
         "gulfConsolePrices": {
-          "AE": "AED 194.99",
-          "SA": "SAR 214.99",
-          "KW": "USD 49.99",
-          "QA": "QAR 180.00",
-          "BH": "USD 54.99",
-          "OM": "USD 49.99"
+          "AE": "AED 129.99",
+          "SA": "SAR 119.99",
+          "KW": "USD 29.99",
+          "QA": "QAR 129.99",
+          "BH": "USD 24.99",
+          "OM": "USD 24.99"
         }
       }
     }

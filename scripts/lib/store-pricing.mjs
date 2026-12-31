@@ -97,3 +97,34 @@ export function validateStorePricing(pricing, metadata) {
 
   return errors;
 }
+
+const LAUNCH_STOREFRONTS = { apple: ['USA', 'GBR', 'ARE', 'SAU', 'IND'], google: ['US', 'GB', 'AE', 'SA', 'IN'] };
+
+/** docs/store-local-prices.json: what each country pays in each store. */
+export function validateLocalPrices(local, pricing) {
+  const errors = [];
+  for (const [store, launch] of Object.entries(LAUNCH_STOREFRONTS)) {
+    const prices = local?.[store] ?? {};
+    for (const country of launch) {
+      if (!prices[country]) errors.push(`${store} local prices are missing ${country}`);
+    }
+    for (const [country, row] of Object.entries(prices)) {
+      const [currency, weekly, yearly] = Array.isArray(row) ? row : [];
+      if (!/^[A-Z]{3}$/.test(currency ?? '') || !MONEY.test(weekly ?? '') || !MONEY.test(yearly ?? '')) {
+        errors.push(`${store} local price of ${country} must be [currency, weekly, yearly]`);
+        continue;
+      }
+      const weeks = Number(yearly) / Number(weekly);
+      if (!(weeks >= 8.5 && weeks <= 11)) {
+        errors.push(`${store} yearly price of ${country} is ${weeks.toFixed(1)} weekly ones, expected about ten`);
+      }
+    }
+    const us = prices[launch[0]] ?? [];
+    for (const [plan, amount] of [['weekly', us[1]], ['yearly', us[2]]]) {
+      if (us[0] !== 'USD' || amount !== pricing.products?.[plan]?.referencePrice?.amount) {
+        errors.push(`${store} United States ${plan} price must equal the reference price`);
+      }
+    }
+  }
+  return errors;
+}
