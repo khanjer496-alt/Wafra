@@ -13,6 +13,8 @@ const root = path.resolve(__dirname, '../../..');
 const ids = (tree) => walk(tree).map((node) => node.props?.testID).filter(Boolean);
 const byId = (tree, id) => walk(tree).find((node) => node.props?.testID === id);
 const ALL = ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'];
+/** The phone's own date, so the first hours of a month do not count as the last day of the one before. */
+const localToday = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 
 test('the default Home shows the greeting, spending with daily and weekly filters, and transactions', () => {
   const { tree } = harness({ homeWidgets: 'default' });
@@ -141,7 +143,9 @@ test('the hero speaks the month, the figure, the trend, In and Net in one label'
   assert.equal(card.props.accessibilityRole, 'button');
   assert.equal(card.props.accessibilityState, undefined, 'it opens Spending; nothing expands');
   assert.equal(card.props.accessibilityHint, 'Opens Spending.');
-  assert.match(card.props.accessibilityLabel, /^Spent in September, AED 379\.34\. In AED 0\.00\. Net AED −379\.34$/);
+  // The harness ledger is dated September 2026: in any other year the month says its year.
+  const month = new Date().getFullYear() === 2026 ? 'September' : 'September 2026';
+  assert.equal(card.props.accessibilityLabel, `Spent in ${month}, AED 379.34. In AED 0.00. Net AED −379.34`);
   // Named actions: increment/decrement reach VoiceOver only on an adjustable control, and the card is a button.
   assert.equal(card.props.accessibilityActions.map((action) => action.name).join(), 'previousMonth');
   assert.ok(card.props.accessibilityActions[0].label.startsWith('Show '));
@@ -352,9 +356,7 @@ test('payments waiting in Review are one quiet line on Home: after every other n
   assert.deepEqual(h.events.at(-1), ['route', '/review-alerts']);
   // Quiet: the same calm ground as a limit's line, never the overdue card's warning colours, and no badge.
   const ground = (tree) => Object.assign({}, ...[walk(byId(tree, 'home-needs-you'))[1].props.style].flat(Infinity).filter(Boolean)).backgroundColor;
-  // The phone's own date, so the first hours of a month do not count as the last day of the one before.
-  const now = new Date();
-  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+  const today = localToday();
   const overLimit = { budgets: [{ category: 'shopping', limitFils: 100 }], transactions: [{ id: 'store', title: 'Store', date: today,
     amountFils: 500, category: 'shopping', accountId: 'bank', type: 'expense', source: 'sms' }] };
   const overdue = { cardDues: [{ id: 'due-1' }], upcoming: [{ id: 'card-due', title: 'Sky', kind: 'card', dueId: 'due-1', dateISO: '2026-09-01',
@@ -387,7 +389,7 @@ test('a limit over this month comes after the money needs, and opens the limits'
 });
 
 test('a live limit notice from a previous year opens this month’s limited categories', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const h = harness({ homeWidgets: 'default', period: { mode: 'year', year: Number(today.slice(0, 4)) - 1 },
     transactions: [{ id: 'store', title: 'Store', date: today, amountFils: 500, category: 'shopping',
       accountId: 'bank', type: 'expense', source: 'sms' }],

@@ -47,6 +47,9 @@ async function open(mode, patch, { primaryFails = false, imageFails = false } = 
     return local ? route.continue() : route.abort();
   });
   const page = await context.newPage();
+  // The sample payments end today, so the shops on Home follow the date. On this day two of them are not in the
+  // reviewed catalogue (Arabian Tea House, RTA Nol) and are searched by name; on others, such as 31 December, none is.
+  await page.clock.install({ time: new Date('2026-12-22T08:00:00Z') });
   page.on('pageerror', error => errors.push(String(error)));
   await page.goto(base + '/', { waitUntil: 'networkidle' });
   await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });

@@ -18,7 +18,9 @@ assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(BASE).hostname));
 const OUT = process.env.E2E_ARTIFACT_DIR ?? path.join(tmpdir(), 'wafra-transfers-page-e2e');
 await mkdir(OUT, { recursive: true });
 
-const KEY = 'wafra/state/v1', now = Date.now();
+// Midday on a fixed day, in the page too: these payments go back hours, and in the first hours of a month
+// some of them belong to the month before, which Transactions does not show.
+const KEY = 'wafra/state/v1', now = Date.parse('2026-09-27T08:00:00Z');
 const dubaiDate = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(ts);
 const accounts = [
   { id: 'qa-current', name: 'QA current', kind: 'bank', bankName: 'ADCB', last4: '4111', openingFils: 1000000, color: '#367A61' },
@@ -120,6 +122,7 @@ try {
       localStorage.setItem('wafra/e2e-transfers-page-seeded', '1');
     }, { key: KEY, state: seed(language, theme) });
     const page = await context.newPage(), errors = [];
+    await page.clock.install({ time: now });
     page.setDefaultTimeout(15000);
     page.on('pageerror', error => errors.push(error.message));
     try {

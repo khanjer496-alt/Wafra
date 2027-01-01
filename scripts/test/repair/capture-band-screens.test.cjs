@@ -92,7 +92,8 @@ const receipt = (over = {}) => ({ enabled: true, entitled: true, pending: 2, dro
 test('Capture status: show the pending queue separately from processing and actual ledger counts', async () => {
   const handledAt = Date.now() - 60_000;
   const tx = (over) => ({ id: Math.random().toString(36), type: 'expense', amountFils: 100, category: 'other', accountId: 'a',
-    title: 'Shop', date: new Date().toISOString().slice(0, 10), source: 'sms', ...over });
+    // The phone's own day: in UTC it is still last month in the first hours of a month in the Gulf.
+    title: 'Shop', date: build('format').toISODate(new Date()), source: 'sms', ...over });
   const h = captureHealth({ version: '27.0', applePayCaptureSupported: true, status: receipt({ lastHandledAt: handledAt }), state: {
     reviewTray: { pending: [{ id: 'r', expiresAt: Date.now() + 1e6 }, { id: 'old', expiresAt: 1 }] },
     accounts: [{ id: 'a', bankName: 'First Bank', kind: 'bank' }],

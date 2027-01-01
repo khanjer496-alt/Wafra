@@ -90,7 +90,9 @@ function harness(options = {}) {
     '@/hooks/use-auto-import': { useAutoImport: () => ({ captureState: options.captureState ?? 'waiting-for-alert',
       needsPermission: options.needsPermission ?? false, runAutoImport: async () => { events.push(['scan']); } }) },
     '@/lib/categories': { getCategory: (category) => category, categoryLabel: (category) => category, isFixedCommitment: (category) => category === 'rent' || category === 'business' },
-    '@/lib/format': { formatAmount: amount, clockTime: () => '', monthKey: (d) => String(d instanceof Date ? d.toISOString() : d).slice(0, 7),
+    '@/lib/format': { formatAmount: amount, clockTime: () => '',
+      // The phone's own month, as the app counts it: in UTC the first hours of a month in the Gulf are still the last one.
+      monthKey: (d) => d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : String(d).slice(0, 7),
       monthStartISO: (key) => `${key}-01`, monthEndISO: (key) => { const [y, m] = key.split('-').map(Number); return `${key}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; },
       shortDate: (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(language === 'ar' ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'short' }),
       shortDateWithYear: (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString(language === 'ar' ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'short' }),
