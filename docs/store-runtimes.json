@@ -2,6 +2,12 @@
   "about": "The runtime version inside each build sent to a store, newest first. An installed app takes an update only when both carry the same one. Add a line for every store build: a Play build prints it in its run summary, an iPhone build has it in verification.json. See docs/ota-updates.md.",
   "ios": [
     {
+      "version": "1.0.11",
+      "build": "211",
+      "runtimeVersion": "cdedcfacd904e75e3d45fbaba23f095c7d0d026b",
+      "commit": "60ce1b5a85dbb77662984070f7438eadafbb496f"
+    },
+    {
       "version": "1.0.10",
       "build": "210",
       "runtimeVersion": "84929975c6cd134b321ba7b115d069e14369928a",
@@ -21,6 +27,12 @@
     }
   ],
   "android": [
+    {
+      "version": "1.0.11",
+      "build": "466",
+      "runtimeVersion": "7703c1d94c72c9781b91b9cb67a40c7a2ebf74d6",
+      "commit": "60ce1b5a85dbb77662984070f7438eadafbb496f"
+    },
     {
       "version": "1.0.10",
       "build": "465",
