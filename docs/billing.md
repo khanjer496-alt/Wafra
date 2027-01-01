@@ -82,9 +82,10 @@ KWD price. Changing a store price is a separate, approved store action, not a do
 edit.
 
 The native paywalls show the yearly plan first and preselect it when available.
-Each plan shows the storefront’s formatted price and period. Onboarding repeats the
-selected price and period on Subscribe. The separate free action continues the
-local period that began on first launch. A purchase starts billing when confirmed.
+Each plan shows the storefront’s formatted price and period. Onboarding, the Pro screen
+and the Pro sheet repeat the selected price and period on Subscribe, in the same words
+(`src/lib/pro-plans.ts`). In onboarding the separate free action, pinned under the offer,
+continues the local period that began on first launch. A purchase starts billing when confirmed.
 Keep full prices, renewal terms, legal links and restore accessible in both languages.
 
 The Superwall dashboard’s `pro_upgrade` campaign measures only presentations of

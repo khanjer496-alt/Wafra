@@ -17,9 +17,11 @@
  * focused field is scrolled clear of it.
  *
  * A step whose footer holds no primary action opts out (`pinActions={false}`)
- * and its footer ends the scroll: the paywall, whose purchase action stays
- * after its price, terms and legal links, and a capture step offering only
- * "How it works".
+ * and its footer ends the scroll: a capture step offering only "How it works".
+ * The paywall pins its footer as one row (`pinActions="footer"`): the free way
+ * on and Restore, so they are whole on every phone; at the accessibility sizes
+ * that row ends the scroll. Its purchase action is not in the footer: it stays
+ * in the scroll, after its price, terms and legal links.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -30,6 +32,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
   type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
@@ -66,6 +69,32 @@ export function fitPatternTile(screenWidth: number, max = 52): number {
   const room = Math.max(120, Math.min(screenWidth, 560) - E_GUTTER * 2);
   // 6 tiles and 5 gaps of tile × 6/52.
   return Math.max(16, Math.min(max, Math.floor(room / (6 + 5 * (6 / 52)))));
+}
+
+/**
+ * The height between the safe areas that shows the whole paywall, purchase
+ * button included, at the usual text size. A narrower screen wraps the same
+ * words onto more lines, so it needs a little more.
+ */
+const PAYWALL_ROOM = 750;
+const NARROW_PAYWALL_ROOM = 770;
+
+/** Whether the paywall is drawn tighter: a short screen, or larger text on any screen. */
+export function useTightPaywall(): boolean {
+  const { width, height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Text under the usual size leaves the pattern, rows and buttons as tall as they were: it makes no short screen a tall one.
+  return (height - insets.top - insets.bottom) / Math.max(fontScale || 1, 1) < (width < 375 ? NARROW_PAYWALL_ROOM : PAYWALL_ROOM);
+}
+
+/**
+ * The tile the paywall draws the same pattern with. One row is as the reveal
+ * drew it; two rows take Home's own tile (YourPattern, 24), so a full pattern
+ * is no taller than one row. Where the paywall is tight, both are smaller still.
+ */
+export function paywallPatternTile(screenWidth: number, rows: number, tight = false): number {
+  if (rows > 1) return tight ? 16 : 24;
+  return tight ? 24 : fitPatternTile(screenWidth, 52);
 }
 
 /** A primary button set on a band: the band's text colour as the fill, the band as its label. */
@@ -149,18 +178,19 @@ export function EBody({ children, palette, secondary = true, style, testID }: {
 }
 
 /** A quiet text action on the band (Skip, Not now, Restore): 48pt tall. */
-export function ETextAction({ label, onPress, palette, disabled, testID, accessibilityHint }: {
+export function ETextAction({ label, onPress, palette, disabled, testID, accessibilityHint, style }: {
   label: string;
   onPress: () => void;
   palette: BandPalette;
   disabled?: boolean;
   testID?: string;
   accessibilityHint?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled: !!disabled }} disabled={disabled} testID={testID}
     onPress={() => { tapped(); onPress(); }}
-    style={({ pressed }) => [styles.textAction, { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}>
+    style={({ pressed }) => [styles.textAction, style, { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}>
     <ThemedText type="smallBold" style={[styles.textActionLabel, { color: palette.onBand }]}>{label}</ThemedText>
   </Pressable>;
 }
@@ -190,7 +220,9 @@ function isAction(node: React.ReactNode): boolean {
 /**
  * Which footer items are pinned and which end the scroll. Pinned, every
  * action is, in its own order (primary first, as every step writes it); status
- * text is never pinned. Not pinned, the whole footer ends the scroll as written.
+ * text is never pinned. Not pinned, the whole footer ends the scroll as written;
+ * `'footer'` pins the whole footer as written (the paywall's one row), except at
+ * the accessibility sizes, where it ends the scroll.
  *
  * At the accessibility sizes only the primary action is pinned: at 2–3x text
  * on a 640pt phone the primary and a quiet action together took 260–285pt, so
@@ -198,12 +230,13 @@ function isAction(node: React.ReactNode): boolean {
  * content. A screen reader then meets the content, the quiet action, and the
  * primary last — the trade for keeping two thirds of a small screen for the step.
  */
-export function splitFooter(footer: React.ReactNode, pin = true, largeText = false): {
+export function splitFooter(footer: React.ReactNode, pin: boolean | 'footer' = true, largeText = false): {
   pinned: React.ReactNode[];
   scrolled: React.ReactNode[];
 } {
   const items = footerActions(footer);
-  if (!pin) return { pinned: [], scrolled: items };
+  if (!pin || (pin === 'footer' && largeText)) return { pinned: [], scrolled: items };
+  if (pin === 'footer') return { pinned: items, scrolled: [] };
   const actions = items.filter(isAction);
   const primary = largeText ? actions.slice(0, 1) : actions;
   return { pinned: primary, scrolled: items.filter((item) => !primary.includes(item)) };
@@ -264,7 +297,7 @@ const keyed = (nodes: React.ReactNode[]) => nodes.map((node, index) => <React.Fr
  * the footer's actions. `step` lights a progress dot; null hides the dots.
  */
 export function EStepFrame({ palette, step, onBack, onClose, backDisabled, footer, children, testID, contentStyle,
-  pinActions = true }: {
+  pinActions = true, scrollRef: heldScroll }: {
   palette: BandPalette;
   step: number | null;
   onBack?: () => void;
@@ -276,10 +309,13 @@ export function EStepFrame({ palette, step, onBack, onClose, backDisabled, foote
   contentStyle?: StyleProp<ViewStyle>;
   /**
    * False keeps the footer at the end of the scroll, after the content: a step
-   * with no primary action to pin (the paywall keeps its purchase action with
-   * its price, terms and links; a capture step with only "How it works").
+   * with no primary action to pin (a capture step with only "How it works").
+   * `'footer'` pins the footer as it is written, as one block (the paywall's
+   * free way on and Restore).
    */
-  pinActions?: boolean;
+  pinActions?: boolean | 'footer';
+  /** The body's scroll, for a step that has to bring something it adds into view (the paywall's answer from the store). */
+  scrollRef?: React.RefObject<ScrollView | null>;
 }) {
   const largeText = useLargeTextLayout();
   const insets = useSafeAreaInsets();
@@ -307,7 +343,8 @@ export function EStepFrame({ palette, step, onBack, onClose, backDisabled, foote
   // The body shrinks for the keyboard rather than sliding under it, so iOS no
   // longer brings the focused field into view by itself: once the new layout
   // is in, scroll a field that would sit under the strip back into view.
-  const scrollRef = useRef<ScrollView>(null);
+  const ownScroll = useRef<ScrollView>(null);
+  const scrollRef = heldScroll ?? ownScroll;
   const scrollY = useRef(0);
   useEffect(() => {
     if (keyboardBottom <= 0) return;
@@ -315,7 +352,7 @@ export function EStepFrame({ palette, step, onBack, onClose, backDisabled, foote
     // strip's resting place, so only the lift covers it (not the strip again).
     const timer = setTimeout(() => revealFocusedInput(scrollRef.current, scrollY.current, keyboardBottom), KEYBOARD_FOLLOW_MS);
     return () => clearTimeout(timer);
-  }, [keyboardBottom]);
+  }, [keyboardBottom, scrollRef]);
   // In the gate the content fades with the step change; the header does not.
   const phase = useStepPhase();
   return <SafeAreaView edges={['top', 'bottom']} style={styles.safe} testID={testID}>
@@ -335,7 +372,7 @@ export function EStepFrame({ palette, step, onBack, onClose, backDisabled, foote
           {keyboardBottom > 0 ? <View testID={testID ? `${testID}-keyboard-room` : undefined} style={{ height: keyboardBottom }} /> : null}
         </ScrollView>
         {pinned.length > 0 ? <Animated.View testID={testID ? `${testID}-actions` : undefined}
-          style={[styles.pinned, { backgroundColor: palette.band, borderTopColor: overflows || keyboardBottom > 0 ? palette.bandRule : 'transparent',
+          style={[styles.pinned, pinActions === 'footer' && styles.pinnedRow, { backgroundColor: palette.band, borderTopColor: overflows || keyboardBottom > 0 ? palette.bandRule : 'transparent',
             transform: [{ translateY: lift }] }]}>
           {keyed(pinned)}
         </Animated.View> : null}
@@ -361,6 +398,8 @@ const styles = StyleSheet.create({
   footer: { marginTop: 'auto', paddingTop: 24, gap: 6 },
   /** The pinned actions: under the body, above the bottom safe area. */
   pinned: { paddingHorizontal: E_GUTTER, paddingTop: 12, paddingBottom: 8, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
+  /** A row of quiet text actions carries its own 48pt targets, so it needs no more room around it. */
+  pinnedRow: { paddingTop: 4, paddingBottom: 4 },
   headline: { fontFamily: Fonts.sansSemi, letterSpacing: -1.4 },
   body: { fontSize: 17, lineHeight: 25 },
   textAction: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },

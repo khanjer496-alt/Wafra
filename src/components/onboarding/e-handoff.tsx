@@ -21,7 +21,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { E_GUTTER, fitPatternTile } from '@/components/onboarding/e-frame';
+import { E_GUTTER, fitPatternTile, paywallPatternTile, useTightPaywall } from '@/components/onboarding/e-frame';
 import { WIPE_MS, useEMotion } from '@/components/onboarding/e-motion';
 import { PAYWALL_BACKDROP_TOP, paywallBackdropOpacity } from '@/components/onboarding/e-paywall';
 import { PATTERN_MOSAIC_TOP } from '@/components/onboarding/e-pattern';
@@ -67,9 +67,9 @@ export function handoffMs(flying: boolean): number {
  * web, which resolves start from the device instead, they are physical.
  */
 export function handoffGeometry(tiles: readonly PatternTile[], width: number, insetTop: number, rtl: boolean,
-  from: 'paywall' | 'pattern' = 'paywall', platform: string = Platform.OS) {
-  const tile = fitPatternTile(width, 52);
+  from: 'paywall' | 'pattern' = 'paywall', platform: string = Platform.OS, tight = false) {
   const layout = compactPattern(tiles);
+  const tile = from === 'pattern' ? fitPatternTile(width, 52) : paywallPatternTile(width, layout.rows, tight);
   const size = patternSize(tile, Math.max(2, Math.round((tile * 6) / 52)), layout.columns, layout.rows);
   const home = patternSize(HOME_TILE, HOME_GAP, layout.columns, layout.rows);
   const scale = HOME_TILE / tile;
@@ -110,6 +110,7 @@ export function OverlayHandoff({ tiles, from = 'paywall', onDone, children }: {
   const rtl = useLanguage() === 'ar';
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const tight = useTightPaywall();
   const handing = tiles !== null;
   const flying = handing && flourish;
   const fade = useAnimatedNumber(1);
@@ -136,8 +137,8 @@ export function OverlayHandoff({ tiles, from = 'paywall', onDone, children }: {
     const timer = setTimeout(() => done.current(), moving ? total + 40 : 0);
     return () => { run?.stop(); clearTimeout(timer); };
   }, [handing, flying, moving, fade, flight]);
-  const geometry = useMemo(() => tiles ? handoffGeometry(tiles, width, insets.top, rtl, from) : null,
-    [tiles, width, insets.top, rtl, from]);
+  const geometry = useMemo(() => tiles ? handoffGeometry(tiles, width, insets.top, rtl, from, Platform.OS, tight) : null,
+    [tiles, width, insets.top, rtl, from, tight]);
   const dim = geometry?.startOpacity ?? paywallBackdropOpacity(band.scheme);
   const travel = useMemo(() => geometry ? {
     // From the last screen's strength (the backdrop's dimming, or full) to full in the first part of the flight.

@@ -148,11 +148,6 @@ const en = {
   /** trialDaysLeft rounds up, so the end is "within", never an exact count. */
   trialEnd: (days: number) => days === 1 ? 'Within a day' : `Within ${days} days`,
   trialEndBody: 'Automatic capture pauses. Nothing is charged, your ledger stays, and manual entry and imports stay free.',
-  // The text component can infer RTL from the price. Isolate the full English
-  // sentence and let the unmodified storefront string choose its own direction.
-  subscribe: (price: string, period: string) => `\u2066Subscribe · \u2068${price}\u2069 ${period}\u2069`,
-  planYearly: 'Yearly',
-  planWeekly: 'Weekly',
   keepFree: 'Continue for free',
   continueFree: 'Continue without Pro',
   trialTimelineLabel: 'What happens with free automatic capture',
@@ -265,9 +260,6 @@ const ar: OnboardingECopy = {
   trialEnd: (days: number) => days === 1 ? 'خلال يوم'
     : `خلال ${arabicCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يوماً', hundreds: 'يوم' })}`,
   trialEndBody: 'يتوقف الالتقاط التلقائي مؤقتاً. لا يُخصم أي مبلغ، ويبقى سجلك كما هو، ويبقى الإدخال اليدوي والاستيراد مجانيَّين.',
-  subscribe: (price: string, period: string) => `\u2067اشترك · \u2068${price}\u2069 ${period}\u2069`,
-  planYearly: 'سنوي',
-  planWeekly: 'أسبوعي',
   keepFree: 'المتابعة مجاناً',
   continueFree: 'المتابعة دون Pro',
   trialTimelineLabel: 'ما يحدث مع الالتقاط التلقائي المجاني',

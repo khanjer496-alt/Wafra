@@ -149,7 +149,7 @@ for (const surface of ['sheet', 'screen']) for (const language of ['en', 'ar']) 
     assert.ok(all.includes(selected.h.deps['@/lib/i18n'].tf('proChargeTimingWeek', { price: OFFERS[1].priceString })));
     assert.ok(!all.includes(selected.h.deps['@/lib/i18n'].tf('proChargeTimingYear', { price: OFFERS[1].priceString })));
     const buy = walk(selected.tree).find((n) => n.props?.testID === (surface === 'sheet' ? 'pro-sheet-buy' : 'pro-buy'));
-    assert.ok(buy.props.accessibilityLabel.includes(selected.t('weekly')));
+    assert.ok(buy.props.accessibilityLabel.includes(selected.t('perWeek')), 'how often that price is charged');
     assert.ok(buy.props.accessibilityLabel.includes(OFFERS[1].priceString), 'exact store string including Arabic digits and three decimals');
     buy.props.onPress();
     await new Promise((resolve) => setImmediate(resolve));

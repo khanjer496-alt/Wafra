@@ -148,12 +148,16 @@ test('footers split into actions and status: fragments flatten, empty slots drop
   const a = s.jsx('Pressable', { testID: 'a', onPress() {} });
   const b = s.jsx('Pressable', { testID: 'b', onPress() {} });
   const note = s.jsx('Text', { children: 'note' });
-  const split = (footer, pin) => { const out = splitFooter(footer, pin); return { pinned: [...out.pinned], scrolled: [...out.scrolled] }; };
+  const split = (footer, pin, large) => { const out = splitFooter(footer, pin, large); return { pinned: [...out.pinned], scrolled: [...out.scrolled] }; };
   assert.deepEqual([...footerActions(null)], []);
   assert.deepEqual([...footerActions(s.jsx('Fragment', { children: [null, a, [false, b]] }))], [a, b]);
   assert.deepEqual([...footerActions(a)], [a], 'a single button is its own primary');
   assert.deepEqual(split(s.jsx('Fragment', { children: [a, b, note] }), true), { pinned: [a, b], scrolled: [note] });
   assert.deepEqual(split(s.jsx('Fragment', { children: [a, b, note] }), false), { pinned: [], scrolled: [a, b, note] });
+  // 'footer' keeps a footer that is one block (the paywall's row) together: pinned as written, or ending the scroll at 2–3x text.
+  const row = s.jsx('View', { children: [a, b] });
+  assert.deepEqual(split(row, 'footer'), { pinned: [row], scrolled: [] });
+  assert.deepEqual(split(row, 'footer', true), { pinned: [], scrolled: [row] });
   // A step without a footer draws no strip.
   const { nodes } = frame(s, { footer: null });
   assert.equal(byID(nodes, 'onboarding-watch-actions'), undefined);
@@ -184,7 +188,14 @@ test('a focused field is scrolled clear of the pinned strip when the keyboard op
   assert.doesNotMatch(source, /stripHeight/);
 });
 
-test('pinActions={false} keeps every action at the end of the scroll (the paywall)', () => {
+test('a step can hold the body\'s scroll, and the frame keeps using the same one', () => {
+  const held = { current: null };
+  const scrollOf = (props) => frame(setup(), props).nodes.find((node) => node.type === 'ScrollView').props.ref;
+  assert.equal(scrollOf({ scrollRef: held }), held);
+  assert.ok(scrollOf({}), 'its own where no step asks');
+});
+
+test('pinActions={false} keeps every action at the end of the scroll (a capture step with only "How it works")', () => {
   for (const largeText of [false, true]) {
     const s = setup({ largeText });
     const { nodes } = frame(s, { pinActions: false });
@@ -192,22 +203,51 @@ test('pinActions={false} keeps every action at the end of the scroll (the paywal
     const scroll = nodes.find((node) => node.type === 'ScrollView');
     assert.ok(byID(walk(scroll), 'primary') && byID(walk(scroll), 'secondary'), 'both actions scroll after the content');
   }
-  assert.match(read('src/components/onboarding/e-paywall.tsx'), /<EStepFrame[^>]*testID="onboarding-paywall"[\s\S]{0,120}pinActions=\{false\}/);
 });
 
-test('the paywall\'s actions are not in a pinned strip: they follow its price, terms and legal links', async () => {
+test('the paywall pins its free way on, whole on every phone; at 2–3x text it ends the scroll', async () => {
   const h = await gate({ profile: profile('capture') });
   await h.press('addByHand');
   await h.tap('onboarding-complete-continue');
   await h.tap('onboarding-pattern-continue');
   const paywall = h.byTestID('onboarding-paywall');
   assert.ok(paywall, 'reached the paywall');
-  assert.equal(h.byTestID('onboarding-paywall-actions'), undefined, 'no pinned strip on the paywall');
+  const strip = h.byTestID('onboarding-paywall-actions');
+  assert.ok(byID(walk(strip), 'onboarding-paywall-free'), 'Continue for free never waits below the fold');
+  assert.ok(flat(strip.props.style).paddingTop + flat(strip.props.style).paddingBottom <= 8, 'a slim strip: its row has its own 48pt targets');
   const scroll = walk(paywall).find((node) => node.type === 'ScrollView');
-  assert.ok(byID(walk(scroll), 'onboarding-paywall-free'), 'Start free scrolls with the content');
+  assert.equal(byID(walk(scroll), 'onboarding-paywall-free'), undefined);
+  assert.ok(byID(walk(scroll), 'onboarding-offer'), 'the offer, with its purchase, is in the scroll');
+  const large = await gate({ profile: profile('capture'), largeText: true });
+  await large.press('addByHand');
+  await large.tap('onboarding-complete-continue');
+  await large.tap('onboarding-pattern-continue');
+  assert.equal(large.byTestID('onboarding-paywall-actions'), undefined, 'the offer needs the room at the accessibility sizes');
+  assert.ok(byID(walk(walk(large.byTestID('onboarding-paywall')).find((node) => node.type === 'ScrollView')), 'onboarding-paywall-free'));
   // Every earlier step still pins its primary action.
   const fresh = await gate();
   assert.ok(fresh.byTestID('onboarding-welcome-actions'), 'Welcome pins Get started');
+});
+
+test('the paywall is drawn tighter on a short screen or at larger text, and two rows of pattern never take more room than one', () => {
+  const tight = (height, top, bottom, fontScale = 1, width = 390) => {
+    const s = setup({ insets: { top, bottom, left: 0, right: 0 } });
+    s.deps['react-native'].useWindowDimensions = () => ({ width, height, fontScale });
+    return s.deps['@/components/onboarding/e-frame'].useTightPaywall();
+  };
+  assert.equal(tight(874, 62, 34), false, 'iPhone 17');
+  assert.equal(tight(852, 59, 34), false, 'iPhone 16');
+  assert.equal(tight(844, 47, 34), false, 'iPhone 14');
+  assert.equal(tight(812, 50, 34, 1, 375), true, 'iPhone 13 mini');
+  assert.equal(tight(800, 32, 48, 1, 360), true, 'a 360 × 800 Android phone with three buttons');
+  assert.equal(tight(800, 24, 16, 1, 360), true, 'and with the thin gesture bar: its words wrap onto more lines');
+  assert.equal(tight(800, 24, 16, 1, 375), false, 'the same height on a wider screen has the room');
+  assert.equal(tight(667, 20, 0, 1, 375), true, 'iPhone SE');
+  assert.equal(tight(667, 20, 0, 0.82, 375), true, 'smaller text than usual makes no short screen a tall one');
+  assert.equal(tight(874, 62, 34, 1.12), true, 'larger text on a large phone');
+  const { paywallPatternTile, fitPatternTile } = setup().deps['@/components/onboarding/e-frame'];
+  assert.equal(paywallPatternTile(390, 1), fitPatternTile(390, 52), 'one row as the reveal drew it');
+  assert.deepEqual([paywallPatternTile(390, 2), paywallPatternTile(390, 1, true), paywallPatternTile(390, 2, true)], [24, 24, 16]);
 });
 
 test('the pinned strip rides the keyboard as paint: lifted on the native driver, the safe area counted once', () => {
@@ -889,6 +929,15 @@ test('review 1 · the hand-off places from the start edge on native (any isRTL),
   assert.equal(ar.end.start, 20, 'lands on Home\'s pattern, 20pt in from the start edge');
   // The travel is a transform, never mirrored: physical, opposite in Arabic.
   assert.ok(ar.dx > 0, 'in Arabic the pattern travels right, to the start edge');
+  // The copy starts at the size the paywall drew the pattern: smaller for two rows and where the paywall is tight.
+  const full = s.deps['@/lib/pattern'].buildPattern({ name: 'Sara', goals: ['bills', 'salary', 'subscriptions', 'cash-cards', 'spend-less'],
+    watched: ['dining', 'groceries'], reminders: { bills: true, cards: true, dailySummary: true } });
+  const from = (list, tight, screen = 'paywall') => { const flight = handoffGeometry(list, 390, 47, false, screen, 'ios', tight); return [flight.tile, flight.scale]; };
+  assert.deepEqual(from(tiles, false), [52, 24 / 52]);
+  assert.deepEqual(from(full, false), [24, 1], 'two rows are already at the size of Home');
+  assert.deepEqual(from(tiles, true), [24, 1]);
+  assert.deepEqual(from(full, true), [16, 24 / 16]);
+  assert.deepEqual(from(full, true, 'pattern'), [52, 24 / 52], 'the reveal draws it large on every phone');
   // Web: physical, from the app's language.
   const web = handoffGeometry(tiles, 390, 47, true, 'paywall', 'web');
   assert.equal(web.end.start, undefined);

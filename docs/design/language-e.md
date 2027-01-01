@@ -364,8 +364,18 @@ reminders (`reminderPins`, from `src/lib/reminders.ts`); the pattern reveal
 assembles group by group and tilts up from flat. Step changes keep the step
 just left on screen until the next one has arrived (`StepLayer`), so no frame
 is an empty band. Every step's primary action is pinned above the bottom safe
-area while its content scrolls (`EStepFrame`), except the paywall, whose
-purchase action stays with its price, terms and legal links (`pinActions={false}`).
+area while its content scrolls (`EStepFrame`). A capture step offering only
+"How it works" pins nothing (`pinActions={false}`). The paywall pins one row,
+the free way on and Restore (`pinActions="footer"`), so both are whole on every
+phone; at the accessibility text sizes that row ends the scroll. Its purchase
+action stays in the scroll, with its price, terms and legal links. At the usual
+text size the whole offer fits without scrolling on an iPhone mini, on a
+360 × 800 Android phone and on anything larger: with less than 750pt between
+the safe areas (770 on a screen narrower than 375pt), or at larger text, the
+pattern, headline and plan rows are drawn smaller (`useTightPaywall`), and a
+two-row pattern is never taller than one row (`paywallPatternTile`). What the
+store answers (Restore, a cancelled or failed purchase) lands in the offer and
+is scrolled into view.
 
 Rules: `filledCoins(share, total)` (`src/lib/coin-math.ts`) never draws a
 little money as none or nearly all as all. Empty places use

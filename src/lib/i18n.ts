@@ -1362,14 +1362,16 @@ const S = {
   },
   proContinue: { en: 'Continue to Wafra', ar: 'متابعة إلى وفرة' },
   getPro: { en: 'Get Wafra Pro', ar: 'اشترك في وفرة برو' },
-  startPlanWithPrice: {
-    en: 'Start {plan} — {price}',
-    ar: 'ابدأ الاشتراك {plan} — {price}',
+  // The text component can infer RTL from the price. Isolate the full
+  // sentence and let the unmodified storefront string choose its own direction.
+  subscribeWithPrice: {
+    en: '\u2066Subscribe · \u2068{price}\u2069 {period}\u2069',
+    ar: '\u2067اشترك · \u2068{price}\u2069 {period}\u2069',
   },
   purchaseInProgress: { en: 'Opening the store…', ar: 'جارٍ فتح المتجر…' },
   restorePurchase: { en: 'Restore purchase', ar: 'استعادة الشراء' },
-  yearly: { en: 'YEARLY', ar: 'سنوي' },
-  weekly: { en: 'WEEKLY', ar: 'أسبوعي' },
+  yearly: { en: 'Yearly', ar: 'سنوي' },
+  weekly: { en: 'Weekly', ar: 'أسبوعي' },
   perWeek: { en: 'per week', ar: 'أسبوعياً' },
   transferLabel: { en: 'Transfer', ar: 'تحويل' },
   // ── strings screens used to write in English inline ──

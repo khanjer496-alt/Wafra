@@ -12,13 +12,18 @@
  * the storefront's own price strings, the same purchase call, legal-link and
  * outcome handling as the Pro screen. A plan the store did not return is
  * shown as unavailable, never at a guessed price. The free option
- * is always there and never needs the store.
+ * is always there and never needs the store: it is pinned with Restore under
+ * the scroll, so it is whole on every phone, while the purchase button stays
+ * after its price, terms and legal links. On a short screen, or at larger
+ * text, everything above that button is drawn tighter (useTightPaywall).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Easing, Linking, Platform, StyleSheet, useWindowDimensions, View, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { E_GUTTER, EBody, EHeadline, EStepFrame, ETextAction, fitPatternTile } from '@/components/onboarding/e-frame';
+import {
+  E_GUTTER, EBody, EHeadline, EStepFrame, ETextAction, fitPatternTile, paywallPatternTile, useTightPaywall,
+} from '@/components/onboarding/e-frame';
 import { STEP_ARRIVE_DELAY_MS, useStepPhase } from '@/components/onboarding/e-motion';
 import { PATTERN_MOSAIC_TOP } from '@/components/onboarding/e-pattern';
 import { useWafraBilling, type ProPlanOffer, type ProPurchaseOutcome } from '@/components/superwall-billing-context';
@@ -40,7 +45,7 @@ import { freeCaptureCopy } from '@/lib/free-capture-copy';
 import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { compactPattern, patternSize, type PatternTile } from '@/lib/pattern';
 import { configuredPublicUrl } from '@/lib/public-links';
-import { PLAN_ORDER, planChargeTimingKey, planPeriod } from '@/lib/pro-plans';
+import { PLAN_ORDER, planChargeTimingKey, planLabel, planPeriod, subscribeLabel } from '@/lib/pro-plans';
 import { useCheckoutUsage, usePlayPriceRefresh } from '@/hooks/use-checkout-usage';
 import { billingStore, proUsableOnThisDevice, type ProPlan } from '@/lib/purchases';
 
@@ -157,20 +162,20 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
   return { checkoutReady, offers, state, plan, setPlan, selected, busy, notice, setNotice, purchase, restore, load };
 }
 
-function PlanCard({ offer, plan, selected, onPress, palette }: {
+function PlanCard({ offer, plan, selected, onPress, palette, tight }: {
   offer: ProPlanOffer | null;
   plan: ProPlan;
   selected: boolean;
   onPress: () => void;
   palette: BandPalette;
+  tight: boolean;
 }) {
-  const words = onboardingECopy(useLanguage());
-  const label = plan === 'yearly' ? words.planYearly : words.planWeekly;
+  const label = planLabel(plan);
   const period = planPeriod(plan);
   const largeText = useLargeTextLayout();
   if (!offer) {
     return <View accessible accessibilityLabel={`${label}. ${t('priceUnavailable')}`}
-      style={[styles.plan, styles.planWrap, { borderColor: palette.rule }]} testID={`onboarding-plan-${plan}-unavailable`}>
+      style={[styles.plan, tight && styles.planTight, styles.planWrap, { borderColor: palette.rule }]} testID={`onboarding-plan-${plan}-unavailable`}>
       <ThemedText type="smallBold" style={{ color: palette.text }}>{label}</ThemedText>
       <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t('priceUnavailable')}</ThemedText>
     </View>;
@@ -178,7 +183,7 @@ function PlanCard({ offer, plan, selected, onPress, palette }: {
   return <Pressable accessibilityRole="radio" accessibilityState={{ selected, checked: selected }}
     accessibilityLabel={`${label} · ${offer.priceString} ${period}`} testID={`onboarding-plan-${plan}`}
     onPress={onPress}
-    style={({ pressed }) => [styles.plan, largeText && styles.planStack, {
+    style={({ pressed }) => [styles.plan, tight && styles.planTight, largeText && styles.planStack, {
       borderColor: selected ? palette.statusOk : palette.rule,
       borderWidth: selected ? 2 : 1.5,
       backgroundColor: selected ? palette.statusOkSoft : palette.card,
@@ -188,7 +193,8 @@ function PlanCard({ offer, plan, selected, onPress, palette }: {
       backgroundColor: selected ? palette.accent : 'transparent' }]}>
       {selected ? <Icon name="check" size={15} color={palette.onAccent} strokeWidth={2.6} /> : null}
     </View>
-    <ThemedText type="smallBold" style={[styles.planName, { color: palette.text }]}>{label}</ThemedText>
+    <ThemedText type="smallBold" style={{ color: palette.text }}>{label}</ThemedText>
+    {/* The rest of the row: sized to its own words it came out a hair too narrow, and a short price broke onto two lines. */}
     <View style={[styles.price, largeText && styles.priceStack]}>
       <ThemedText type="smallBold" tabular style={[styles.priceAmount, { color: palette.text }]}>{offer.priceString}</ThemedText>
       <ThemedText type="meta" style={{ color: palette.textSecondary }}>{period}</ThemedText>
@@ -314,10 +320,13 @@ export function KeepsGoing({ tile, paused }: { tile: PatternTile | null; paused:
  * it starts where the reveal's mosaic stood (PATTERN_MOSAIC_TOP), at full
  * strength, and once the reveal's words have gone it rises the difference and
  * dims into its place behind the paywall's words. Read once, when the paywall
- * appears. Otherwise (Reduce Motion, a screen reader, or from anywhere else)
- * it is simply dimmed in its place and fades with the step.
+ * appears. Where the paywall draws the pattern smaller than the reveal did
+ * (`revealScale` over 1), it also shrinks to its own size from the reveal's,
+ * held at the corner the words start from. Otherwise (Reduce Motion, a screen
+ * reader, or from anywhere else) it is simply dimmed in its place and fades
+ * with the step.
  */
-function useBackdropSettle(fromPattern: boolean, dim: number) {
+function useBackdropSettle(fromPattern: boolean, dim: number, revealScale: number, rtl: boolean) {
   const { ready, reducedMotion } = useMotionPreference();
   const [settling] = useState(() => fromPattern && ready && !reducedMotion);
   const settle = useAnimatedNumber(settling ? 0 : 1);
@@ -332,8 +341,14 @@ function useBackdropSettle(fromPattern: boolean, dim: number) {
     settling,
     place: { transform: [{ translateY: settle.interpolate({ inputRange: [0, 1],
       outputRange: [PATTERN_MOSAIC_TOP - PAYWALL_BACKDROP_TOP, 0] }) }] },
-    dimming: { opacity: settling ? settle.interpolate({ inputRange: [0, 1], outputRange: [1, dim], extrapolate: 'clamp' }) : dim },
-  }), [dim, settle, settling]);
+    dimming: {
+      opacity: settling ? settle.interpolate({ inputRange: [0, 1], outputRange: [1, dim], extrapolate: 'clamp' }) : dim,
+      ...(settling && revealScale !== 1 ? {
+        transformOrigin: rtl ? 'right top' : 'left top',
+        transform: [{ scale: settle.interpolate({ inputRange: [0, 1], outputRange: [revealScale, 1] }) }],
+      } : null),
+    },
+  }), [dim, revealScale, rtl, settle, settling]);
 }
 
 export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, trialStartTs = 0, captureOn, onFinish, onBack, onClose, preview, finishing,
@@ -366,9 +381,11 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
   const language = useLanguage();
   const words = onboardingECopy(language);
   const band = useBand('home');
-  const tile = fitPatternTile(useWindowDimensions().width, 52);
+  const { width } = useWindowDimensions();
+  const tight = useTightPaywall();
   // Packed as Home's header draws it, so the backdrop is the picture they will land on.
   const backdrop = compactPattern(tiles);
+  const tile = paywallPatternTile(width, backdrop.rows, tight);
   const backdropSize = patternSize(tile, Math.max(2, Math.round((tile * 6) / 52)), backdrop.columns, backdrop.rows);
   const watchTile = tiles.find((item) => item.group === 'watch') ?? null;
   const insets = useSafeAreaInsets();
@@ -377,7 +394,15 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
   const checkout = useOnboardingCheckout(!preview, onFinish);
   // After the checkout's own state (its hooks keep their order).
   const dim = paywallBackdropOpacity(band.scheme);
-  const backdrop_ = useBackdropSettle(arrivedFrom === 'pattern', dim);
+  // Restore is tapped on the row pinned under the scroll, and its answer lands up in the offer; the note after a
+  // cancelled purchase lands under the button. Either can be below the visible part, so the offer is scrolled to
+  // its end, where the answer, the legal links and the purchase button are all in view. At the accessibility
+  // sizes that row is in the scroll too, below the answer, and nothing moves.
+  const scroll = useRef<ScrollView>(null);
+  const { reducedMotion } = useMotionPreference();
+  const largeText = useLargeTextLayout();
+  const showAnswer = () => { if (!largeText) scroll.current?.scrollToEnd({ animated: !reducedMotion }); };
+  const backdrop_ = useBackdropSettle(arrivedFrom === 'pattern', dim, fitPatternTile(width, 52) / tile, language === 'ar');
   const now = Date.now();
   const freePeriod = freeCaptureCopy(trialStartTs, language, now);
   const timeline = trialTimeline(freePeriod.endAtMs !== null && freePeriod.endAtMs <= now ? 0 : trialDays);
@@ -436,14 +461,22 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
       </View>
     </Animated.View>
     <EStepFrame palette={band} step={null} onBack={onBack} onClose={onClose} backDisabled={busy} testID="onboarding-paywall"
-      contentStyle={{ paddingTop: backdropSize.height + 18, gap: 10 }} pinActions={false}>
-      <EHeadline palette={band} size={34}>{words.paywallTitle}</EHeadline>
-      <EBody palette={band} style={styles.summary}>{words.paywallBody(watchedCategory, remindersOn)}</EBody>
+      contentStyle={{ paddingTop: backdropSize.height + (tight ? 12 : 18), gap: tight ? 6 : 8 }} pinActions="footer" scrollRef={scroll}
+      footer={<View style={proShown ? styles.freeRow : styles.freeColumn}>
+        {proShown ? <ETextAction palette={band} label={freeLabel} onPress={onFinish} disabled={busy} style={styles.freeAction}
+          testID="onboarding-paywall-free" />
+          : <EButton palette={band} color={{ fill: band.accent, text: band.onAccent }} label={freeLabel}
+            onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />}
+        {Platform.OS !== 'web' && !preview ? <ETextAction palette={band} label={t('restorePurchase')}
+          onPress={() => void checkout.restore()} disabled={busy} style={styles.freeAction} testID="onboarding-paywall-restore" /> : null}
+      </View>}>
+      <EHeadline palette={band} size={tight ? 30 : 34}>{words.paywallTitle}</EHeadline>
+      <EBody palette={band} style={[styles.summary, tight && styles.summaryTight]}>{words.paywallBody(watchedCategory, remindersOn)}</EBody>
       {timeline.length > 0 ? <View style={[styles.timeline, { backgroundColor: band.tile }]} accessible
         accessibilityLabel={`${words.trialTimelineLabel}. ${words.trialToday}: ${captureStatus} ${freeStatus} ${words.afterFree}`}
         testID="onboarding-trial-timeline">
-        <ThemedText type="smallBold" style={{ color: band.accentOnBand }}>{freeStatus}</ThemedText>
-        <ThemedText type="meta" style={{ color: band.onBand }}>{`${captureStatus} ${words.afterFree}`}</ThemedText>
+        <ThemedText type="smallBold" style={[styles.fine, { color: band.accentOnBand }]}>{freeStatus}</ThemedText>
+        <ThemedText type="meta" style={[styles.fine, { color: band.onBand }]}>{`${captureStatus} ${words.afterFree}`}</ThemedText>
       </View> : <ThemedText type="small" style={{ color: band.onBand }}>{`${freePeriod.status} ${freePeriod.after}`}</ThemedText>}
       <View style={[styles.offer, { backgroundColor: band.sheet }]} testID="onboarding-offer">
         <View style={styles.offerHeader}>
@@ -461,11 +494,11 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
         </View>
           : checkout.state === 'ready' ? <>
             <View style={styles.plans} accessibilityRole="radiogroup" testID="onboarding-plans">
-              {PLAN_ORDER.map((plan) => <PlanCard key={plan} plan={plan} palette={band}
+              {PLAN_ORDER.map((plan) => <PlanCard key={plan} plan={plan} palette={band} tight={tight}
                 offer={checkout.offers.find((offer) => offer.plan === plan) ?? null}
                 selected={checkout.plan === plan} onPress={() => checkout.setPlan(plan)} />)}
             </View>
-            {checkout.selected ? <ThemedText type="meta" style={{ color: band.textSecondary }}>
+            {checkout.selected ? <ThemedText type="meta" style={[styles.terms, { color: band.textSecondary }]}>
               {tf(planChargeTimingKey(checkout.plan), { price: checkout.selected.priceString })}
               {' '}
               {store === 'appStore' ? t('subscriptionRenewalTermsIos') : store === 'play' ? t('subscriptionRenewalTermsAndroid') : t('proStoreConfirmsPrice')}
@@ -480,7 +513,7 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
             onPress={() => void checkout.load()} disabled={busy || preview} testID="onboarding-plans-retry" />
           : null}
         {checkout.notice && checkout.notice.tone !== 'neutral' ? <View accessibilityRole="alert" accessibilityLiveRegion="polite"
-          style={[styles.notice, { backgroundColor: band.card }]} testID="onboarding-paywall-notice">
+          onLayout={showAnswer} style={[styles.notice, { backgroundColor: band.card }]} testID="onboarding-paywall-notice">
           <ThemedText type="smallBold" style={{ color: band.text }}>{checkout.notice.title}</ThemedText>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>{checkout.notice.body}</ThemedText>
         </View> : null}
@@ -497,19 +530,12 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
         {proShown ? <EButton palette={band}
           color={{ fill: band.accent, text: band.onAccent }}
           label={checkout.busy === 'purchase' ? t('purchaseInProgress') : checkout.selected
-            ? words.subscribe(checkout.selected.priceString, planPeriod(checkout.selected.plan)) : t('priceLoading')}
+            ? subscribeLabel(checkout.selected.plan, checkout.selected.priceString) : t('priceLoading')}
           onPress={() => void checkout.purchase()} disabled={busy || preview || !checkout.selected} busy={checkout.busy === 'purchase'}
           testID="onboarding-paywall-pro" /> : null}
         {proShown && checkout.notice?.tone === 'neutral' ? <ThemedText type="meta" testID="onboarding-paywall-purchase-note"
-          accessibilityLiveRegion="polite" style={[styles.purchaseNote, { color: band.textSecondary }]}>
+          accessibilityLiveRegion="polite" onLayout={showAnswer} style={[styles.purchaseNote, { color: band.textSecondary }]}>
           {checkout.notice.body}</ThemedText> : null}
-        <View style={proShown ? styles.secondaryActions : undefined}>
-          {proShown ? <ETextAction palette={sheetActions} label={freeLabel} onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />
-            : <EButton palette={band} color={{ fill: band.accent, text: band.onAccent }} label={freeLabel}
-              onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />}
-          {Platform.OS !== 'web' && !preview ? <ETextAction palette={sheetActions} label={t('restorePurchase')}
-            onPress={() => void checkout.restore()} disabled={busy} testID="onboarding-paywall-restore" /> : null}
-        </View>
       </View>
     </EStepFrame>
   </View>;
@@ -535,28 +561,36 @@ const styles = StyleSheet.create({
   alertLine: { height: 3, borderRadius: 2 },
   route: { flexDirection: 'row', gap: 3, alignItems: 'center' },
   dot: { height: 3, width: 3, borderRadius: 2 },
-  offer: { marginHorizontal: -12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
+  offer: { marginHorizontal: -12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14,
     borderRadius: BandLayout.sheetRadius, gap: 6, marginTop: 4 },
-  offerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
+  offerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 2 },
   offerName: { flexShrink: 1 },
   shapes: { flexDirection: 'row', gap: 3 },
   circle: { height: 18, width: 18, borderRadius: 9 },
   quarter: { height: 18, width: 18, borderTopStartRadius: 18 },
   half: { height: 18, width: 18, borderTopEndRadius: 9, borderBottomEndRadius: 9 },
-  secondaryActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-evenly' },
+  freeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-evenly' },
+  // The longest pair ("Continue without Pro", "Restore purchase") still shares one row on a 360pt phone.
+  freeAction: { paddingHorizontal: 8 },
+  freeColumn: { paddingTop: 8 },
   summary: { fontSize: 16, lineHeight: 22 },
-  timeline: { borderRadius: 16, padding: 12, gap: 4 },
+  summaryTight: { fontSize: 15, lineHeight: 20 },
+  // As wide as the offer below it, its words on the same edge as the headline's.
+  timeline: { marginHorizontal: -12, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, gap: 2 },
+  fine: { fontSize: 13, lineHeight: 18 },
+  // Half a point under `meta`: on a 390pt phone the terms keep to four lines, without a last word on a fifth.
+  terms: { fontSize: 12.5, lineHeight: 17 },
   // Reserve room for both plans and the renewal notice while Superwall fetches prices.
-  loading: { minHeight: 194, justifyContent: 'center', alignItems: 'center' },
-  plans: { flexDirection: 'column', gap: 8 },
-  plan: { width: '100%', minHeight: 52, flexDirection: 'row', alignItems: 'center',
+  loading: { minHeight: 180, justifyContent: 'center', alignItems: 'center' },
+  plans: { flexDirection: 'column', gap: 6 },
+  plan: { width: '100%', minHeight: 48, flexDirection: 'row', alignItems: 'center',
     borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7, gap: 10, borderWidth: 1.5 },
+  planTight: { minHeight: 44 },
   planWrap: { flexWrap: 'wrap', justifyContent: 'space-between' },
   planStack: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
-  planName: { flexGrow: 1 },
-  price: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, flexShrink: 1, maxWidth: '100%',
+  price: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, maxWidth: '100%',
     alignItems: 'baseline', justifyContent: 'flex-end' },
-  priceStack: { flexDirection: 'column', alignItems: 'flex-start' },
+  priceStack: { flexGrow: 0, flexDirection: 'column', alignItems: 'flex-start' },
   priceAmount: { fontSize: 17, lineHeight: 22 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   purchaseNote: { textAlign: 'center' },

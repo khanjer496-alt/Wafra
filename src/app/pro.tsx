@@ -16,8 +16,8 @@ import { Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useProCheckout } from '@/hooks/use-pro-checkout';
-import { planLabel } from '@/lib/pro-plans';
-import { t, tf } from '@/lib/i18n';
+import { subscribeLabel } from '@/lib/pro-plans';
+import { t } from '@/lib/i18n';
 import { autoCaptureMethod } from '@/lib/purchases';
 import { proCopy } from '@/lib/pro-copy';
 import { freeCaptureCopy } from '@/lib/free-capture-copy';
@@ -205,10 +205,7 @@ export default function ProScreen() {
               label={billingAction === 'purchase'
                 ? t('purchaseInProgress')
                 : selectedOffer
-                  ? tf('startPlanWithPrice', {
-                      plan: planLabel(selectedPlan),
-                      price: selectedOffer.priceString,
-                    })
+                  ? subscribeLabel(selectedPlan, selectedOffer.priceString)
                   : ctaMode === 'loading'
                     ? t('priceLoading')
                     : ctaMode === 'retry' ? t('retryPrices') : t('getPro')}

@@ -14,7 +14,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
 function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform = 'ios', states, appState = 'active',
-  largeText = false, width = 390, checkoutReady = true, purchaseOutcome = 'cancelled', proUsable = true } = {}) {
+  largeText = false, width = 390, tight = false, checkoutReady = true, purchaseOutcome = 'cancelled', proUsable = true } = {}) {
   const h = createHarness({ platform, theme, language, states, largeText, width });
   const effects = [];
   const started = [];
@@ -47,9 +47,12 @@ function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform =
   };
   h.deps['react-native-safe-area-context'] = { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) };
   // The step frame is Agent-shared chrome with its own suite: a named boundary here.
+  const fitPatternTile = (width, max = 52) => Math.max(16, Math.min(max, Math.floor((Math.max(120, Math.min(width, 560) - 48)) / (6 + 5 * (6 / 52)))));
   h.deps['@/components/onboarding/e-frame'] = {
-    E_GUTTER: 24, E_TOP_ROW_HEIGHT: 52, E_BODY_TOP: 12,
-    fitPatternTile: (width, max = 52) => Math.max(16, Math.min(max, Math.floor((Math.max(120, Math.min(width, 560) - 48)) / (6 + 5 * (6 / 52))))),
+    E_GUTTER: 24, E_TOP_ROW_HEIGHT: 52, E_BODY_TOP: 12, fitPatternTile,
+    // What counts as tight, and these sizes, are the frame's own (onboarding-flow.test.cjs).
+    useTightPaywall: () => tight,
+    paywallPatternTile: (width, rows, small = false) => rows > 1 ? (small ? 16 : 24) : small ? 24 : fitPatternTile(width),
     EStepFrame: (p) => h.jsx('EStepFrame', p), EHeadline: (p) => h.jsx('EHeadline', p), EBody: (p) => h.jsx('EBody', p),
     ETextAction: (p) => h.jsx('ETextAction', p),
   };
@@ -286,11 +289,15 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
       assert.equal(style.flexDirection, largeText ? 'column' : 'row', 'prices stack for accessibility text');
       if (!largeText) assert.ok(style.minHeight <= 64, 'compact plan row leaves room for checkout');
       assert.ok(!walk(radio).some((node) => node.props?.numberOfLines || node.props?.adjustsFontSizeToFit), 'prices can grow and wrap');
+      // Sized to its own words, the price came out a hair too narrow on an iPhone and "₹99.00 per week" broke onto two lines.
+      const price = walk(radio).filter((node) => node.type === 'View').at(-1);
+      assert.ok(PRO_OFFERS.some((offer) => text(price).includes(offer.priceString)));
+      if (!largeText) assert.equal(flat(price.props.style).flexGrow, 1, 'the price takes the rest of the row');
     }
     const weekly = byID(radios, 'onboarding-plan-weekly');
     assert.equal(weekly.props.accessibilityState.checked, true);
     assert.equal(weekly.props.accessibilityState.selected, true);
-    assert.equal(weekly.props.accessibilityLabel, `${s.words.planWeekly} · ${PRO_OFFERS[1].priceString} ${s.deps['@/lib/i18n'].t('perWeek')}`);
+    assert.equal(weekly.props.accessibilityLabel, `${s.deps['@/lib/i18n'].t('weekly')} · ${PRO_OFFERS[1].priceString} ${s.deps['@/lib/i18n'].t('perWeek')}`);
     weekly.props.onPress();
     assert.ok(s.events.some((event) => event[0] === 'state' && event[1] === 2 && event[2] === 'weekly'));
     for (const offer of PRO_OFFERS) assert.ok(text(tree).includes(offer.priceString), 'price strings are unchanged');
@@ -314,7 +321,7 @@ for (const language of ['en', 'ar']) for (const plan of ['weekly', 'yearly']) {
     const button = byID(nodes, 'onboarding-paywall-pro');
     const period = s.deps['@/lib/i18n'].t(plan === 'weekly' ? 'perWeek' : 'perYear');
     const price = PRO_OFFERS.find(offer => offer.plan === plan).priceString;
-    assert.equal(button.props.accessibilityLabel, s.words.subscribe(price, period));
+    assert.equal(button.props.accessibilityLabel, s.deps['@/lib/pro-plans'].subscribeLabel(plan, price));
     assert.ok(text(button).includes(price) && text(button).includes(period));
     assert.equal(byID(nodes, 'onboarding-paywall-free').props.label, s.words.keepFree);
     assert.ok(text(button).includes(`\u2068${price}\u2069`), 'localized price stays in its own direction');
@@ -410,7 +417,7 @@ test('onboarding shows a missing weekly plan as unavailable without selecting or
     const unavailable = byID(nodes, 'onboarding-plan-weekly-unavailable');
     assert.ok(unavailable);
     assert.equal(byID(nodes, 'onboarding-plans-retry').props.disabled, false);
-    assert.equal(unavailable.props.accessibilityLabel, `${s.words.planWeekly}. ${s.deps['@/lib/i18n'].t('priceUnavailable')}`);
+    assert.equal(unavailable.props.accessibilityLabel, `${s.deps['@/lib/i18n'].t('weekly')}. ${s.deps['@/lib/i18n'].t('priceUnavailable')}`);
     assert.equal(unavailable.props.onPress, undefined);
     assert.equal(byID(nodes, 'onboarding-plan-weekly'), undefined);
   }
@@ -513,7 +520,7 @@ test('the free way on is the one button when there is no Pro button; prices and 
   assert.equal(free.props.accessibilityRole, 'button');
   assert.equal(free.props.accessibilityLabel, 'Continue for free');
   assert.ok(byID(nodes, 'onboarding-plans-unavailable'));
-  // With the Pro button, the free way on stays a text action under it.
+  // With the Pro button, the free way on is a text action.
   const shown = renderPaywall(setup());
   assert.ok(byID(shown.nodes, 'onboarding-paywall-pro'));
   assert.equal(byID(shown.nodes, 'onboarding-paywall-free').type, 'ETextAction');
@@ -522,6 +529,100 @@ test('the free way on is the one button when there is no Pro button; prices and 
   assert.equal(links.length, 2);
   const source = read('src/components/onboarding/e-paywall.tsx');
   assert.doesNotMatch(source, /(?:US\$|\$|€|£|AED|SAR)\s?\d/, 'no written price');
+});
+
+test('the free way on and Restore are pinned in one row; the purchase stays in the scroll, after its price, terms and links', () => {
+  for (const platform of ['ios', 'android', 'web']) for (const preview of [false, true]) {
+    const s = setup({ platform, states: { 0: PRO_OFFERS, 1: 'ready', 2: 'yearly' } });
+    const { nodes } = renderPaywall(s, answers.sam, { preview });
+    const frame = byID(nodes, 'onboarding-paywall');
+    assert.equal(frame.props.pinActions, 'footer', 'whole on every phone, whatever is above it');
+    const row = walk(frame.props.footer);
+    assert.equal(flat(frame.props.footer.props.style).flexDirection, 'row');
+    assert.equal(flat(frame.props.footer.props.style).flexWrap, 'wrap', 'two lines where the words need them');
+    assert.deepEqual(row.filter((node) => node.type === 'ETextAction').map((node) => node.props.testID),
+      platform === 'web' || preview ? ['onboarding-paywall-free'] : ['onboarding-paywall-free', 'onboarding-paywall-restore']);
+    const column = walk(frame.props.children);
+    const at = (found) => { const index = column.findIndex(found); assert.ok(index >= 0); return index; };
+    const order = [at((node) => node.props?.testID === 'onboarding-plans'),
+      at((node) => node.type === 'Text' && text(node).includes(s.deps['@/lib/i18n'].tf('proChargeTimingYear', { price: PRO_OFFERS[0].priceString }))),
+      at((node) => node.props?.accessibilityRole === 'link'), at((node) => node.props?.testID === 'onboarding-paywall-pro')];
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'price, terms, legal links, then the purchase');
+    assert.equal(byID(row, 'onboarding-paywall-pro'), undefined, 'never beside the free way on, before its terms');
+  }
+  // Without a Pro button the same place holds the free way on as the one button, Restore under it.
+  const { nodes } = renderPaywall(setup({ states: { 1: 'unavailable' } }));
+  const frame = byID(nodes, 'onboarding-paywall');
+  assert.notEqual(flat(frame.props.footer.props.style).flexDirection, 'row');
+  assert.deepEqual(walk(frame.props.footer).filter((node) => /^onboarding-paywall-(free|restore)$/.test(node.props?.testID)).map((node) => node.props.testID),
+    ['onboarding-paywall-free', 'onboarding-paywall-restore']);
+});
+
+test('an answer from the store is scrolled into view: Restore is tapped under the scroll, its answer lands up in the offer', () => {
+  const answers_ = [
+    ['onboarding-paywall-notice', { title: 'No active subscription', body: 'Check the account.' }],
+    ['onboarding-paywall-purchase-note', { title: '', body: 'Purchase not completed.', tone: 'neutral' }],
+  ];
+  for (const [id, notice] of answers_) for (const [options, expected] of [
+    [{ motion: 'full' }, [{ animated: true }]],
+    [{ motion: 'reduced' }, [{ animated: false }]],
+    // The row is in the scroll itself at the accessibility sizes, under the answer: the end would be past it.
+    [{ motion: 'full', largeText: true }, []],
+  ]) {
+    const s = setup({ ...options, states: { 0: PRO_OFFERS, 1: 'ready', 2: 'yearly', 4: notice } });
+    const { nodes } = renderPaywall(s);
+    const frame = byID(nodes, 'onboarding-paywall');
+    const moves = [];
+    frame.props.scrollRef.current = { scrollToEnd: (how) => moves.push(plain(how)) };
+    const drawn = byID(walk(frame.props.children), id);
+    assert.ok(text(drawn).includes(notice.body), id);
+    assert.deepEqual(moves, [], 'nothing moves before it is laid out');
+    drawn.props.onLayout({});
+    assert.deepEqual(moves, expected, `${id} ${JSON.stringify(options)}`);
+  }
+});
+
+test('a full pattern takes no more height than one row, and where the paywall is tight everything above the purchase is smaller', () => {
+  const drawn = (input, tight) => {
+    const s = setup({ tight, states: { 0: PRO_OFFERS, 1: 'ready', 2: 'yearly' } });
+    const { nodes, tiles } = renderPaywall(s, input);
+    const frame = byID(nodes, 'onboarding-paywall');
+    const { rows } = s.pattern.compactPattern(tiles);
+    const size = s.deps['@/components/onboarding/e-frame'].paywallPatternTile(390, rows, tight);
+    const height = rows * size + (rows - 1) * Math.max(2, Math.round((size * 6) / 52));
+    const top = flat(frame.props.contentStyle).paddingTop;
+    assert.equal(top, height + (tight ? 12 : 18), 'the words start just under the pattern');
+    const mosaic = walk(byID(nodes, 'onboarding-paywall-backdrop')).find((node) => node.props?.accessibilityRole === 'image');
+    assert.ok(walk(mosaic).some((node) => flat(node.props?.style).width === size), 'drawn at that size');
+    const column = frame.props.children.flat(Infinity).filter(Boolean);
+    return { rows, top, gap: flat(frame.props.contentStyle).gap, headline: column[0].props.size, summary: flat(column[1].props.style).lineHeight,
+      plan: flat(byID(nodes, 'onboarding-plan-weekly').props.style({ pressed: false })).minHeight };
+  };
+  const one = drawn(answers.sam, false);
+  const two = drawn(answers.full, false);
+  assert.deepEqual([one.rows, two.rows], [1, 2]);
+  assert.ok(two.top <= one.top, 'every question answered costs the purchase no room');
+  for (const input of [answers.sam, answers.full]) {
+    const usual = drawn(input, false);
+    const tight = drawn(input, true);
+    for (const key of ['top', 'gap', 'headline', 'summary', 'plan']) assert.ok(tight[key] < usual[key], key);
+    assert.ok(tight.plan >= 44, 'still a full touch target');
+  }
+});
+
+test('the three places that sell Pro name the plans and the purchase in the same words', () => {
+  for (const [language, yearly, weekly, action] of [
+    ['en', 'Yearly', 'Weekly', '\u2066Subscribe · \u2068￥12,345\u2069 per year\u2069'],
+    ['ar', 'سنوي', 'أسبوعي', '\u2067اشترك · \u2068￥12,345\u2069 سنوياً\u2069'],
+  ]) {
+    const plans = setup({ language }).deps['@/lib/pro-plans'];
+    assert.deepEqual([plans.planLabel('yearly'), plans.planLabel('weekly')], [yearly, weekly], 'not in capitals');
+    assert.equal(plans.subscribeLabel('yearly', PRO_OFFERS[0].priceString), action);
+  }
+  for (const file of ['src/app/pro.tsx', 'src/components/pro/pro-sheet.tsx', 'src/components/onboarding/e-paywall.tsx']) {
+    assert.match(read(file), /\bsubscribeLabel\(/, `${file}: the shared sentence`);
+    assert.doesNotMatch(read(file), /subscribeWithPrice|t\('(?:yearly|weekly)'\)/, `${file}: never its own`);
+  }
 });
 
 test('KeepsGoing never moves the purchase area: it is out of the scrolling column, in the header\'s room', () => {
@@ -538,7 +639,7 @@ test('KeepsGoing never moves the purchase area: it is out of the scrolling colum
     assert.equal(column[2].props.testID, 'onboarding-trial-timeline', 'the timeline follows the body directly');
     // The column's top padding is the backdrop's own height plus its margin, as without the drawing.
     const layout = s.pattern.compactPattern(tiles);
-    const tileSize = s.deps['@/components/onboarding/e-frame'].fitPatternTile(390, 52);
+    const tileSize = s.deps['@/components/onboarding/e-frame'].paywallPatternTile(390, layout.rows);
     const height = layout.rows * tileSize + (layout.rows - 1) * Math.max(2, Math.round((tileSize * 6) / 52));
     assert.equal(flat(frame.props.contentStyle).paddingTop, height + 18);
     // Its layer: absolute, untouchable, hidden, inside the 52pt top row and clear of the backdrop 56pt down.
@@ -633,4 +734,19 @@ test('the paywall\'s backdrop and corner drawing arrive and leave with the step\
   const still = renderPaywall(outside);
   assert.ok(byID(still.nodes, 'onboarding-paywall-backdrop').props.style.flat(Infinity).every((part) => part === null || typeof part === 'object'));
   assert.match(read('src/components/onboarding/e-paywall.tsx'), /const phase = useStepPhase\(\);/);
+});
+
+test('after the reveal a full pattern shrinks to its own size, held at the corner the words start from; one row only rises', () => {
+  const settling = (language, input, motion = 'full') => {
+    const s = setup({ language, motion });
+    const { nodes } = renderPaywall(s, input, { arrivedFrom: 'pattern' });
+    return flat(byID(nodes, 'onboarding-paywall-backdrop-dim').props.style);
+  };
+  for (const [language, corner] of [['en', 'left top'], ['ar', 'right top']]) {
+    const full = settling(language, answers.full);
+    assert.equal(full.transformOrigin, corner);
+    assert.deepEqual(plain(full.transform[0].scale.config.outputRange), [52 / 24, 1], 'from the size the reveal drew it at');
+    assert.equal(settling(language, answers.sam).transform, undefined, 'one row keeps the size of the reveal');
+    assert.equal(settling(language, answers.full, 'reduced').transform, undefined, 'Reduce Motion: simply in its place');
+  }
 });
