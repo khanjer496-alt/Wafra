@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 const sameLocalDay = (a: Date, b: Date): boolean =>
@@ -48,6 +48,26 @@ export function useResumeClock(): Date {
     return () => subscription.remove();
   }, []);
   return now;
+}
+
+/** Calls back when the app returns on another day than the one it was left on. */
+export function useReturnOnAnotherDay(returned: (left: Date, now: Date) => void): void {
+  const latest = useRef(returned);
+  useEffect(() => { latest.current = returned; });
+  useEffect(() => {
+    let left: Date | null = null;
+    const subscription = AppState.addEventListener('change', (next) => {
+      const now = new Date();
+      if (next !== 'active') {
+        left ??= now;
+        return;
+      }
+      const since = left;
+      left = null;
+      if (since && !sameLocalDay(since, now)) latest.current(since, now);
+    });
+    return () => subscription.remove();
+  }, []);
 }
 
 /**

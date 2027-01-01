@@ -28,6 +28,34 @@ export function isCurrentMonth(p: PeriodLike, today = new Date()): boolean {
   return period.mode === 'month' && period.key === monthKey(today);
 }
 
+/**
+ * The same choice on another day. Today, the last seven days, this month and
+ * this year mean the day the person looks, not the day they tapped: left open
+ * since 29 December, Home still said "29 Dec" on 1 January. Null for a period
+ * that was none of these on the day `was`.
+ */
+export function periodOnDay(period: Period, was: Date, now: Date): Period | null {
+  switch (period.mode) {
+    case 'month':
+      if (!isCurrentMonth(period, was)) return null;
+      return isCurrentMonth(period, now) ? period : currentMonthPeriod(now);
+    case 'year': {
+      const yearOf = (day: Date) => Number(monthKey(day).slice(0, 4));
+      if (period.year !== yearOf(was)) return null;
+      return period.year === yearOf(now) ? period : { mode: 'year', year: yearOf(now) };
+    }
+    case 'range': {
+      const days = period.to === toISODate(was) ? spanDays(period.from, period.to) : 0;
+      if (days !== 1 && days !== 7) return null;
+      const to = toISODate(now);
+      if (period.to === to) return period;
+      return { mode: 'range', from: toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1, 12)), to };
+    }
+    case 'all':
+      return period;
+  }
+}
+
 export function inPeriod(dateISO: string, p: PeriodLike): boolean {
   const period = toPeriod(p);
   switch (period.mode) {

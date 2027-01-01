@@ -15,9 +15,9 @@ function mount(t) {
   const jobs = [];
   const { PeriodProvider, PeriodPauseBoundary, usePeriod } = load(path.join(src, 'lib/period-context.tsx'), {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
-    '@/hooks/use-today': { useToday: () => new Date(2026, 7, 12) },
+    '@/hooks/use-today': { useToday: () => new Date(2026, 7, 12), useReturnOnAnotherDay() {} },
     '@/lib/store': { useStoreSelector: (select) => select({ state: { hydrated: true, monthStartDay: 1 } }) },
-    '@/lib/period': { currentMonthPeriod: () => ({ mode: 'month', key: '2026-08' }) },
+    '@/lib/period': { ...require('../build/period'), currentMonthPeriod: () => ({ mode: 'month', key: '2026-08' }) },
     '@/lib/after-first-frames': { runAfterFirstFrames(task) { const job = { task, live: true }; jobs.push(job); return { cancel() { job.live = false; } }; } },
   });
   const seen = { home: [], hidden: [] };
@@ -67,9 +67,9 @@ test('the tab gate shows the new period in the first frame of the tab', async (t
   const never = () => ({ cancel() {} });
   const period = load(path.join(src, 'lib/period-context.tsx'), {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
-    '@/hooks/use-today': { useToday: () => 'today' },
+    '@/hooks/use-today': { useToday: () => 'today', useReturnOnAnotherDay() {} },
     '@/lib/store': { useStoreSelector: (select) => select({ state: { hydrated: true, monthStartDay: 1 } }) },
-    '@/lib/period': { currentMonthPeriod: () => ({ mode: 'month', key: '2026-08' }) },
+    '@/lib/period': { ...require('../build/period'), currentMonthPeriod: () => ({ mode: 'month', key: '2026-08' }) },
     '@/lib/after-first-frames': { runAfterFirstFrames: never },
   });
   const policy = load(path.join(src, 'lib/covered-screen-freeze.ts'), {});

@@ -23,6 +23,7 @@ function loadHook() {
       return [cell.value, (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; }];
     },
     useEffect(effect) { cleanup = effect(); },
+    useRef: (current) => ({ current }),
   };
   const rn = { AppState: { addEventListener: (_name, fn) => { listeners.push(fn); return { remove() {} }; } } };
   const module = { exports: {} };
@@ -88,5 +89,23 @@ test('useResumeClock still refreshes on every resume', () => {
     listeners.forEach((fn) => fn('active'));
     assert.notEqual(cell.value, first);
     assert.equal(cell.value.getMinutes(), 5);
+  });
+});
+
+test('useReturnOnAnotherDay tells of the day the app was left on, and only when it was another', () => {
+  withClock(new Date(2026, 11, 29, 22, 0), (set) => {
+    const { hooks, listeners } = loadHook();
+    const returns = [];
+    hooks.useReturnOnAnotherDay((left, now) => returns.push([left.getDate(), now.getDate()]));
+    const at = (state, ...time) => { set(new Date(...time).getTime()); listeners.forEach((fn) => fn(state)); };
+    at('background', 2026, 11, 29, 22, 30);
+    at('active', 2026, 11, 29, 23, 0);
+    assert.deepEqual(returns, [], 'the same evening');
+    at('inactive', 2026, 11, 29, 23, 50);
+    at('background', 2026, 11, 30, 0, 1);
+    at('active', 2027, 0, 1, 13, 4);
+    assert.deepEqual(returns, [[29, 1]], 'from the moment it was left, not from the last change');
+    at('active', 2027, 0, 2, 9, 0);
+    assert.deepEqual(returns.length, 1, 'it was not left in between');
   });
 });

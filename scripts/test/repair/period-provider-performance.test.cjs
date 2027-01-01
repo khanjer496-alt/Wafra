@@ -5,7 +5,7 @@ const test = require('node:test');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
 const format = require('../build/format');
-const { currentMonthPeriod } = require('../build/period');
+const { currentMonthPeriod, periodOnDay } = require('../build/period');
 const load = require('./load-typescript.cjs');
 
 const lib = path.resolve(__dirname, '../../../src/lib');
@@ -16,7 +16,7 @@ function mount(t) {
   const previousDay = format.getMonthStartDay();
   format.setMonthStartDay(1);
   let today = new Date(2026, 7, 12, 12);
-  let refreshDay;
+  let refreshDay, returned;
   const handle = createStoreHandle({ state: { hydrated: false, monthStartDay: 1 } });
   let renders = 0;
   function useStoreSelector(selector, equal) {
@@ -31,9 +31,9 @@ function mount(t) {
       const [, refresh] = React.useReducer(n => n + 1, 0);
       refreshDay = refresh;
       return today;
-    } },
+    }, useReturnOnAnotherDay(callback) { returned = callback; } },
     '@/lib/store': { useStoreSelector, useStore: () => useStoreSelector(store => store) },
-    '@/lib/period': { currentMonthPeriod: (day = today) => currentMonthPeriod(day) },
+    '@/lib/period': { currentMonthPeriod: (day = today) => currentMonthPeriod(day), periodOnDay },
   });
   let value, renderer, projections = 0;
   function Consumer() {
@@ -55,6 +55,9 @@ function mount(t) {
     get projections() { return projections; },
     get renders() { return renders; },
     setToday(date, notify = true) { today = date; if (notify) React.act(() => refreshDay()); },
+    /** Left open on one day, opened again on another (Android keeps the app alive). */
+    comeBack(date) { const left = today; today = date; React.act(() => { refreshDay(); returned(left, date); }); },
+    choose(period) { React.act(() => value.setPeriod(period)); },
     update(patch) {
       React.act(() => {
         const state = { ...handle.get().state, ...patch };
@@ -121,4 +124,50 @@ test('an explicit period survives hydration and salary changes until reset', t =
   assert.equal(p.value.period.key, '2026-07');
   p.update({ monthStartDay: 1 });
   assert.equal(p.value.period.key, '2026-08');
+});
+
+const range = (from, to = from) => ({ mode: 'range', from, to });
+
+for (const [label, change] of [['midnight passes', 'setToday'], ['the app is opened again days later', 'comeBack']]) {
+  test(`Today, 7 days, this month and this year go on with the day when ${label}`, t => {
+    const p = mount(t);
+    for (const [chosen, then] of [
+      [range('2026-12-29'), range('2027-01-01')],
+      [range('2026-12-23', '2026-12-29'), range('2026-12-26', '2027-01-01')],
+      [{ mode: 'month', key: '2026-12' }, { mode: 'month', key: '2027-01' }],
+      [{ mode: 'year', year: 2026 }, { mode: 'year', year: 2027 }],
+      [{ mode: 'all' }, { mode: 'all' }],
+    ]) {
+      p.setToday(new Date(2026, 11, 29, 13));
+      p.choose(chosen);
+      p[change](new Date(2027, 0, 1, 13, 4));
+      assert.deepEqual(p.value.period, then);
+    }
+  });
+}
+
+test('another period stays while the person looks, and makes way for this month when they come back another day', t => {
+  const p = mount(t);
+  for (const chosen of [range('2026-12-24'), range('2026-12-01', '2026-12-24'), { mode: 'month', key: '2026-03' }, { mode: 'year', year: 2025 }]) {
+    p.setToday(new Date(2026, 11, 29, 23, 59));
+    p.choose(chosen);
+    p.setToday(new Date(2026, 11, 30));
+    assert.equal(p.value.period, chosen, 'midnight does not take it away');
+    p.comeBack(new Date(2027, 0, 1, 9));
+    assert.deepEqual(p.value.period, { mode: 'month', key: '2027-01' });
+    p.setToday(new Date(2027, 1, 1));
+    assert.deepEqual(p.value.period, { mode: 'month', key: '2027-02' }, 'and the live month goes on by itself again');
+  }
+});
+
+test('Today goes on with the day in a month that begins on payday', t => {
+  const p = mount(t);
+  p.update({ hydrated: true, monthStartDay: 25 });
+  p.setToday(new Date(2026, 7, 24, 12));
+  p.choose({ mode: 'month', key: '2026-07' });
+  p.setToday(new Date(2026, 7, 25));
+  assert.deepEqual(p.value.period, { mode: 'month', key: '2026-08' });
+  p.choose(range('2026-08-25'));
+  p.comeBack(new Date(2026, 7, 26, 8));
+  assert.deepEqual(p.value.period, range('2026-08-26'));
 });

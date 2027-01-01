@@ -9,9 +9,9 @@ import React, {
   useState,
 } from 'react';
 
-import { useToday } from '@/hooks/use-today';
+import { useReturnOnAnotherDay, useToday } from '@/hooks/use-today';
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
-import { currentMonthPeriod, type Period } from '@/lib/period';
+import { currentMonthPeriod, periodOnDay, type Period } from '@/lib/period';
 import { useStoreSelector } from '@/lib/store';
 
 interface PeriodContextValue {
@@ -26,6 +26,10 @@ const PeriodContext = createContext<PeriodContextValue | null>(null);
  * Session-scoped reporting period shared by Home, Insights, Transactions,
  * and Budgets. Deliberately not persisted: the app always opens on the
  * current month, which is what a fresh glance should show.
+ *
+ * Android can keep one session alive for days, so the day counts too. Today,
+ * 7 days, this month and this year follow it. Any other period stays while the
+ * person is looking, and is let go when they come back on another day.
  */
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
   const today = useToday();
@@ -35,6 +39,7 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
   }));
   const [period, setPeriodState] = useState<Period>(() => currentMonthPeriod());
   const previousStartDay = useRef(state.monthStartDay);
+  const previousDay = useRef(today);
 
   /**
    * Whether the user chose this period themselves.
@@ -55,6 +60,13 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
     setPeriodState(currentMonthPeriod());
   }, []);
 
+  useReturnOnAnotherDay((left, now) => {
+    if (!chosenByUser.current) return;
+    const followed = periodOnDay(period, now, now) ?? periodOnDay(period, left, now);
+    if (followed) setPeriodState(followed);
+    else resetPeriod();
+  });
+
   /**
    * Re-answer "which month is it" once the month start day is actually known.
    *
@@ -73,12 +85,18 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
    * Keyed on the start day as well as on hydration, so changing the setting
    * moves the app to the month that now contains today instead of stranding it
    * on the old boundary. A period the user picked is left alone — they are
-   * looking at March on purpose.
+   * looking at March on purpose — unless it was the day, week, month or year
+   * they were in, which goes on with the day.
    */
   useEffect(() => {
     const boundaryChanged = previousStartDay.current !== state.monthStartDay;
     previousStartDay.current = state.monthStartDay;
-    if (chosenByUser.current) return;
+    const was = previousDay.current;
+    previousDay.current = today;
+    if (chosenByUser.current) {
+      if (was !== today) setPeriodState(previous => periodOnDay(previous, was, today) ?? previous);
+      return;
+    }
     // Preserve expensive dashboard projections on mount and hydration. The
     // same key can still cover different dates after a salary-day change.
     const next = currentMonthPeriod(today);
