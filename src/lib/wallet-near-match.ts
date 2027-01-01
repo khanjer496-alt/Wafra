@@ -113,6 +113,8 @@ interface StagedWalletNearMatches {
   admitted: number;
   /** Review had no room for a question that must not be added instead (ImportPlan.unanswered): read its page again later. */
   held: boolean;
+  /** When the messages of those questions came. */
+  heldAt: number[];
   /**
    * Await before acknowledging, committing or discarding the source. Rejects
    * when an item is not durably retained, so the caller keeps its source.
@@ -133,7 +135,7 @@ export function stageWalletNearMatches(
   const settled = settleWalletNearMatches(plan, getTray(), Date.now());
   const unanswered = plan.unanswered ?? [];
   const questions = [...settled.reviews, ...unanswered];
-  if (questions.length === 0) return { plan: settled.plan, admitted: 0, held: false, settle: async () => {} };
+  if (questions.length === 0) return { plan: settled.plan, admitted: 0, held: false, heldAt: [], settle: async () => {} };
   if (!stage) throw new WalletNearMatchStagingError();
   const receipt = stage(questions);
   // Staging dispatches synchronously. Any item the tray refused is posted in
@@ -143,10 +145,12 @@ export function stageWalletNearMatches(
   const refused = new Set(settled.reviews.filter((review) => !kept.includes(review)));
   const fallback = (plan.walletNearMatches ?? []).filter((match) => refused.has(match.review));
   const staged = withFallbackPostings(settled.plan, fallback);
+  const heldAt = unanswered.filter((review) => !kept.includes(review)).map((review) => review.observedAt);
   return {
     plan: staged,
     admitted: receipt.admitted,
-    held: unanswered.some((review) => !kept.includes(review)),
+    held: heldAt.length > 0,
+    heldAt,
     settle: async () => {
       await receipt.durable;
       if (!walletNearMatchesRetained(getTray(), kept, Date.now())) {

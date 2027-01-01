@@ -1087,10 +1087,12 @@ function bodyOf(source, header) {
       /if \(rejectSensitive && SensitiveMessageFilter\.shouldReject\(body\)\) continue/.test(smsReaderNative),
     'a native inbox read without LIMIT stalled Send diagnostics and routine capture on CPH2653');
 
-  ok('routine capture pages 128 inbox rows instead of 1,000',
-    /pageSize: 128/.test(captureSource) &&
-      /maxInboxPages: fullHistoricalReread \? 1 : undefined/.test(captureSource),
-    'incremental capture still drains every newer message; it must not parse a thousand bodies before yielding');
+  const inboxPages = read('src/lib/inbox-pages.ts');
+  ok('routine capture books one page of messages at a time, each of them saved',
+    /\? \{ maxInboxPages: 1, pageSize: 128 \}\s*:\s*\{ oldestPageUntilMs: Date\.now\(\) \+ 60_000 \}/.test(captureSource) &&
+      /again \? \{ oldestPageUntilMs: again\.untilMs \} : \{ messageTimes: waiting \}/.test(captureSource) &&
+      /const PAGE_MESSAGES = 48;/.test(inboxPages) && /const PAGE_LIMIT = 128;/.test(inboxPages),
+    'a new payment must not wait until hundreds of other messages are read (repair/inbox-catch-up.test.cjs)');
 
   ok('SMS inbox pages yield to the UI between provider reads',
     /waitForForegroundHistoryIdle\(FOREGROUND_PARSE_YIELD_MS\)/.test(autoImportSource),

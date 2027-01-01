@@ -70,8 +70,9 @@ function harness(overrides = {}, options = {}) {
     ...overrides,
   };
   const calls = { scans: 0, permission: 0, intents: [], policy: [], windowEnds: [], lent: [], confirmed: [],
-    routes: [], toasts: [], setup: 0 };
+    routes: [], toasts: [], setup: 0, waited: 0 };
   let notificationPolicy = false;
+  let generation = 0;
   const appListeners = new Set();
   const inboxListeners = new Set();
   const runtime = hookRuntime();
@@ -88,7 +89,7 @@ function harness(overrides = {}, options = {}) {
   const purchases = load(path.join(root, 'src/lib/purchases.ts'), { 'react-native': native }, { Date: Clock });
   const store = {
     getStateSnapshot: () => state,
-    getStateGeneration: () => 0,
+    getStateGeneration: () => generation,
     importBatch: () => ({ ids: [], durable: Promise.resolve() }),
     stageReviewAlerts: () => ({ admitted: 0, durable: Promise.resolve() }),
     undoBatch: () => {}, ensureDurable: async () => {}, setMarket: () => true,
@@ -128,6 +129,7 @@ function harness(overrides = {}, options = {}) {
       requestSmsDeliveryPermission: async () => true,
       isSmsInboxAccessError: error => error?.code === 'ERR_SMS_INBOX_ACCESS',
       openSmsPermissionSettings: async () => {},
+      waitForFreePhone: async () => { calls.waited += 1; await options.freePhone; },
     },
     '@/lib/android-capture-sources': {
       androidSmsCaptureEnabled: current => !current.captureOptOut && (current.androidCaptureSources?.sms ?? true),
@@ -150,20 +152,29 @@ function harness(overrides = {}, options = {}) {
       publishIosCaptureStatusRefresh: () => {}, subscribeIosCaptureStatusRefresh: () => () => {},
     },
     '@/lib/capture-executor': { createCaptureExecutor: () => ({ execute: async intent => {
-      assert.ok(intent === 'routine' || intent === 'notification-only');
+      assert.ok(['routine', 'notification-only', 'inbox-catch-up'].includes(intent));
       calls.intents.push(intent);
+      if (intent === 'inbox-catch-up') {
+        await options.stepGate;
+        const left = options.steps.shift();
+        if (left instanceof Error) throw left;
+        state = { ...state, inboxCatchUp: left };
+        return { kind: 'up-to-date' };
+      }
       calls.scans += 1;
       if (intent === 'routine' && options.smsScanError) {
         throw Object.assign(new Error('provider unavailable'), { code: 'ERR_SMS_INBOX_ACCESS' });
       }
       if (options.scanGate) await options.scanGate;
-      return { kind: 'up-to-date', source: intent === 'notification-only' ? 'push' : 'sms', transactions: 0, dues: 0,
-        bills: 0, healed: 0, newAccounts: 0, transactionIds: [], reviewAlerts: 0 };
+      if (intent === 'routine') state = { ...state, ...options.pages?.shift() };
+      const found = intent === 'routine' && options.found?.shift() || 0;
+      return { kind: found ? 'imported' : 'up-to-date', source: intent === 'notification-only' ? 'push' : 'sms', transactions: found, dues: 0,
+        bills: 0, healed: 0, newAccounts: 0, transactionIds: Array.from({ length: found }, (_, i) => `tx-${calls.scans}-${i}`), reviewAlerts: 0 };
     } }) },
     '@/lib/android-live-background-api': { installAndroidLiveCaptureLedger: ledger => { calls.lent.push(ledger); return () => {}; } },
     '@/lib/haptics': { committed: () => {}, captured: () => {} },
     '@/lib/capture-toast': { captureToastContent: () => null },
-    '@/lib/i18n': { t: key => key, tf: key => key },
+    '@/lib/i18n': { t: key => key, tf: (key, { count } = {}) => count === undefined ? key : `${key} ${count}` },
     '@/lib/notifications': {
       notificationDeliveryAllowed: async () => true,
       requestNotificationPermission: async () => true,
@@ -203,9 +214,10 @@ function harness(overrides = {}, options = {}) {
     await new Promise(resolve => setImmediate(resolve));
   }
   return {
-    calls, runtime, render, settle, now: () => now,
+    calls, runtime, render, settle, options, now: () => now,
     get model() { return model; },
     update: async patch => { state = { ...state, ...patch }; render(); await settle(); },
+    restore: async patch => { generation += 1; state = { ...state, ...patch }; render(); await settle(); },
     advance: ms => { now += ms; },
     background: () => { native.AppState.currentState = 'background'; for (const listener of appListeners) listener('background'); },
     // Shipping Android defers source-free resume scans; the hook's grace timer
@@ -280,7 +292,7 @@ for (const [label, before, unblock] of [
   ['hydration', { hydrated: false }, { hydrated: true }],
   ['onboarding', { onboarded: false }, { onboarded: true }],
   ['running history', { historyImport: { status: 'running' } }, { historyImport: { status: 'complete' } }],
-  ['paused history', { historyImport: { status: 'paused' } }, { historyImport: { status: 'complete' } }],
+  ['a paused first history', { historyImport: { status: 'paused' }, lastScanTs: 0 }, { historyImport: { status: 'complete' } }],
 ]) {
   test(`activation preserves ${label} and scans only once that guard clears`, async t => {
     const h = harness(before); t.after(h.runtime.cleanup);
@@ -290,6 +302,16 @@ for (const [label, before, unblock] of [
     assert.equal(h.calls.permission, 0, 'guards apply before native permission access');
     await h.update(unblock);
     assert.equal(h.calls.scans, 1);
+  });
+}
+
+for (const status of ['paused', 'failed']) {
+  test(`a ${status} history read does not keep new messages out`, async t => {
+    const h = harness({ pro: true, historyImport: { status } }); t.after(h.runtime.cleanup);
+    h.render(); await h.settle();
+    assert.deepEqual(h.calls.intents, ['routine'], 'what is new since the last scan is read all the same');
+    await h.inboxChanged();
+    assert.deepEqual(h.calls.intents, ['routine', 'routine']);
   });
 }
 
@@ -334,12 +356,13 @@ test('a Play bank notification scans with SMS denied and paused SMS history, the
 });
 
 test('an SMS history import does not block an independent bank push drain', async t => {
-  const h = harness({ pro: true, historyImport: { status: 'paused' } },
-    { permission: true, notificationAccess: true });
-  t.after(h.runtime.cleanup);
-  h.render(); await h.settle();
-  assert.deepEqual(h.calls.intents, ['notification-only']);
-  assert.equal(h.model.captureState, 'waiting-for-alert');
+  for (const before of [{ historyImport: { status: 'running' } }, { historyImport: { status: 'paused' }, lastScanTs: 0 }]) {
+    const h = harness({ pro: true, ...before }, { permission: true, notificationAccess: true });
+    t.after(h.runtime.cleanup);
+    h.render(); await h.settle();
+    assert.deepEqual(h.calls.intents, ['notification-only']);
+    assert.equal(h.model.captureState, 'waiting-for-alert');
+  }
 });
 
 test('a restricted SMS provider falls back to the independent bank notification queue', async t => {
@@ -505,4 +528,137 @@ test('a background wake can save a Play confirmation through the mounted store',
   assert.deepEqual(h.calls.confirmed, [[true, confirmation]]);
   await h.update({ proProductId: confirmation.productId, proConfirmedAt: confirmation.confirmedAt });
   assert.equal(h.calls.lent.length, 1, 'the wake keeps the same ledger while the store changes');
+});
+
+/** Two weeks that are still to be read again, from this time on (inbox-catch-up.ts). */
+const left = sinceMs => ({ again: { sinceMs, untilMs: 2_000, parserVersion: 77 } });
+const gate = () => { let open; const promise = new Promise(resolve => { open = resolve; }); return { promise, open }; };
+
+test('what a scan left is read behind the scenes, step after step, and once', async t => {
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [left(2), left(3), undefined] });
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'inbox-catch-up', 'inbox-catch-up', 'inbox-catch-up']);
+  assert.equal(h.calls.waited, 3, 'each step waits until nobody uses the phone');
+  await h.inboxChanged();
+  assert.deepEqual(h.calls.intents.slice(4), ['routine']);
+});
+
+test('what is new is read to its end at once, page after page, also while the phone is in use', async t => {
+  const from = Date.UTC(2026, 8, 8, 12);
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [undefined], pages: [
+    { lastScanTs: from + 1, inboxCatchUp: { unread: true, ...left(1) } }, { lastScanTs: from + 2 }, { lastScanTs: from + 3, inboxCatchUp: left(1) }] });
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'routine', 'routine', 'inbox-catch-up'], 'and before what is read again');
+  assert.equal(h.calls.waited, 1, 'only that waits until nobody uses the phone');
+});
+
+test('pages of what is new do not wait behind what is read again: not for a free phone, and not for a step under way', async t => {
+  for (const held of ['freePhone', 'stepGate']) {
+    const wait = gate();
+    const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [undefined], [held]: wait.promise });
+    t.after(h.runtime.cleanup);
+    h.render(); await h.settle();
+    const begun = held === 'stepGate' ? ['routine', 'inbox-catch-up'] : ['routine'];
+    assert.deepEqual(h.calls.intents, begun, 'premise: what is read again has begun and stands still');
+    const from = h.now();
+    h.options.pages = [{ lastScanTs: from + 1, inboxCatchUp: { unread: true, ...left(1) } }, { lastScanTs: from + 2 }, { lastScanTs: from + 3, inboxCatchUp: left(1) }];
+    await h.inboxChanged(); await h.settle();
+    assert.deepEqual(h.calls.intents.slice(begun.length), ['routine', 'routine', 'routine'], held);
+    wait.open(); await h.settle(); await h.settle();
+    assert.equal(h.calls.intents.filter(intent => intent === 'inbox-catch-up').length, 1, 'then it goes on, one reader and not two');
+  }
+});
+
+test('a page of what is new that gets nowhere is not read in a loop', async t => {
+  const h = harness({ pro: true, inboxCatchUp: { unread: true } }, {});
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'routine']);
+});
+
+test('a pull to refresh answers for all that is new, and not for the first page of it', async t => {
+  const h = harness({ pro: true }, {}); t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  const from = h.now();
+  const pages = () => [{ lastScanTs: from + 1, inboxCatchUp: { unread: true } }, { lastScanTs: from + 2 }, { lastScanTs: from + 3, inboxCatchUp: undefined }];
+  const before = h.calls.toasts.length;
+  h.options.pages = pages(); h.options.found = [0, 2, 3];
+  await h.model.runAutoImport(true);
+  assert.equal(h.calls.scans, 1 + 3);
+  assert.deepEqual(h.calls.toasts.slice(before), ['importedTransactions 5'], 'once, and never "nothing new" in between');
+
+  // The same while a scan that nobody asked for is under way.
+  await h.update({ lastScanTs: from, inboxCatchUp: undefined });
+  const scan = gate();
+  Object.assign(h.options, { pages: pages(), found: [0, 2, 3], scanGate: scan.promise });
+  const silent = h.model.runAutoImport(false);
+  let answered = false;
+  const pull = h.model.runAutoImport(true).then(() => { answered = true; });
+  scan.open(); await silent;
+  assert.equal(answered, false, 'the circle does not stop after the page it joined');
+  await pull;
+  assert.equal(h.calls.scans, 4 + 3, 'nothing is read twice for it');
+});
+
+test('a ledger that is restored meanwhile is read on as well', async t => {
+  const step = gate();
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [left(2), undefined], stepGate: step.promise });
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  await h.restore({ inboxCatchUp: left(1) });
+  step.open(); await h.settle(); await h.settle();
+  assert.equal(h.calls.intents.filter(intent => intent === 'inbox-catch-up').length, 2);
+});
+
+test('a new message and a pull to refresh go before what is read behind the scenes', async t => {
+  const step = gate();
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [left(2), undefined], stepGate: step.promise });
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'inbox-catch-up'], 'premise: a step is under way');
+  await h.inboxChanged();
+  await h.model.runAutoImport(true);
+  assert.deepEqual(h.calls.intents.slice(2), ['routine', 'routine'], 'neither waited for it, and no second reader began');
+  step.open(); await h.settle();
+  assert.deepEqual(h.calls.intents.slice(4), ['inbox-catch-up']);
+});
+
+test('no step begins while a scan is under way', async t => {
+  const options = { steps: [left(2), undefined] };
+  const step = gate(); options.stepGate = step.promise;
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, options); t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  const scan = gate(); options.scanGate = scan.promise;
+  await h.inboxChanged();
+  step.open(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'inbox-catch-up', 'routine'], 'the next step waits for the scan');
+  scan.open(); await h.settle();
+  assert.deepEqual(h.calls.intents.slice(3), ['inbox-catch-up']);
+});
+
+for (const [label, patch] of [
+  ['automatic capture is turned off', { captureOptOut: true }],
+  ['Pro has lapsed', { pro: false }],
+  ['the whole history is being read', { historyImport: { status: 'running' } }],
+]) {
+  test(`nothing more is read behind the scenes once ${label}`, async t => {
+    const step = gate();
+    const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [left(2), left(3)], stepGate: step.promise });
+    t.after(h.runtime.cleanup);
+    h.render(); await h.settle();
+    await h.update(patch);
+    step.open(); await h.settle();
+    assert.equal(h.calls.intents.filter(intent => intent === 'inbox-catch-up').length, 1);
+  });
+}
+
+test('a step that fails is tried again after the next scan, not in a loop', async t => {
+  const h = harness({ pro: true, inboxCatchUp: left(1) }, { steps: [new Error('provider unavailable'), undefined] });
+  t.after(h.runtime.cleanup);
+  h.render(); await h.settle(); await h.settle();
+  assert.deepEqual(h.calls.intents, ['routine', 'inbox-catch-up']);
+  await h.inboxChanged();
+  assert.deepEqual(h.calls.intents.slice(2), ['routine', 'inbox-catch-up']);
 });

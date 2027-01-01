@@ -988,6 +988,13 @@ export const reviewTrayCapacity = (
   };
 };
 
+/** How many more questions about money the Message lane holds: one that only informs makes way for them. */
+export const roomForMoneyReviews = (
+  tray: Pick<AlertReviewTrayState, 'pending'> | null | undefined,
+  now: number,
+): number => Math.max(0, REVIEW_ALERT_CAP - (tray?.pending ?? []).filter((item) =>
+  item.expiresAt > now && reviewLane(item) === 'legacy' && requiresReviewRetention(item)).length);
+
 /**
  * Backpressure for a caller that can leave its source queued. A full legacy
  * lane may replace disposable informational entries first. Required evidence

@@ -1,6 +1,7 @@
 import type { LedgerMoneySpec } from '@/lib/ledger-money';
 import type { AlertReviewTrayState } from '@/lib/alert-review-tray';
 import type { HistoryImportProgress } from '@/lib/history-import';
+import type { InboxCatchUp, InboxCatchUpChange } from '@/lib/inbox-catch-up';
 import type { TransferEvidence, TransferDecision, TransferMatch } from '@/lib/transfer-reconciliation-types';
 
 export type TransactionType = 'expense' | 'income';
@@ -1079,6 +1080,11 @@ export interface AppState {
    */
   recentRereadParserVersion?: number;
   /**
+   * Android: the messages that are still to be read, or read again, behind the
+   * scenes (inbox-catch-up.ts). Times, never a word of a message.
+   */
+  inboxCatchUp?: InboxCatchUp;
+  /**
    * The ledger came from a file of 1.0.8 or older, which does not say what was
    * answered in Review or deleted. For messages up to this time (epoch ms) a
    * re-read of Wafra's own asks about a payment it does not find here instead
@@ -1409,6 +1415,8 @@ export interface ImportBatchInput {
    * the rows that re-read produced.
    */
   recentRereadParserVersion?: number;
+  /** What this scan left to read behind the scenes, or has read of it. */
+  inboxCatchUp?: InboxCatchUpChange;
   /** Applied atomically with this page so its cursor can never outrun its rows. */
   historyImport?: HistoryImportProgress;
   lastScanTs: number;

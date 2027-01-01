@@ -21,7 +21,7 @@ function harness(options = {}) {
   let dependencies;
   let allowed = true;
   let state = { historyImport: { status: 'paused' }, marketId: 'AE', merchantOverrides: {},
-    hydrated: true, onboarded: true, captureOptOut: false, reviewTray: tray.emptyAlertReviewTray() };
+    hydrated: true, onboarded: true, captureOptOut: false, lastScanTs: options.lastScanTs ?? 0, reviewTray: tray.emptyAlertReviewTray() };
   const store = {
     state, getStateSnapshot: () => state, getStateGeneration: () => 1,
     setHistoryImportProgress: async () => {},
@@ -101,6 +101,14 @@ test('the planner is told when Wafra started the re-read itself, so deleted paym
     if (automatic) h.next.automatic = automatic;
     await h.commit();
     assert.equal(planned[6], expected);
+  }
+});
+test('a history page gives a ledger its first scan mark, and leaves the one it has where it is', async () => {
+  // The newest messages are read first. What came between the mark and them may not be read yet (inbox-catch-up.ts).
+  for (const [lastScanTs, expected] of [[0, 200], [150, 150]]) {
+    let planned;
+    await harness({ lastScanTs, onPlan: (args) => { planned = args; } }).commit();
+    assert.equal(planned[2], expected);
   }
 });
 test('review candidates retain their required durability before ledger planning', async () => {

@@ -163,11 +163,12 @@ test('500 randomized binding histories exactly match frozen conflict rules in bo
 });
 
 // Execute the actual reducer switch. No React/native dependencies or unrelated
-// actions are evaluated; setReviewTray has no external runtime dependencies.
+// actions are evaluated; what setReviewTray calls is handed to it.
 const storeSource = ts.createSourceFile('store.tsx', read('store.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const reduceNode = storeSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
 assert.ok(reduceNode);
-const { reduceState } = load(reduceNode.getText(storeSource) + '\nexports.reduceState = reduceState;');
+const { reduceState } = load("import { applyInboxCatchUp, displacedFromReview } from '@/lib/inbox-catch-up';\n" +
+  reduceNode.getText(storeSource) + '\nexports.reduceState = reduceState;', { '@/lib/inbox-catch-up': require('../build/inbox-catch-up.js') });
 test('setReviewTray uses first update per ID, preserves unrelated rows and applies updates in linear work', () => {
   const transactions = Array.from({ length: 15_000 }, (_, i) => transaction(i));
   let idReads = 0;

@@ -25,6 +25,7 @@ import {
   isSmsScanningAvailable,
   hasSmsPermission,
   scanInbox,
+  waitForFreePhone,
   type DeclinedSms,
   type ScannedSms,
 } from '@/lib/auto-import';
@@ -40,14 +41,15 @@ import {
   syncRelay,
 } from '@/lib/relay';
 import { PARSER_BACKFILL_VERSION, PARSER_VERSION } from '@/lib/sms-parser';
-import type { ReviewEntry } from '@/lib/alert-review-tray';
+import { roomForMoneyReviews, type ReviewEntry } from '@/lib/alert-review-tray';
 import {
   collectLegacyReviewSourceKeys,
   withoutRecordedReviews,
   type ReviewSourceBinding,
 } from '@/lib/review-source-bindings';
 import type { AppState } from '@/lib/types';
-import type { HistoryImportProgress } from '@/lib/history-import';
+import { historyImportIncomplete, type HistoryImportProgress } from '@/lib/history-import';
+import { nextInboxCatchUp, type InboxCatchUpChange } from '@/lib/inbox-catch-up';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { inboxNamesFor } from '@/lib/inbox-names';
@@ -83,15 +85,18 @@ export interface CaptureResult {
   historicalReread?: boolean;
   /** Hand an incomplete parser migration to the existing resumable owner. */
   historyImport?: HistoryImportProgress;
+  /** What this collection left to read behind the scenes, or has read of it. */
+  inboxCatchUp?: InboxCatchUpChange;
   /**
    * PARSER_VERSION whose recent-window re-read this collection completed; the
    * executor stamps it with the batch. See PARSER_RECOVERY_WINDOW_MS.
    */
   recentRereadParserVersion?: number;
   /**
-   * Wafra started this re-read by itself, so the planner leaves out what the
-   * person deleted (deleted-captures.ts). A full re-read they ask for is not
-   * collected here and brings everything back.
+   * Wafra reads these messages by itself, so the planner leaves out what the
+   * person deleted (deleted-captures.ts). An ordinary scan can meet one too:
+   * what was added while Wafra was closed is still ahead of the scan mark. A
+   * full re-read they ask for is not collected here and brings everything back.
    */
   automaticReread?: true;
   /** Strong per-alert evidence for the launch-tested UAE/Saudi parser pack. */
@@ -101,6 +106,8 @@ export interface CaptureResult {
   commit: (deferredReviewSourceKeys?: readonly string[]) => Promise<void>;
   /** Inbox review evidence omitted by bounded collection must be re-read. */
   deferredInboxReviews?: boolean;
+  /** When the messages of that evidence came. */
+  deferredInboxReviewTimes?: readonly number[];
   /** Inbox reviews omitted through a claim that must survive cursor completion. */
   skippedKnownInboxReviewSourceKeys?: readonly string[];
   /** Native queue rows need a durability flush even when planning is a no-op. */
@@ -125,16 +132,17 @@ const NOOP = async () => {};
  * parser and absent from both Review and the ledger, was still missing after
  * installing v54, which reads it as Salary, because the cursor was past it.
  *
- * So the first scan under a new PARSER_VERSION reaches back this far instead
- * of to lastScanTs, through the normal pipeline: rows already in the ledger
- * match their exact source identity (and the cross-channel guard), Review
- * decisions keep their tombstones, and only messages with no outcome at all
- * are added. Two weeks is a few hundred messages at most, so it stays cheap on
- * a years-long inbox; a full-history repair remains PARSER_BACKFILL_VERSION's
- * job. It also covers a message a stale cursor skipped.
+ * So under a new PARSER_VERSION this far back is read once more, through the
+ * normal pipeline: rows already in the ledger match their exact source
+ * identity (and the cross-channel guard), Review decisions keep their
+ * tombstones, and only messages with no outcome at all are added. Two weeks
+ * are a few hundred messages, so they are read behind the scenes, a page at a
+ * time (inbox-catch-up.ts): as part of the scan they kept a new payment out of
+ * the ledger for minutes. A full-history repair remains
+ * PARSER_BACKFILL_VERSION's job. It also covers a message a stale cursor
+ * skipped.
  */
 export const PARSER_RECOVERY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
-
 
 const iosCaptureStatusListeners = new Set<() => void>();
 const iosCaptureEntitlementResetListeners = new Set<() => void>();
@@ -402,6 +410,14 @@ function relayLaunchMarket(
   return null;
 }
 
+/** What every read of the phone's own messages knows of the ledger. */
+const inboxContext = (state: AppState, knownReviewSourceKeys: readonly string[] | undefined) => ({
+  legacyReviewSourceKeys: measureRuntimeOperation('capture-source-keys', () => collectLegacyReviewSourceKeys(state)),
+  repaymentAccounts: state.accounts,
+  repaymentHistory: state.transactions,
+  knownReviewSourceKeys,
+});
+
 /**
  * Collect whatever has arrived since the last scan. Android rechecks app
  * disclosure acceptance and OS access; the caller owns prompting,
@@ -434,16 +450,13 @@ export async function collectNewMessages(
     // one is present. Keep routine foreground capture incremental so it does
     // not race the history coordinator through the same inbox.
     const fullHistoricalReread = reread && state.historyImport == null;
-    // Once per parser release, reach back over the recent window (see
+    // Once per parser release, the recent window is read again (see
     // PARSER_RECOVERY_WINDOW_MS). A full-history read covers it anyway.
-    const recoveryFloor = Math.max(0, Date.now() - PARSER_RECOVERY_WINDOW_MS);
-    const recentRereadDue = !notificationOnly &&
+    const recentRereadDue = !notificationOnly && !historyImportIncomplete(state.historyImport) &&
       (state.recentRereadParserVersion ?? 0) < PARSER_VERSION;
     const sinceMs = notificationOnly || fullHistoricalReread || state.lastScanTs <= 0
       ? 0
-      : recentRereadDue
-        ? Math.min(state.lastScanTs + 1, recoveryFloor)
-        : state.lastScanTs + 1;
+      : state.lastScanTs + 1;
     // `declined` is the other half of that re-read. A decline the old parser
     // booked as an expense cannot be healed into anything — the money never
     // moved — so the row has to be retired, and the proof is the message
@@ -453,6 +466,7 @@ export async function collectNewMessages(
       parsed,
       reviewCandidates: scannedReviewCandidates = [],
       deferredInboxReviews,
+      deferredInboxReviewTimes,
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings = [],
       declined = [],
@@ -463,24 +477,23 @@ export async function collectNewMessages(
       scannedCount = 0,
       detectedLaunchMarket = null,
       nextCursor = null,
+      pageEnd = null,
       requiresDurableCommit = false,
       commit,
     } = await scanInbox(
       sinceMs,
       state.merchantOverrides,
-      undefined, undefined, { legacyReviewSourceKeys: measureRuntimeOperation('capture-source-keys', () => collectLegacyReviewSourceKeys(state)),
-        // The first page brings newest activity forward. Older pages belong
-        // to the durable, resumable history coordinator, not one giant refresh.
-        maxInboxPages: fullHistoricalReread ? 1 : undefined,
-        // 1,000-row routine pages were 300-900ms of JS on a 14k-row phone.
-        // Incremental capture still drains every message newer than lastScanTs;
-        // it just yields between 128-row provider reads.
-        pageSize: 128,
-        notificationOnly,
-        repaymentAccounts: state.accounts,
-        repaymentHistory: state.transactions,
-        knownReviewSourceKeys: options.knownReviewSourceKeys,
+      undefined, undefined, { ...inboxContext(state, options.knownReviewSourceKeys),
         inboxNames: inboxNamesFor(state),
+        ...(fullHistoricalReread
+          // The first page brings newest activity forward. Older pages belong
+          // to the durable, resumable history coordinator, not one giant refresh.
+          ? { maxInboxPages: 1, pageSize: 128 }
+          // One page of what is new, from the scan mark on. After a long time
+          // away more follow, each saved before the next (inbox-catch-up.ts).
+          : { oldestPageUntilMs: Date.now() + 60_000 }),
+        roomInReview: roomForMoneyReviews(state.reviewTray, Date.now()),
+        notificationOnly,
         learnedNotificationPackages: state.trustedNotificationPackages },
     );
     // A parser migration is only complete when Android actually yielded the
@@ -505,6 +518,19 @@ export async function collectNewMessages(
       throw new SmsHistoryUnavailableError();
     }
     const migrationTime = Date.now();
+    const catchUp: InboxCatchUpChange = {};
+    if (!notificationOnly && !fullHistoricalReread && (pageEnd !== null) !== (state.inboxCatchUp?.unread === true)) {
+      catchUp.unread = pageEnd !== null;
+    }
+    // The last reader had come as far as the scan mark. What is newer is this
+    // one's first read; of what it read, the last two weeks are read again. A
+    // mark from before them leaves nothing of that.
+    const recentSinceMs = Math.max(0, migrationTime - PARSER_RECOVERY_WINDOW_MS);
+    const nothingToReread = state.lastScanTs < recentSinceMs;
+    if (recentRereadDue && !fullHistoricalReread && !nothingToReread &&
+      (state.inboxCatchUp?.again?.parserVersion ?? 0) < PARSER_VERSION) {
+      catchUp.again = { sinceMs: recentSinceMs, untilMs: state.lastScanTs, parserVersion: PARSER_VERSION };
+    }
     // scanInbox starts newestTs at its inclusive query lower bound. On an
     // empty incremental read that is lastScanTs + 1, not an observed message.
     // Persisting it made every idle refresh rewrite the ledger and advanced
@@ -517,6 +543,7 @@ export async function collectNewMessages(
       parsed,
       reviewCandidates,
       deferredInboxReviews,
+      deferredInboxReviewTimes,
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings,
       declined,
@@ -527,11 +554,10 @@ export async function collectNewMessages(
       inboxScannedCount,
       scannedCount,
       historicalReread: fullHistoricalReread && inboxHistoryComplete,
-      // Only a read that started at or before the window floor and reached its
-      // end proves the window was re-evaluated by this parser.
-      ...(recentRereadDue && sinceMs <= recoveryFloor && inboxHistoryComplete
+      ...(recentRereadDue && (fullHistoricalReread ? inboxHistoryComplete : nothingToReread)
         ? { recentRereadParserVersion: PARSER_VERSION } : {}),
-      ...(recentRereadDue || fullHistoricalReread ? { automaticReread: true as const } : {}),
+      ...(Object.keys(catchUp).length > 0 ? { inboxCatchUp: catchUp } : {}),
+      ...(notificationOnly ? {} : { automaticReread: true as const }),
       ...(fullHistoricalReread && !inboxHistoryComplete && nextCursor ? { historyImport: {
         status: 'paused' as const, cursor: nextCursor, scanned: scannedCount,
         found: parsed.length + reviewCandidates.length, startedAt: migrationTime,
@@ -644,6 +670,50 @@ export async function collectNewMessages(
   }
 
   return EMPTY;
+}
+
+/**
+ * One step of what is read again behind the scenes (inbox-catch-up.ts): the
+ * messages whose question waited for room in Review, or a page of the last two
+ * weeks. The scan mark stays where it is, and the bank-app queue is not touched.
+ */
+export async function collectInboxCatchUp(
+  state: AppState,
+  options: { knownReviewSourceKeys?: readonly string[] } = {},
+): Promise<CaptureResult> {
+  const { waiting, again } = nextInboxCatchUp(state, Date.now()) ?? {};
+  if (!(waiting || again) || state.captureOptOut || !isSmsScanningAvailable() || !await hasSmsPermission()) return EMPTY;
+  const scan = await scanInbox(again?.sinceMs ?? 0, state.merchantOverrides, undefined, undefined, {
+    ...inboxContext(state, options.knownReviewSourceKeys),
+    inboxNames: inboxNamesFor(state),
+    ...(again ? { oldestPageUntilMs: again.untilMs } : { messageTimes: waiting }),
+    readAgain: true,
+    includeNotificationQueue: false,
+  });
+  // The plan that follows is one piece of work over the whole ledger.
+  await waitForFreePhone();
+  const next = scan.pageEnd == null ? null : scan.pageEnd + 1;
+  return {
+    parsed: scan.parsed,
+    reviewCandidates: scan.reviewCandidates,
+    deferredInboxReviews: scan.deferredInboxReviews,
+    deferredInboxReviewTimes: scan.deferredInboxReviewTimes,
+    skippedKnownInboxReviewSourceKeys: scan.skippedKnownInboxReviewSourceKeys,
+    reviewSourceBindings: scan.reviewSourceBindings,
+    declined: scan.declined,
+    proofOutcomes: scan.proofOutcomes,
+    newestTs: state.lastScanTs,
+    inboxScannedCount: scan.inboxScannedCount,
+    scannedCount: scan.scannedCount,
+    ...(again && next === null ? { recentRereadParserVersion: again.parserVersion } : {}),
+    // What the person deleted stays deleted.
+    automaticReread: true,
+    inboxCatchUp: again ? { read: { from: again, next } } : { reread: waiting },
+    detectedLaunchMarket: scan.detectedLaunchMarket,
+    source: 'sms',
+    commit: scan.commit,
+    needsSetup: false,
+  };
 }
 
 /** True when this build can capture at all, configured or not. */

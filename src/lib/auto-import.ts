@@ -9,7 +9,7 @@ import { libraryPatternIdOf } from '@/lib/format-library';
 import { noteFormatLibraryContradiction, takeFormatLibraryOutcomes } from '@/lib/format-library-runtime';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
-import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
+import { AppState as RNAppState, Keyboard, Linking, PermissionsAndroid, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
@@ -105,7 +105,8 @@ import { latamOwnTransferTitle, latamPolicySource } from '@/lib/latam-alert-temp
 import type { ReviewSourceBinding } from '@/lib/review-source-bindings';
 import { captureTrace, captureTraceEnabled } from '@/lib/capture-trace';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
-import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
+import { noteTouch, waitForForegroundHistoryIdle, waitForUntouchedScreen } from '@/lib/foreground-history-priority';
+import { oldestPage } from '@/lib/inbox-pages';
 import { canCollectLocalSemanticShadow, queueLocalSemanticParserShadow, buildLocalParserSemanticWindow } from '@/lib/local-semantic-shadow';
 import { eligibleLocalReviewEvent, localReviewAdvisor } from '@/lib/local-semantic-review';
 import { mergeAiReviewEvent, sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
@@ -346,6 +347,28 @@ function yieldToUi(): Promise<void> {
   return waitForForegroundHistoryIdle(FOREGROUND_PARSE_YIELD_MS);
 }
 
+/** Between two messages read behind the scenes (inbox-catch-up.ts). */
+const CATCH_UP_REST_MS = 60;
+/** How often work that waits for the phone looks whether it is free. */
+const PHONE_IN_USE_CHECK_MS = 1_000;
+
+/**
+ * For work nobody waits for: it rests, and does not go on while a finger was
+ * just on the screen, somebody types, or Wafra is not in front at all.
+ */
+export async function waitForFreePhone(): Promise<void> {
+  // Nothing tells of an app state: there is no screen here to keep smooth.
+  if (!RNAppState?.currentState) return yieldToUi();
+  for (;;) {
+    await waitForUntouchedScreen(CATCH_UP_REST_MS);
+    const away = RNAppState.currentState !== 'active';
+    if (!away && Keyboard?.isVisible?.() !== true) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, PHONE_IN_USE_CHECK_MS));
+    // The first moments after the return belong to the screen.
+    if (away && RNAppState.currentState === 'active') noteTouch();
+  }
+}
+
 const createParseYieldState = (): ParseYieldState => ({ startedAt: Date.now(), parsed: 0 });
 
 function parseYieldDue(state: ParseYieldState, hasMore: boolean): boolean {
@@ -554,9 +577,12 @@ interface ScanInboxOptions {
    * drains omit this and keep the existing "read every retained row" behavior.
    */
   maxNotificationRows?: number;
+  /** How many more questions about money Review can take. Left out, every queued notice is read. */
+  roomInReview?: number;
   /**
-   * False only for the event-driven SMS headless wake. Ordinary foreground
-   * scans keep draining both local sources exactly as before.
+   * False only for reads of text messages alone: the event-driven SMS headless
+   * wake, the first history, and what is read again behind the scenes. Ordinary
+   * foreground scans keep draining both local sources exactly as before.
    */
   includeNotificationQueue?: boolean;
   /**
@@ -567,6 +593,21 @@ interface ScanInboxOptions {
   historyRepair?: boolean;
   /** Reads a text copied from another phone under the number the ledger knows it by (inbox-names.ts). */
   inboxNames?: InboxNames;
+  /**
+   * Only a page of the messages up to this time, the oldest (inbox-pages.ts),
+   * and the bank-app notices that came no later than the page ends. The result
+   * says where more follow (ScanResult.pageEnd).
+   */
+  oldestPageUntilMs?: number;
+  /** Only the messages of exactly these times: their question waited for room in Review. */
+  messageTimes?: readonly number[];
+  /**
+   * Messages read again behind the scenes (inbox-catch-up.ts). It rests longer,
+   * and while the phone is in use. They are older than what the balance proofs
+   * have seen: nothing is noted for a proof, nor added on the word of one that
+   * is still to come.
+   */
+  readAgain?: boolean;
 }
 
 export interface ScanResult {
@@ -606,6 +647,8 @@ export interface ScanResult {
   inboxHistoryComplete: boolean;
   /** Cursor for the next bounded page, null only at the real history end. */
   nextCursor: InboxScanCursor | null;
+  /** When the last message of the one page came that was asked for (oldestPageUntilMs), where more follow it. */
+  pageEnd?: number | null;
   scannedCount: number;
   /** Strong launch-pack evidence observed while parsing this scan. */
   detectedLaunchMarket: 'AE' | 'SA' | null;
@@ -613,6 +656,8 @@ export interface ScanResult {
   commit: (deferredReviewSourceKeys?: readonly string[]) => Promise<void>;
   /** The bounded collector omitted inbox reviews; do not advance their cursor. */
   deferredInboxReviews?: boolean;
+  /** When the messages of those reviews came. */
+  deferredInboxReviewTimes?: number[];
   /** Inbox outcomes omitted using current Review claims; revalidate before cursor completion. */
   skippedKnownInboxReviewSourceKeys?: readonly string[];
   /** Queue ACK requires a flush even when every candidate deduplicated. */
@@ -830,6 +875,11 @@ type SourceFreeRefusedAlertDecision =
 // context changes. A process restart or app/parser update naturally retries.
 const unresolvedNotificationIdsThisSession = new Set<string>();
 let unresolvedNotificationSessionKey = '';
+// The same for a notice whose question found no room in Review: it waits in
+// the queue, and is read again once Review has room for it.
+const notificationIdsWithoutRoom = new Set<string>();
+/** Of those, the most that one scan reads again. */
+const WAITING_NOTICES_STEP = 24;
 
 /** Discard legacy messaging notifications before parsing, for every SMS permission state. */
 export const SMS_APP_PACKAGES: ReadonlySet<string> = new Set([
@@ -1457,6 +1507,16 @@ function androidRepayment(
   } };
 }
 
+/** One bank may send several messages in the same millisecond. */
+const MESSAGES_PER_TIME = 8;
+const messagesAt = async (reader: NonNullable<typeof SmsReader>, times: readonly number[]): Promise<InboxSms[]> => {
+  const messages: InboxSms[] = [];
+  for (const at of [...times].sort((a, b) => b - a)) {
+    messages.push(...await reader.getInboxSms(at, at, Number.MAX_SAFE_INTEGER, MESSAGES_PER_TIME));
+  }
+  return messages;
+};
+
 /**
  * Reads the inbox from `sinceMs` to now in pages (full history when sinceMs = 0)
  * and parses every message. onProgress fires per page for UI feedback.
@@ -1478,6 +1538,7 @@ export async function scanInbox(
     };
   }
 
+  const rest = options.readAgain ? waitForFreePhone : yieldToUi;
   const tracing = captureTraceEnabled();
   const traceStarted = tracing ? Date.now() : 0;
   captureTrace('inbox:start');
@@ -1500,7 +1561,7 @@ export async function scanInbox(
     currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), createKey: !options.headless });
   const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null,
     proven: ProvenNote | null = null) => {
-    if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
+    if (options.historyRepair || options.readAgain || !hasBankAlertMoneyHint(body)) return;
     // A balance-proven or "Checking" row is not a rule's label: it never anchors induction.
     // Nor is a row a shared-library pattern added: another phone's claim must not become this phone's evidence.
     const ruled = booked && !proven?.posted && !libraryPatternIdOf(booked.learnedFormatId) ? booked : null;
@@ -1527,7 +1588,7 @@ export async function scanInbox(
       ...(proven.settleable ? {} : { settleable: false }),
       ...(proven.declines ? { declines: proven.declines } : {}),
     };
-    let posted = doubted ? null : proven.parsed;
+    let posted = doubted || (proven.checking && options.readAgain) ? null : proven.parsed;
     if (posted) {
       const legacy = await identifyCapture(body, sender, ts, channel);
       const identity = legacy ? await bindProviderReviewIdentity(legacy, sourceEventId) : null;
@@ -1536,7 +1597,7 @@ export async function scanInbox(
     }
     return { posted, note: { ...note, ...(posted && proven.checking ? { checking: true } : {}) } };
   };
-  let deferredInboxReviews = false;
+  const deferredInboxReviewTimes: number[] = [];
   const reviewSourceBindings: ReviewSourceBinding[] = [];
   // Balance proofs and "Checking" outcomes this pass found for earlier rows.
   const proofOutcomes: ProofOutcome[] = [];
@@ -1818,7 +1879,7 @@ export async function scanInbox(
     reviewCandidates.sort((a, b) => a.observedAt - b.observedAt);
     if (reviewCandidates.length > MAX_REVIEW_CANDIDATES) {
       const omitted = reviewCandidates.splice(0, reviewCandidates.length - MAX_REVIEW_CANDIDATES);
-      if (omitted.some(item => item.channel !== 'push')) deferredInboxReviews = true;
+      deferredInboxReviewTimes.push(...omitted.filter(item => item.channel !== 'push').map(item => item.observedAt));
     }
     return decision;
   };
@@ -1871,17 +1932,28 @@ export async function scanInbox(
   // separate so declining READ_SMS does not prevent the user's explicitly
   // granted notification listener from draining its encrypted queue.
   const smsReader = options.notificationOnly ? null : SmsReader;
+  let pageEnd: number | null = null;
   for (;;) {
     if (!smsReader) break;
     const readStarted = tracing ? Date.now() : 0;
-    const batch: InboxSms[] = await smsReader.getInboxSms(
-      sinceMs,
-      beforeDateMs,
-      beforeId,
-      pageSize,
-    );
+    let batch: InboxSms[];
+    if (options.messageTimes) {
+      batch = await messagesAt(smsReader, options.messageTimes);
+    } else if (options.oldestPageUntilMs !== undefined) {
+      const page = await oldestPage((...query) => smsReader.getInboxSms(...query), sinceMs, options.oldestPageUntilMs, CARRIER_DUPLICATE_MS);
+      batch = page.messages;
+      pageEnd = page.end;
+    } else {
+      batch = await smsReader.getInboxSms(sinceMs, beforeDateMs, beforeId, pageSize);
+    }
+    const oneBatch = options.messageTimes !== undefined || options.oldestPageUntilMs !== undefined;
     captureTrace('page:read', batch.length, tracing ? Date.now() - readStarted : 0, pagesRead + 1);
     if (batch.length === 0) {
+      // Android can keep an inbox back and answer with nothing instead of an
+      // error. On that word alone nothing that waits is crossed off.
+      if (options.readAgain && (await smsReader.getInboxSms(0, Date.now() + 60_000, Number.MAX_SAFE_INTEGER, 1)).length === 0) {
+        throw new Error('The SMS inbox gave no messages');
+      }
       inboxHistoryComplete = true;
       nextCursor = null;
       break;
@@ -1931,7 +2003,7 @@ export async function scanInbox(
           sourceEventId,
         });
         if (parseYieldDue(pageYield, i + 1 < batch.length)) {
-          await yieldToUi();
+          await rest();
           resetParseYieldState(pageYield);
         }
         continue;
@@ -1941,14 +2013,14 @@ export async function scanInbox(
       // to retire a stored row, and this fold must never remove one.
       if (carrierCopies.has(i)) {
         if (parseYieldDue(pageYield, i + 1 < batch.length)) {
-          await yieldToUi();
+          await rest();
           resetParseYieldState(pageYield);
         }
         continue;
       }
       if (isUaeAdvertisingSender(sms.address)) {
         if (parseYieldDue(pageYield, i + 1 < batch.length)) {
-          await yieldToUi();
+          await rest();
           resetParseYieldState(pageYield);
         }
         continue;
@@ -1962,7 +2034,7 @@ export async function scanInbox(
         if (!hasBankAlertMoneyHint(sms.body) ||
             (launchSenderMarket === null && !hasGenericBankAlertContext(sms.body, sms.address))) {
           if (parseYieldDue(pageYield, i + 1 < batch.length)) {
-            await yieldToUi();
+            await rest();
             resetParseYieldState(pageYield);
           }
           continue;
@@ -2058,7 +2130,7 @@ export async function scanInbox(
       // the regex grammar above after the 1,000 bodies cross the bridge. A
       // timer turn lets React Native present pending frames and input events.
       if (parseYieldDue(pageYield, i + 1 < batch.length)) {
-        await yieldToUi();
+        await rest();
         resetParseYieldState(pageYield);
       }
     }
@@ -2070,7 +2142,7 @@ export async function scanInbox(
     if (nextBeforeDateMs === beforeDateMs && nextBeforeId === beforeId) {
       throw new Error('SMS inbox pagination did not advance');
     }
-    if (batch.length < pageSize) {
+    if (oneBatch || batch.length < pageSize) {
       inboxHistoryComplete = true;
       nextCursor = null;
       break;
@@ -2098,7 +2170,7 @@ export async function scanInbox(
   // query above already found them; this covers the case where a message
   // never reached the SMS provider, and is the hook a live alert hangs off.
   // Duplicates collapse on the date/amount/title fingerprint in the plan.
-  if (inboxHistoryComplete && SmsReader?.getReceived) {
+  if (inboxHistoryComplete && pageEnd === null && !options.readAgain && SmsReader?.getReceived) {
     try {
       const received = await SmsReader.getReceived(sinceMs);
       const deliveryYield = createParseYieldState();
@@ -2182,8 +2254,7 @@ export async function scanInbox(
   // Bank-app push notifications captured by the notification listener (banks
   // are shifting from SMS to push). Same parser, same dedupe fingerprints.
   const notificationReader = NotificationReader;
-  if (options.includeNotificationQueue !== false &&
-    (inboxHistoryComplete || options.notificationOnly) && notificationReader &&
+  if ((options.includeNotificationQueue ?? (inboxHistoryComplete || options.notificationOnly === true)) && notificationReader &&
     isBankNotificationCaptureAvailable(notificationReader?.isAvailable?.() === true) &&
     notificationReader?.isEnabled?.()) {
     try {
@@ -2203,9 +2274,14 @@ export async function scanInbox(
       if (notificationSessionKey !== unresolvedNotificationSessionKey) {
         unresolvedNotificationSessionKey = notificationSessionKey;
         unresolvedNotificationIdsThisSession.clear();
+        notificationIdsWithoutRoom.clear();
       }
+      let room = options.roomInReview === undefined ? Number.POSITIVE_INFINITY
+        : Math.min(WAITING_NOTICES_STEP, options.roomInReview);
       const captured = retained
-        .filter((row) => !unresolvedNotificationIdsThisSession.has(row.id))
+        // What came after this page is read with the texts of its own time.
+        .filter((row) => (pageEnd === null || row.ts <= pageEnd) && !unresolvedNotificationIdsThisSession.has(row.id) &&
+          (!notificationIdsWithoutRoom.has(row.id) || room-- > 0))
         // The queue is oldest first and a bounded read takes its newest rows:
         // alerts waiting for the person stay queued, and must not keep a
         // payment that just arrived from being read.
@@ -2600,7 +2676,8 @@ export async function scanInbox(
   return {
     parsed,
     reviewCandidates,
-    deferredInboxReviews,
+    deferredInboxReviews: deferredInboxReviewTimes.length > 0,
+    deferredInboxReviewTimes,
     skippedKnownInboxReviewSourceKeys: [...skippedKnownInboxReviewSourceKeys],
     reviewSourceBindings,
     declined,
@@ -2609,6 +2686,7 @@ export async function scanInbox(
     inboxScannedCount,
     inboxHistoryComplete,
     nextCursor,
+    pageEnd,
     scannedCount,
     detectedLaunchMarket: launchSession.detectedMarket(),
     requiresDurableCommit: notificationIds.size > 0,
@@ -2616,7 +2694,15 @@ export async function scanInbox(
     commit: notificationIds.size > 0 && notificationReader
       ? async (deferredReviewSourceKeys = []) => {
           const deferredSources = new Set(deferredReviewSourceKeys);
-          const ids = [...notificationIds].filter(id => !deferredSources.has(notificationReviewSources.get(id) ?? ''));
+          const ids: string[] = [];
+          for (const id of notificationIds) {
+            if (deferredSources.has(notificationReviewSources.get(id) ?? '')) {
+              notificationIdsWithoutRoom.add(id);
+            } else {
+              notificationIdsWithoutRoom.delete(id);
+              ids.push(id);
+            }
+          }
           if (ids.length === 0) return;
           const acknowledged = await notificationReader.ackCaptured(ids);
           if (!acknowledged) throw new Error('Notification capture acknowledgement failed');

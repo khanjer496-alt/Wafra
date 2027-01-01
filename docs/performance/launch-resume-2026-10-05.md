@@ -126,7 +126,8 @@ one chunk).
 Still to check on a device: the 5.5s stall and the 6.4s `capture-save` are
 larger than anything reproduced here at this scale; they include native
 awaits and may come from the first launch after an update (the recent
-re-read), so compare a second launch's diagnostic export
+re-read; since 1.0.11 it runs behind the scenes, page by page, see
+`2027-01-01-new-payments-at-once.md`), so compare a second launch's diagnostic export
 (Settings → Data and help → Send test diagnostics, whose
 `performance.runtimeJs` carries `lagOver100Ms`, `recentStallsMs` and the
 per-operation timings, and whose `parser.recentRereadVersion` says whether

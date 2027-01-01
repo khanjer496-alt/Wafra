@@ -19,6 +19,7 @@ import { reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { applyHealUpdates } from '@/lib/heal';
 import { tombstonesForRemoved } from '@/lib/best-effort-autopost';
 import { forgetDeletedCaptures } from '@/lib/deleted-captures';
+import { applyInboxCatchUp } from '@/lib/inbox-catch-up';
 import { applyUsageDelta, usageCountsAllowed } from '@/lib/usage-counts';
 import { ImportMoneyError } from '@/lib/import-plan';
 import {
@@ -62,6 +63,7 @@ export interface MaterializedImportBatch {
   confirmedLedgerCurrency?: string;
   parserRereadComplete: boolean;
   recentRereadParserVersion?: number;
+  inboxCatchUp?: ImportBatchInput['inboxCatchUp'];
   historyImport: ImportBatchInput['historyImport'];
   lastScanTs: number;
   updates: TxHealUpdate[];
@@ -132,6 +134,7 @@ export const materializeImportBatch = (
     parserRereadComplete: input.parserRereadComplete === true,
     ...(recentReread(input.recentRereadParserVersion)
       ? { recentRereadParserVersion: input.recentRereadParserVersion } : {}),
+    ...(input.inboxCatchUp ? { inboxCatchUp: input.inboxCatchUp } : {}),
     historyImport: input.historyImport,
     ...(input.possibleDuplicatesPosted?.length ? { possibleDuplicatesPosted: [...input.possibleDuplicatesPosted] } : {}),
     ...(input.settledReviews?.length ? { settledReviews: [...input.settledReviews] } : {}),
@@ -275,6 +278,10 @@ const settledTray = (state: AppState, batch: MaterializedImportBatch): Partial<P
   batch.settledReviews?.length && state.reviewTray
     ? { reviewTray: settlePostedReviews(state.reviewTray, batch.settledReviews, Date.now()) } : {};
 
+/** What is left to read moves on in the same write as the rows the scan found. */
+const catchUpWrite = (state: AppState, batch: MaterializedImportBatch): Partial<Pick<AppState, 'inboxCatchUp'>> =>
+  batch.inboxCatchUp ? { inboxCatchUp: applyInboxCatchUp(state.inboxCatchUp, batch.inboxCatchUp) } : {};
+
 /** At most this many unread "removed by Wafra" notices are kept. */
 export const MAX_CHECKING_CORRECTIONS = 20;
 
@@ -307,6 +314,7 @@ export const applyMaterializedImportBatch = (
       historyImport: batch.historyImport ?? state.historyImport,
       parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
       recentRereadParserVersion: nextRecentReread(state, batch),
+      ...catchUpWrite(state, batch),
       ...settledTray(state, batch),
       ...batchUsage(state, batch),
     };
@@ -392,6 +400,7 @@ export const applyMaterializedImportBatch = (
     // backup is restored while an incremental capture is already in flight.
     parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
     recentRereadParserVersion: nextRecentReread(state, batch),
+    ...catchUpWrite(state, batch),
     ...(corrections ? { checkingCorrections: corrections } : {}),
     ...(bestEffortUndone ? { bestEffortUndone } : {}),
     // What is in the ledger again is not deleted any more. Here rather than in

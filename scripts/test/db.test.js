@@ -606,6 +606,7 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     // The real shared format library: pure store and matching; no URL, so no network.
     '@/lib/format-library': require('./build/format-library'),
     '@/lib/format-library-runtime': require('./build/format-library-runtime'),
+    '@/lib/inbox-catch-up': require('./build/inbox-catch-up'),
     './balances': {},
     ...realModules,
   };

@@ -193,7 +193,9 @@ export function useHistoryImport(): void {
         ? { ...getStateSnapshot(), marketId: page.detectedLaunchMarket }
         : getStateSnapshot();
       const planStartedAt = Date.now();
-      const plan = buildImportPlan(page.parsed, ledger, page.newestTs, undefined, page.declined, undefined, next.automatic === true);
+      // These pages come from new to old. A mark that is there stays: what came between it and them may not be read yet.
+      const scanMark = ledger.lastScanTs > 0 ? ledger.lastScanTs : page.newestTs;
+      const plan = buildImportPlan(page.parsed, ledger, scanMark, undefined, page.declined, undefined, next.automatic === true);
       recordRuntimeOperation('history-plan-page', Date.now() - planStartedAt);
       if (RNAppState.currentState === 'active') {
         await waitForForegroundHistoryIdle();

@@ -228,6 +228,8 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return {
           prioritizeForegroundNavigation() {},
           waitForForegroundHistoryIdle: async () => {},
+          noteTouch() {},
+          waitForUntouchedScreen: async () => {},
         };
       }
       // "After the first frames" deferral. Screen harnesses already drive
@@ -261,6 +263,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
           historyImportIncomplete: progress => !!progress && progress.status !== 'complete',
         };
       }
+      // What a scan leaves for later is a pure rule over saved times and the
+      // Review tray, so every harness runs the real one.
+      if (name === '@/lib/inbox-catch-up') return require('../build/inbox-catch-up.js');
+      if (name === '@/lib/inbox-pages') return require('../build/inbox-pages.js');
+      if (name === '@/lib/review-source-bindings') return require('../build/review-source-bindings.js');
       // Runtime performance breadcrumbs are observational only. Repair/UI
       // harnesses exercise the shipping computation and interaction paths,
       // not the diagnostics collector, so keep timing transparent unless a

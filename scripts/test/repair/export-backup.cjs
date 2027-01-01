@@ -8,6 +8,8 @@ const ts = require('typescript');
 const vm = require('node:vm');
 
 const STORE = path.resolve(__dirname, '../../../src/lib/store.tsx');
+const { applyInboxCatchUp, displacedFromReview } = require('../build/inbox-catch-up.js');
+const { emptyAlertReviewTray } = require('../build/alert-review-tray.js');
 let source;
 
 module.exports = function exportBackup(state) {
@@ -20,5 +22,5 @@ module.exports = function exportBackup(state) {
   visit(source);
   assert.ok(body, 'exportBackup found in store.tsx');
   return vm.runInNewContext(ts.transpileModule(`(${body.getText(source)})`,
-    { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { authoritativeState: { current: state } })();
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { authoritativeState: { current: state }, applyInboxCatchUp, displacedFromReview, emptyAlertReviewTray })();
 };

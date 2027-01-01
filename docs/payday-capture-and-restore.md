@@ -105,9 +105,11 @@ unencoded ledger data. The file picker and plain JSON export allow up to
    A restore sets it to the day the file was made. The date and the reminder's
    "Not now" stay on the phone: they aren't in the file, and an erase clears
    them.
-6. Payments waiting in Review aren't in the file. The person's answers there
-   are, by the message's number, time, amount and side and without a word of it,
-   so an answered message is neither asked again nor added on the next phone.
+6. Payments waiting in Review aren't in the file. Since 1.0.11 it says when
+   their texts came, so a new Android phone that has the same texts asks again.
+   The person's answers in Review are in the file, by the message's number,
+   time, amount and side and without a word of it, so an answered message is
+   neither asked again nor added on the next phone.
    Payments, cards, accounts and bill reminders the person deleted are
    remembered in it too, so they stay deleted when an update reads recent
    messages again. A full scan the person asks for brings the deleted ones back,
@@ -126,7 +128,9 @@ longer there is asked about in Review once, not added. A card payment and the
 statement of a card that is gone are shown there for reference. A bill whose
 reminder is still in the inbox isn't made again; the next reminder makes it.
 Check it on a disposable Android phone: in 1.0.8 delete one payment, one card and
-one bill of the last two weeks, then update and open the app.
+one bill of the last two weeks, then update, open the app and leave it in front
+without touching it for a minute or two: since 1.0.11 these messages are read
+again behind the scenes, page by page, and only while nobody uses the phone.
 
 ### Moving to a new iPhone
 

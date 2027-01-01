@@ -249,6 +249,7 @@ import {
   normalizeHistoryImportProgress,
   type HistoryImportProgress,
 } from '@/lib/history-import';
+import { applyInboxCatchUp, displacedFromReview, normalizeInboxCatchUp } from '@/lib/inbox-catch-up';
 import type { FxUpdate } from '@/lib/fx';
 import { cachedReferenceQuote, loadReferenceQuote } from '@/lib/fx-rates';
 import {
@@ -1898,6 +1899,8 @@ function reduceState(state: AppState, action: Action): AppState {
 
       if (action.type === 'hydrate' && Platform.OS !== 'web' && isAutomaticFounderProBuild()) next.founderPro = true;
       next.historyImport = normalizeHistoryImportProgress(next.historyImport);
+      next.inboxCatchUp = normalizeInboxCatchUp(next.inboxCatchUp);
+      if (!next.inboxCatchUp) delete next.inboxCatchUp;
       next.deletedCaptures = normalizeDeletedCaptures(next.deletedCaptures);
       if (!next.deletedCaptures) delete next.deletedCaptures;
       // Set once, at the update: until the re-read ends, `lastScanTs` moves on with every scan.
@@ -2085,9 +2088,11 @@ function reduceState(state: AppState, action: Action): AppState {
         : transaction) : identified;
       const receipted = action.receiptBindings?.length
         ? withApplePayReceipts(remembered, action.receiptBindings) : remembered;
+      const displaced = displacedFromReview(state.reviewTray, action.reviewTray, Date.now());
       return {
         ...state,
         reviewTray: action.reviewTray,
+        ...(displaced.length ? { inboxCatchUp: applyInboxCatchUp(state.inboxCatchUp, { waiting: displaced }) } : {}),
         trustedNotificationPackages: learned,
         ...(action.applePayCardLinks ? { applePayCardLinks: normalizeApplePayCardLinks(action.applePayCardLinks) } : {}),
         ...(receipted !== state.transactions ? { transactions: receipted } : {}),
@@ -4848,7 +4853,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // When this phone last made a file, or was told "Not now", is its own.
       lastBackupAt: _lastBackupAt,
       backupReminderDismissedAt: _backupReminderDismissedAt,
-      // The questions stay on this phone. The answers go along (below).
+      // The questions stay on this phone. When their messages came, and the answers, go along (below).
       reviewTray,
       // Wallet card names stay on this device; a backup carries no card link.
       applePayCardLinks: _applePayCardLinks,
@@ -4880,7 +4885,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // An arc1_ name is made with this phone's own key and says nothing elsewhere.
     const reviewAnswers = (reviewTray?.tombstones ?? []).filter(({ outcome, sourceKey }) => !sourceKey.startsWith('arc1_') &&
       (outcome === 'added' || outcome === 'dismissed' || outcome === 'duplicate'));
-    return JSON.stringify({ app: 'wafra', version: 1, exportedAt: new Date().toISOString(), data: { ...data, reviewAnswers } });
+    // The next phone reads those messages itself and asks again.
+    const inboxCatchUp = reviewTray?.pending.length
+      ? applyInboxCatchUp(rest.inboxCatchUp, { waiting: displacedFromReview(reviewTray, emptyAlertReviewTray(), Date.now()) }) : undefined;
+    return JSON.stringify({ app: 'wafra', version: 1, exportedAt: new Date().toISOString(),
+      data: { ...data, ...(inboxCatchUp ? { inboxCatchUp } : {}), reviewAnswers } });
   }, []);
 
   const restoreBackup = useCallback((json: string): boolean => {

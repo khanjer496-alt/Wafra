@@ -1871,6 +1871,9 @@ async function queueItem(id, row, publicKey) {
       if (id === '@/lib/runtime-performance') return require('./build/runtime-performance');
       if (id === '@/lib/review-source-bindings') return require('./build/review-source-bindings');
       if (id === '@/lib/inbox-names') return require('./build/inbox-names');
+      if (id === '@/lib/inbox-catch-up') return require('./build/inbox-catch-up');
+      if (id === '@/lib/history-import') return require('./build/history-import');
+      if (id === '@/lib/alert-review-tray') return require('./build/alert-review-tray');
       if (id === '@/lib/background-relay-storage') return { backgroundRelayStorage: storage };
       if (id === '@/lib/background-relay') {
         return {
@@ -1915,6 +1918,9 @@ async function queueItem(id, row, publicKey) {
         if (id === '@/lib/runtime-performance') return require('./build/runtime-performance');
         if (id === '@/lib/review-source-bindings') return require('./build/review-source-bindings');
         if (id === '@/lib/inbox-names') return require('./build/inbox-names');
+      if (id === '@/lib/inbox-catch-up') return require('./build/inbox-catch-up');
+      if (id === '@/lib/history-import') return require('./build/history-import');
+      if (id === '@/lib/alert-review-tray') return require('./build/alert-review-tray');
         if (id === '@/lib/background-relay-storage') return { backgroundRelayStorage: storage };
         if (id === '@/lib/background-relay') {
           return {
@@ -2224,6 +2230,7 @@ async function queueItem(id, row, publicKey) {
             }),
           };
         }
+        if (id === '@/lib/review-source-bindings') return require('./build/review-source-bindings');
         throw new Error(`unexpected capture executor dependency ${id}`);
       });
       const hydrated = { hydrated: true, lastScanTs: 0 };

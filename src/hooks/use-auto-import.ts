@@ -38,6 +38,7 @@ import {
   requestSmsDeliveryPermission,
   requestSmsPermission,
   subscribeInboxChanges,
+  waitForFreePhone,
 } from '@/lib/auto-import';
 import { enableRelayBackgroundSync, setChargeAlertsEnabled } from '@/lib/background-relay';
 import {
@@ -84,6 +85,7 @@ import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import { createDeferredScan } from '@/lib/deferred-scan';
 import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
 import { historyImportIncomplete } from '@/lib/history-import';
+import { readInboxCatchUp, readNewPages } from '@/lib/inbox-catch-up';
 import type { AppState, IosCaptureWarningState } from '@/lib/types';
 import type {
   WafraLiveCaptureNativeModule,
@@ -555,6 +557,24 @@ let importInFlight: {
   interactive: boolean;
   liveEvent: boolean;
 } | null = null;
+
+/** The two readers behind the scenes (inbox-catch-up.ts): of what is new, and of what is read again. Nothing waits for the second. */
+let newPagesInFlight: Promise<void> | null = null;
+let catchUpInFlight: Promise<void> | null = null;
+
+type ScanOutcome = Awaited<ReturnType<ReturnType<typeof createCaptureExecutor>['execute']>>;
+/** One answer for two pages of what is new. */
+const withNextPage = (first: ScanOutcome, next: ScanOutcome): ScanOutcome => 'transactions' in first && 'transactions' in next ? {
+  ...next,
+  kind: first.kind === 'imported' ? first.kind : next.kind,
+  transactions: first.transactions + next.transactions,
+  dues: first.dues + next.dues,
+  bills: first.bills + next.bills,
+  healed: first.healed + next.healed,
+  newAccounts: first.newAccounts + next.newAccounts,
+  transactionIds: [...first.transactionIds, ...next.transactionIds],
+  reviewAlerts: first.reviewAlerts + next.reviewAlerts,
+} : next;
 
 export type AutoImport = {
   /** Scan now. `interactive` owns explicit UI; `liveEvent` is a source-backed Android arrival. */
@@ -1061,6 +1081,43 @@ export function useAutoImport(
     );
   }, [getStateSnapshot, toast]);
 
+  const latestScan = React.useRef<AutoImport['runAutoImport']>(async () => {});
+  /**
+   * Read on where a scan stopped, page by page, and after the last of them what
+   * is read again. Both go by the ledger as it stands, so a restored one is
+   * read on as well. When one fails, every page before is saved, and the next
+   * scan goes on from there.
+   */
+  const startCatchUp = useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    const allowed = () => {
+      const current = getStateSnapshot();
+      return current.hydrated && current.onboarded && androidSmsCaptureEnabled(current) && isProActive(current) &&
+        current.historyImport?.status !== 'running';
+    };
+    const noScanUnderWay = async () => {
+      while (importInFlight) await importInFlight.promise.catch(() => {});
+    };
+    if (getStateSnapshot().inboxCatchUp?.unread) {
+      newPagesInFlight ??= readNewPages({
+        state: getStateSnapshot,
+        allowed,
+        turn: noScanUnderWay,
+        scan: () => latestScan.current(false),
+      }).catch(() => {}).finally(() => { newPagesInFlight = null; });
+    } else {
+      catchUpInFlight ??= readInboxCatchUp({
+        state: getStateSnapshot,
+        allowed,
+        turn: async () => {
+          await waitForFreePhone();
+          await noScanUnderWay();
+        },
+        step: () => captureExecutor.execute('inbox-catch-up'),
+      }).catch(() => {}).finally(() => { catchUpInFlight = null; });
+    }
+  }, [captureExecutor, getStateSnapshot]);
+
   const performAutoImport = useCallback(
     async (interactive: boolean, liveEvent = false): Promise<AutoImportOutcome> => {
       const state = getStateSnapshot();
@@ -1077,9 +1134,11 @@ export function useAutoImport(
       await syncAndroidNotificationAdmission(state).catch(() => {});
       // The first-history owner reads bounded pages from a durable cursor.
       // Running the incremental scanner beside it would parse the same inbox
-      // against a competing ledger snapshot and could advance lastScanTs past
-      // history the page coordinator has not committed yet.
-      const historyRunning = state.historyImport && state.historyImport.status !== 'complete';
+      // against a competing ledger snapshot, and before its first page is
+      // saved nothing says where new messages begin. A read that is paused or
+      // failed waits for the person; new payments must not wait with it.
+      const historyRunning = state.historyImport && state.historyImport.status !== 'complete' &&
+        (state.historyImport.status === 'running' || state.lastScanTs <= 0);
       if (historyRunning && Platform.OS !== 'android') {
         return 'history-import-running';
       }
@@ -1104,7 +1163,7 @@ export function useAutoImport(
         !(notificationSourceEnabled && hasBankNotificationAccess())) {
         return 'history-import-running';
       }
-      let outcome: Awaited<ReturnType<typeof captureExecutor.execute>> | null = null;
+      let outcome: ScanOutcome | null = null;
       let notificationOnly = false;
       // SMS and bank-app notifications have separate Android permissions.
       // A user with Notification access can process push alerts without
@@ -1169,6 +1228,15 @@ export function useAutoImport(
       if (Platform.OS !== 'ios') {
         try {
           outcome = await captureExecutor.execute(notificationOnly ? 'notification-only' : 'routine');
+          if (!notificationOnly) {
+            // Whoever asks gets one answer for all that is new, not for the first page of it.
+            let mark = state.lastScanTs;
+            for (let now = getStateSnapshot(); interactive && now.inboxCatchUp?.unread && now.lastScanTs > mark; now = getStateSnapshot()) {
+              mark = now.lastScanTs;
+              outcome = withNextPage(outcome, await captureExecutor.execute('routine'));
+            }
+            startCatchUp();
+          }
         } catch (error) {
           if (!isSmsInboxAccessError(error)) throw error;
           setSharedSmsAccessUnavailable(true);
@@ -1268,7 +1336,7 @@ export function useAutoImport(
       }
       return 'imported';
     },
-    [captureExecutor, getStateSnapshot, iosCycleDependencies, syncAndroidNotificationAdmission,
+    [captureExecutor, getStateSnapshot, iosCycleDependencies, startCatchUp, syncAndroidNotificationAdmission,
       undoBatch, toast, router, postAndroidImportNotice, showLiveCaptureFeedback],
   );
 
@@ -1329,10 +1397,11 @@ export function useAutoImport(
         if (Platform.OS === 'ios' && outcome === 'up-to-date') {
           toast.show(t('upToDateNoNew'));
         }
-        return undefined;
+        // It read one page of what is new. Whoever asks waits for the rest as well.
+        return getStateSnapshot().inboxCatchUp?.unread ? latestScan.current(true) : undefined;
       });
     },
-    [showLiveCaptureFeedback, startAutoImport, toast, iosNative],
+    [getStateSnapshot, showLiveCaptureFeedback, startAutoImport, toast, iosNative],
   );
 
   const runAndroidNotificationDrain = useCallback(async (liveEvent = false): Promise<void> => {
@@ -1510,7 +1579,6 @@ export function useAutoImport(
    * post-erase scan use the post-erase ledger rather than the one that
    * happened to be current when the listener was registered.
    */
-  const latestScan = React.useRef(runAutoImport);
   useEffect(() => {
     latestScan.current = runAutoImport;
   }, [runAutoImport]);

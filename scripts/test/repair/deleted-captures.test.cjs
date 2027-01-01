@@ -7,72 +7,20 @@
 // The same holds on the next phone, where Android gives the copied texts new
 // numbers, and for what the person answered in Review.
 //
-// Real inbox reader, parser, planner, executor and reducer. Only the phone's
-// own message store and permission are stood in for. Synthetic messages.
-// Requires `bash scripts/test/build.sh`.
+// Real inbox reader, parser, planner, executor and reducer (android-phone.cjs).
+// Synthetic messages. Requires `bash scripts/test/build.sh`.
 process.env.TZ = 'Asia/Dubai';
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const path = require('node:path');
 const test = require('node:test');
+const { phone, inbox, makeId, built, build, store, reducer, autoImport, tray, materializeImportBatch, PARSER_VERSION } = require('./android-phone.cjs');
 const exportBackup = require('./export-backup.cjs');
-const load = require('./load-typescript.cjs');
-const { loadStore } = require('../../perf/load-store.cjs');
 
-const ROOT = path.resolve(__dirname, '../../..');
-const BUILD = path.join(ROOT, 'scripts/test/build');
-const built = (name) => require(path.join(BUILD, name));
-
-// ── The phone's own parts: its message store and its key store ─────────────
-
-let inbox = [];
-let notifications = [];
-const nativeStub = (name, value) => {
-  const file = require.resolve(path.join(BUILD, name));
-  require.cache[file] = { id: file, filename: file, loaded: true, exports: { __esModule: true, default: value }, children: [], paths: [] };
-};
-nativeStub('sms-reader.js', {
-  getInboxSms: async (since, beforeDate, beforeId, max) => inbox
-    .filter((row) => row.date >= since && (row.date < beforeDate || (row.date === beforeDate && row.id < beforeId)))
-    .sort((a, b) => b.date - a.date || b.id - a.id).slice(0, max),
-  getReceived: async () => [],
-});
-nativeStub('notification-reader.js', {
-  isAvailable: () => true, isEnabled: () => true, clearCaptured: async () => true,
-  getCaptured: async () => notifications.map((row) => ({ sourceClass: 'trusted-bank', appLabel: row.title, ...row })),
-  ackCaptured: async (ids) => { notifications = notifications.filter((row) => !ids.includes(row.id)); return true; },
-});
-process.env.EXPO_PUBLIC_WAFRA_ANDROID_NOTIFICATION_CAPTURE_BETA = '1';
-const expoCrypto = built('stub-expo-crypto.js');
-expoCrypto.CryptoDigestAlgorithm = { SHA256: 'sha256' };
-expoCrypto.digestStringAsync = async (_algorithm, data) => createHash('sha256').update(data, 'utf8').digest('hex');
-built('stub-secure-store.js').__keychain.items.set('wafra.database.key.v1', 'a5'.repeat(32));
-built('stub-react-native.js').Platform.OS = 'android';
-
-const { store, reducer, build } = loadStore();
-const autoImport = build('auto-import');
-const { applyMaterializedImportBatch, materializeImportBatch } = build('ledger-import');
-const { PARSER_VERSION, PARSER_BACKFILL_VERSION } = build('sms-parser');
-const tray = build('alert-review-tray');
+const { applyMaterializedImportBatch } = build('ledger-import');
+const { PARSER_BACKFILL_VERSION } = build('sms-parser');
 const { parsedTransactionReviewEvent } = build('parsed-review-event');
 const { withoutRecordedReviews } = build('review-source-bindings');
 const { createHistoryImportProgress, normalizeHistoryImportProgress } = build('history-import');
 const { DELETED_ACCOUNT_LIMIT, DELETED_ALERT_LIMIT, forgetDeletedCaptures, normalizeDeletedCaptures, rememberDeletedCaptures } = build('deleted-captures');
-const { inboxNamesFor } = build('inbox-names');
-
-const relay = { isRelayPlatform: () => false, getRelayConfig: async () => null, getBackgroundRelayConfig: async () => null,
-  syncRelay: async () => { throw new Error('unexpected relay'); } };
-const capture = load(path.join(ROOT, 'src/lib/capture.ts'), {
-  '@/lib/auto-import': { ...autoImport, hasSmsPermission: async () => true, isSmsScanningAvailable: () => true },
-  '@/lib/background-relay-storage': {}, '@/lib/relay': relay, '@/lib/sms-parser': { PARSER_VERSION, PARSER_BACKFILL_VERSION },
-  '@/lib/review-source-bindings': build('review-source-bindings'),
-});
-const { createCaptureExecutor } = load(path.join(ROOT, 'src/lib/capture-executor.ts'), {
-  '@/lib/auto-import': autoImport, '@/lib/capture': capture, '@/lib/relay': relay,
-  '@/lib/capture-trace': { captureTrace() {}, captureTraceEnabled: () => false },
-});
-
-// ── A person's Android phone ───────────────────────────────────────────────
 
 const NOW = Date.now();
 const HOUR = 3_600_000;
@@ -82,51 +30,6 @@ const dmy = (at) => {
   const day = new Date(at);
   return `${String(day.getDate()).padStart(2, '0')}/${String(day.getMonth() + 1).padStart(2, '0')}/${day.getFullYear()}`;
 };
-
-let serial = 0;
-const makeId = (prefix) => `${prefix}-${NOW}-${++serial}-${100_000 + serial}`;
-
-function phone(messages) {
-  inbox = messages.map(([id, address, body, date]) => ({ id, address, body, date }));
-  notifications = [];
-  let state = reducer({ hydrated: false, transactions: [], accounts: [] }, { type: 'hydrate', state: {
-    onboarded: true, language: 'en', marketId: 'AE', country: 'AE', ledgerMoney: AED, parserVersion: 999, recentRereadParserVersion: 999,
-  } });
-  const act = (action) => { state = reducer(state, action); return state; };
-  const importBatch = (input) => {
-    const batch = materializeImportBatch(input, state, makeId);
-    act({ type: 'importBatch', ...batch });
-    return { ids: batch.transactions.map((row) => row.id), durable: Promise.resolve() };
-  };
-  const executor = createCaptureExecutor({ ledger: {
-    getState: () => state, getStateGeneration: () => 0, ensureDurable: async () => {}, setMarket: () => true, importBatch,
-    stageReviewAlerts: (items, _qualifications, _bindings, mode) => {
-      const batch = tray.admitPreparedReviewAlerts(state.reviewTray ?? tray.emptyAlertReviewTray(), items, Date.now(), mode);
-      act({ type: 'setReviewTray', reviewTray: batch.state });
-      return { admitted: batch.outcomes.filter((value) => value === 'admitted').length, durable: Promise.resolve(),
-        retention: () => tray.reviewRetentionReceipts(state.reviewTray, items, Date.now()) };
-    },
-  } });
-  return {
-    act,
-    get state() { return state; },
-    set state(next) { state = next; },
-    receive: (...rows) => { inbox.push(...rows.map(([id, address, body, date]) => ({ id, address, body, date }))); },
-    notify: (row) => { notifications.push(row); },
-    /** Opening the app or pulling to refresh: only what is new since last time. */
-    refresh: () => executor.execute('routine'),
-    /** The first refresh after installing a version with a newer message reader. */
-    refreshAfterUpdate: () => {
-      state = { ...state, recentRereadParserVersion: PARSER_VERSION - 1 };
-      return executor.execute('routine');
-    },
-    /** Import, "Read my messages": the full re-read the person asks for (import-sms.tsx). */
-    readWholeInboxOnRequest: async () => {
-      const scan = await autoImport.scanInbox(0, state.merchantOverrides, undefined, undefined, { inboxNames: inboxNamesFor(state) });
-      importBatch({ ...autoImport.buildImportPlan(scan.parsed, state, scan.newestTs, new Date(), scan.declined).batch, parserRereadComplete: true });
-    },
-  };
-}
 
 const rows = (state) => state.transactions.map((row) => `${row.type} ${row.amountFils} ${row.title}`).sort();
 const row = (state, title) => {
@@ -494,7 +397,7 @@ test('a file from 1.0.8 says nothing of the answers: what it has no payment for 
 
     await next.refreshAfterUpdate();
     assert.deepEqual(questions(next), ['Costa Coffee'], 'the next update asks no second time');
-    const later = restoredOn(next, inbox.map((item) => [item.id, item.address, item.body, item.date]));
+    const later = restoredOn(next, inbox().map((item) => [item.id, item.address, item.body, item.date]));
     await later.refreshAfterUpdate();
     assert.deepEqual([rows(later.state).length, questions(later)], [2, ['Costa Coffee']], 'nor does a file made of it take the doubt away');
     answer(next, next.state.reviewTray.pending[0].id, 'dismissed');
@@ -514,12 +417,13 @@ test('more questions than Review can hold wait for room; none is added or lost',
   await next.refreshAfterUpdate();
   assert.equal(next.state.reviewTray.pending.length, 50);
   assert.equal(next.state.transactions.length, 2);
-  assert.equal(next.state.recentRereadParserVersion, PARSER_VERSION - 1, 'the re-read is not over');
+  assert.equal(next.state.recentRereadParserVersion, PARSER_VERSION, 'the two weeks are read; only the questions are left');
+  assert.equal(next.state.inboxCatchUp.waiting.length, 5);
   for (const item of next.state.reviewTray.pending.slice()) answer(next, item.id, 'dismissed');
   await next.refresh();
   assert.equal(next.state.reviewTray.pending.length, 5, 'the others, now that there is room');
   assert.equal(next.state.transactions.length, 2);
-  assert.equal(next.state.recentRereadParserVersion, PARSER_VERSION);
+  assert.equal(next.state.inboxCatchUp, undefined);
 });
 
 test('two payments of one millisecond stay two; a text the ledger never had is not taken for one it lost', async () => {
@@ -768,7 +672,7 @@ test('a payment deleted in 1.0.8, which kept no list of that, is asked about aft
   assert.deepEqual([rows(mine.state), questions(mine)], [['expense 700 Carrefour'], []]);
 });
 
-test('it is still only asked about at the third refresh, while another question keeps the re-read going', async () => {
+test('it is still only asked about at the third refresh, also beside another open question', async () => {
   // The question this version asks about it is no sign that 1.0.8 had asked, and so had never added it.
   const promised = [7, 'ADCB', 'Your refund of AED 75.00 from HARBOUR GYM is being processed and will be credited to your card ending 1234.', NOW - 2 * DAY - HOUR];
   const mine = phone([GROCERIES, COFFEE, promised]);

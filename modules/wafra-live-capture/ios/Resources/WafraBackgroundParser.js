@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: b90ca759a93118fbd6dd44610126b909e788a641546a0c124c994a48770a767d
+// Generated from normal shipping TypeScript. Source SHA-256: 9713164422dca05c16c51937e04a1308ba3ba607547c9c5b8a4bd6ac597c6353
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -4343,7 +4343,7 @@ function businessPayee(name, options, paid = false) {
 "capture-source-identity":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.noticeAppOf = exports.liveMessageIdOf = exports.isUsableCaptureSourceIdentity = exports.captureSourceTimeMatches = exports.isValidAndroidSourceKey = exports.isUnboundAndroidSourceKey = exports.canonicalCaptureSourceKey = void 0;
+exports.noticeAppOf = exports.liveMessageIdOf = exports.isUsableCaptureSourceIdentity = exports.androidSourceTime = exports.captureSourceTimeMatches = exports.isValidAndroidSourceKey = exports.isUnboundAndroidSourceKey = exports.canonicalCaptureSourceKey = void 0;
 exports.alertTextClock = alertTextClock;
 const SOURCE_KEY = {
     apple: /^apple_message_review_source_([a-f0-9]{64})$/,
@@ -4408,6 +4408,11 @@ const captureSourceTimeMatches = (key, observedAt) => {
         (shape.validAndroid && Number(shape.composedTime) === observedAt);
 };
 exports.captureSourceTimeMatches = captureSourceTimeMatches;
+const androidSourceTime = (key) => {
+    const shape = shapeOf(key);
+    return shape.validAndroid && shape.composedTime !== null ? Number(shape.composedTime) : null;
+};
+exports.androidSourceTime = androidSourceTime;
 const isUsableCaptureSourceIdentity = (key, observedAt) => {
     if (key === undefined)
         return true;
@@ -7704,14 +7709,14 @@ const S = {
     },
     proContinue: { en: 'Continue to Wafra', ar: 'متابعة إلى وفرة' },
     getPro: { en: 'Get Wafra Pro', ar: 'اشترك في وفرة برو' },
-    startPlanWithPrice: {
-        en: 'Start {plan} — {price}',
-        ar: 'ابدأ الاشتراك {plan} — {price}',
+    subscribeWithPrice: {
+        en: '\u2066Subscribe · \u2068{price}\u2069 {period}\u2069',
+        ar: '\u2067اشترك · \u2068{price}\u2069 {period}\u2069',
     },
     purchaseInProgress: { en: 'Opening the store…', ar: 'جارٍ فتح المتجر…' },
     restorePurchase: { en: 'Restore purchase', ar: 'استعادة الشراء' },
-    yearly: { en: 'YEARLY', ar: 'سنوي' },
-    weekly: { en: 'WEEKLY', ar: 'أسبوعي' },
+    yearly: { en: 'Yearly', ar: 'سنوي' },
+    weekly: { en: 'Weekly', ar: 'أسبوعي' },
     perWeek: { en: 'per week', ar: 'أسبوعياً' },
     transferLabel: { en: 'Transfer', ar: 'تحويل' },
     noScreenLock: { en: 'No screen lock set up', ar: 'لا يوجد قفل شاشة' },

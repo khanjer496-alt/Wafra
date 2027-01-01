@@ -52,7 +52,9 @@ function visit(node) {
 visit(storeAst);
 const reduceNode = storeAst.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
 assert.ok(stageNode && dismissNode && reduceNode);
-const reduceState = evaluate(reduceNode.getText(storeAst) + '\nexports.reduce = reduceState;', 'reducer.ts').reduce;
+const { applyInboxCatchUp, displacedFromReview } = source('lib/inbox-catch-up');
+const reduceState = evaluate(reduceNode.getText(storeAst) + '\nexports.reduce = reduceState;', 'reducer.ts',
+  { applyInboxCatchUp, displacedFromReview }).reduce;
 function storeHarness(occupied = []) {
   const authoritativeState = { current: { hydrated: true, transactions: [], trustedNotificationPackages: [],
     reviewTray: tray.admitPreparedReviewAlerts(tray.emptyAlertReviewTray(), occupied, now).state } };

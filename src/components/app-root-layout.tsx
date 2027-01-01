@@ -36,7 +36,7 @@ import { loadHomeWidgetPreferences } from '@/lib/home-widgets';
 import { markLaunchPhase } from '@/lib/launch-performance';
 import { holdLaunchSplash, releaseLaunchSplash } from '@/lib/launch-splash';
 import { localSemanticBackgroundCancellation, setLocalSemanticAppActive } from '@/lib/local-semantic-background-policy';
-import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
+import { noteTouch, waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
 import { hydrateLocalSemanticInboxShadow } from '@/lib/local-semantic-inbox-shadow';
 import { LOCAL_SEMANTIC_E5_ENABLED } from '@/lib/local-semantic-flags';
 import { getLocalSemanticEncoder, purgeLocalSemanticArtifacts } from '@/lib/local-semantic-runtime';
@@ -48,6 +48,10 @@ import { startStoreReviewUseDays } from '@/lib/store-review';
 // capture module keeps its promise of holding no network by taking delivery
 // through a setter; this is the one call that fills it in.
 installFeedbackTransport();
+
+/** Android reads older messages behind the scenes, and only while nobody touches the screen. */
+const touched = () => noteTouch();
+const touchNotes = Platform.OS === 'android' ? { onTouchStart: touched, onTouchEnd: touched, onTouchCancel: touched } : {};
 
 /**
  * Mirrors the whole app left-to-right or right-to-left, live.
@@ -141,6 +145,7 @@ function Direction({ children }: { children: React.ReactNode }) {
         // after the reducer has updated the language, and screen-local form
         // state cannot straddle two opposite writing directions.
         key={language}
+        {...touchNotes}
         style={[StyleSheet.absoluteFill, { direction: language === 'ar' ? 'rtl' : 'ltr' }]}>
         {children}
       </View>

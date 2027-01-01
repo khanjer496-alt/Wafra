@@ -125,6 +125,8 @@ test('every scan that can meet older texts knows them by the number the ledger h
     'src/hooks/use-history-import.ts by number',
     // Woken by a text that has just arrived; it reads back two minutes at most.
     'src/lib/android-live-background.ts as numbered here',
+    // What is new, and what is read behind the scenes.
+    'src/lib/capture.ts by number',
     'src/lib/capture.ts by number',
   ]);
 });

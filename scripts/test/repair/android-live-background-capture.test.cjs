@@ -62,8 +62,8 @@ test('headless JS processes only a tiny event window and uses the normal durable
   assert.match(autoImport, /maxNotificationRows\?: number/);
   assert.match(autoImport, /includeNotificationQueue\?: boolean/);
   assert.match(autoImport,
-    /retained[\s\S]*?filter\(\(row\) => !unresolvedNotificationIdsThisSession\.has\(row\.id\)\)[\s\S]*?slice\(-notificationLimit\)/,
-    'queue bounds apply after same-session unresolved rows are skipped, and keep the newest: the queue is oldest first');
+    /retained[\s\S]*?filter\(\(row\) => \(pageEnd === null \|\| row\.ts <= pageEnd\) && !unresolvedNotificationIdsThisSession\.has\(row\.id\) &&\s+\(!notificationIdsWithoutRoom\.has\(row\.id\) \|\| room-- > 0\)\)[\s\S]*?slice\(-notificationLimit\)/,
+    'queue bounds apply after rows that were read for nothing this session are skipped, and keep the newest: the queue is oldest first');
 });
 
 test('background capture and foreground StoreProvider never become competing ledger owners', () => {

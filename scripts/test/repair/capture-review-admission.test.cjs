@@ -52,6 +52,8 @@ const autoImport = source('auto-import');
 // These capture/planner cases model a previously consented reader; permission ordering has its own suite.
 autoImport.hasSmsPermission = async () => true;
 const { scanInbox } = autoImport;
+const { collectInboxCatchUp } = source('capture', { '@/lib/background-relay-storage': {} });
+const { readInboxCatchUp } = source('inbox-catch-up');
 const local = source('local-message-record');
 const { createCaptureExecutor } = source('capture-executor');
 const now = Date.now();
@@ -188,6 +190,22 @@ function executorHarness(reviewTray = built('alert-review-tray').emptyAlertRevie
         collectRoutine: async (_state, options) => ({ ...await scanInbox(0, {}, undefined, 'en-AE', { ...options, notificationOnly }),
           source: notificationOnly ? 'push' : 'sms', needsSetup: false, ...collection }),
       } }).execute(notificationOnly ? 'notification-only' : 'routine');
+    },
+    /** What the app reads by itself after a scan. Resolves with the number of steps. */
+    async readLater() {
+      let steps = 0;
+      await readInboxCatchUp({ state: () => state, allowed: () => true, turn: async () => {}, step: () => {
+        steps += 1;
+        return createCaptureExecutor({ ledger, dependencies: { collectCatchUp: collectInboxCatchUp } }).execute('inbox-catch-up');
+      } });
+      return steps;
+    },
+    /** A step that is read again and ends with this, after `meanwhile`. */
+    runStep(reviewCandidates, meanwhile) {
+      return createCaptureExecutor({ ledger, dependencies: { collectCatchUp: async () => {
+        meanwhile();
+        return { parsed: [], declined: [], reviewCandidates, newestTs: 1, inboxScannedCount: 1, scannedCount: 1, source: 'sms', needsSetup: false, commit: async () => {} };
+      } } }).execute('inbox-catch-up');
     },
     runRelay(collectRoutine) {
       state = { ...state, privateMode: false };
@@ -392,31 +410,41 @@ test('review persistence failure prevents all ACKs and retries the same queued e
   await h.run();
   assert.equal(notifications.length, 0);
 });
-test('capacity-deferred inbox reviews preserve the inbox watermark', async () => {
+// The inbox mark used to wait for such a question. Every opening then read all
+// messages behind it again, for as long as one question stood open.
+test('an inbox question without room in Review waits by itself, and is asked as soon as there is room', async () => {
   reset(); notifications = Array.from({ length: 50 }, (_, i) => row(i));
   const h = executorHarness(); await h.run();
-  const watermark = h.state.lastScanTs;
   inbox = [{ id: 99, address: 'BNPPARIBAS', body: 'BNP Paribas: Paiement par carte débité de EUR 42,34 chez PRIVATE-BOUTIQUE', date: now }];
   await h.run(false);
-  assert.equal(h.state.lastScanTs, watermark);
+  assert.equal(h.state.lastScanTs, now, 'what arrived before it is not read again');
+  assert.deepEqual(h.state.inboxCatchUp, { waiting: [now] });
   assert.equal(h.state.reviewTray.pending.length, 50);
+  assert.equal(await h.readLater(), 0, 'without room it is not read either');
+  h.resolveOldest();
+  assert.equal(await h.readLater(), 1);
+  assert.equal(h.state.reviewTray.pending.length, 50);
+  assert.ok(h.state.reviewTray.pending.some(item => item.observedAt === now), 'the question was not lost');
+  assert.equal(h.state.inboxCatchUp, undefined, 'and does not wait any longer');
+  assert.equal(h.state.lastScanTs, now);
 });
-test('collector cropping also preserves the inbox watermark before any tray existed', async () => {
+test('a question the collector had no room for waits by itself, also before any tray existed', async () => {
   reset();
   inbox = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, address: 'BNPPARIBAS',
     body: `BNP Paribas: Paiement par carte débité de EUR ${10 + i},34 chez PRIVATE-BOUTIQUE`, date: now - 50000 + i * 1000 }));
   const h = executorHarness();
   await h.run(false);
-  assert.equal(h.state.lastScanTs, 1);
+  assert.equal(h.state.lastScanTs, now);
   assert.equal(h.state.reviewTray.pending.length, 50);
+  assert.deepEqual(h.state.inboxCatchUp, { waiting: [now - 50000] });
   h.resolveOldest();
-  await h.run(false);
+  await h.readLater();
   assert.equal(h.state.reviewTray.pending.length, 50);
   assert.ok(h.state.reviewTray.pending.some(item => item.observedAt === now - 50000), 'known sources no longer hide the cropped oldest inbox review');
-  assert.equal(h.state.lastScanTs, 1, 'pending overlap keeps cursor backpressure during persistence');
+  assert.equal(h.state.inboxCatchUp, undefined);
   while (h.state.reviewTray.pending.length) h.resolveOldest();
   await h.run(false);
-  assert.equal(h.state.lastScanTs, now, 'final review decisions release cursor backpressure');
+  assert.equal(h.state.reviewTray.pending.length, 0, 'an answered question is not asked again');
 });
 test('a known in-memory review is ACKed only after durability and cannot survive an erase/restore generation change', async () => {
   reset(); notifications = [row(120)];
@@ -475,22 +503,47 @@ test('an expired inbox source no longer holds the cursor or parser receipt and i
   assert.equal(h.state.reviewTray.tombstones.filter(x => x.outcome === 'expired').length, 1, 'counted once, not per read');
   assert.ok(h.state.lastScanTs > watermark, 'only expired sources remain, so the cursor advances');
 });
-test('a vanished skipped inbox review cannot advance its cursor or parser receipt', async () => {
+test('an inbox question that vanishes while its message is passed over is asked again', async () => {
   reset(); notifications = [row(120)];
-  inbox = [{ id: 99, address: 'BNPPARIBAS', body: 'BNP Paribas: Paiement par carte débité de EUR 42,34 chez PRIVATE-BOUTIQUE', date: now }];
+  const payment = (id, euros, date) => ({ id, address: 'BNPPARIBAS', body: `BNP Paribas: Paiement par carte débité de EUR ${euros},34 chez PRIVATE-BOUTIQUE`, date });
+  inbox = [payment(99, 42, now)];
   const h = executorHarness(); await h.run(false);
-  const watermark = h.state.lastScanTs;
   notifications = [row(120)]; acknowledged = [];
-  inbox.push({ id: 100, address: 'BNPPARIBAS', body: 'Account settings updated.', date: now + 1000 });
+  inbox.push(payment(100, 43, now + 1000));
   let release;
   h.setDurable(new Promise(resolve => { release = resolve; }));
-  const pending = h.run(false, { recentRereadParserVersion: 999 });
-  await new Promise(resolve => setTimeout(resolve, 10));
+  const pending = h.run(false);
+  while (h.state.reviewTray.pending.length < 3) await new Promise(resolve => setTimeout(resolve, 5));
   h.loseReviews('evicted');
   release(); await pending;
-  assert.equal(h.state.lastScanTs, watermark);
+  assert.deepEqual([...h.state.inboxCatchUp.waiting].sort(), [now, now + 1000]);
+  assert.equal(acknowledged.length, 0, 'a queued alert stays queued');
+  h.setDurable(Promise.resolve());
+  await h.readLater();
+  assert.deepEqual(h.state.reviewTray.pending.map(item => item.observedAt), [now, now + 1000]);
+  assert.equal(h.state.inboxCatchUp, undefined);
+});
+test('what is read again is not asked about when its payment was added or deleted in the meantime', async () => {
+  // Reading again keeps out of everybody's way. Until it ends, another scan or the person can have settled the message.
+  reset();
+  inbox = [{ id: 99, address: 'BNPPARIBAS', body: 'BNP Paribas: Paiement par carte débité de EUR 42,34 chez PRIVATE-BOUTIQUE', date: now }];
+  const { reviewCandidates } = await scanInbox(0, {}, undefined, 'en-AE');
+  const { sourceKey } = reviewCandidates[0];
+  for (const [meanwhile, asked] of [[{}, 1], [{ transactions: [{ id: 'added', smsKey: sourceKey, ts: now }] }, 0],
+    [{ deletedCaptures: { alerts: { [`ha99t${now}`]: now } } }, 0]]) {
+    const h = executorHarness();
+    await h.runStep(reviewCandidates, () => h.updateState(meanwhile));
+    assert.equal(h.state.reviewTray.pending.length, asked, JSON.stringify(meanwhile));
+  }
+});
+test('an inbox question whose message has no known time keeps the inbox mark and the reader receipt', async () => {
+  reset(); notifications = [row(120)];
+  const h = executorHarness(); await h.run(false);
+  const mark = h.state.lastScanTs;
+  await h.run(false, { newestTs: now, recentRereadParserVersion: 999, skippedKnownInboxReviewSourceKeys: ['older_source_without_a_time'] });
+  assert.equal(h.state.lastScanTs, mark);
   assert.equal(h.state.recentRereadParserVersion, undefined);
-  assert.equal(acknowledged.length, 0);
+  assert.equal(h.state.inboxCatchUp, undefined);
 });
 test('more than a tray of queued observations all reach a durable outcome after capacity is released', async () => {
   reset(); notifications = Array.from({ length: 60 }, (_, i) => row(i));

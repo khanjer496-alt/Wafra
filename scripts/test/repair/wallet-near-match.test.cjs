@@ -32,6 +32,7 @@ const { admitPreparedReviewAlert, emptyAlertReviewTray, pruneAlertReviewTray, re
 const { canonicalCaptureSourceKey } = current('capture-source-identity');
 const { reconcileCaptureDuplicates } = current('dedupe');
 const { applyHealPatch } = current('heal');
+const { applyInboxCatchUp, displacedFromReview } = current('inbox-catch-up');
 const { setActiveMarket, setLedgerCurrency } = current('markets');
 setActiveMarket('AE'); setLedgerCurrency('AED', 2);
 
@@ -48,7 +49,7 @@ const state = (transactions = [wallet()], extra = {}) => ({ hydrated: true, mark
 const sms = extra => ({ kind: 'transaction', type: 'expense', amountFils: 25000, currency: 'AED', merchant: 'CARREFOUR MOE DXB',
   categoryGuess: 'groceries', date, smsTs: at + 5 * MIN, channel: 'inbox', bankHint: 'ADIB',
   card: { kind: 'credit', last4: '4417' }, sourceEventId: 'a'.repeat(64), ...extra });
-// The store's actual reducer switch (setReviewTray has no runtime dependencies).
+// The store's actual reducer switch, with what its setReviewTray calls.
 const storeText = fs.readFileSync(path.join(root, 'src/lib/store.tsx'), 'utf8');
 const storeSource = ts.createSourceFile('store.tsx', storeText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const reduceNode = storeSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
@@ -56,7 +57,8 @@ const reduceState = (() => {
   const js = ts.transpileModule(reduceNode.getText(storeSource) + '\nmodule.exports = reduceState;',
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  new Function('module', 'exports', 'applyHealPatch', js)(module, module.exports, applyHealPatch);
+  new Function('module', 'exports', 'applyHealPatch', 'applyInboxCatchUp', 'displacedFromReview', js)(
+    module, module.exports, applyHealPatch, applyInboxCatchUp, displacedFromReview);
   return module.exports;
 })();
 const plan = (rows, s = state(), today = new Date(at + 10 * MIN)) => buildImportPlan(rows, s, 0, today);

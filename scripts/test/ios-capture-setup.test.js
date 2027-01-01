@@ -4695,6 +4695,7 @@ struct WafraBankSenderRegistryTests {
             }),
           };
         }
+        if (id === '@/lib/inbox-catch-up') return { readNewPages: async () => {}, readInboxCatchUp: async () => {} };
         if (id === '@/lib/haptics') return { committed: () => {} };
         if (id === '@/lib/history-import') {
           return { historyImportIncomplete: (progress) => !!progress && progress.status !== 'complete' };

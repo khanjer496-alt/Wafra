@@ -17,6 +17,7 @@ const { toISODate } = require(path.join(build, 'format.js'));
 const { parseIosApplePayRecord } = require(path.join(build, 'ios-apple-pay-record.js'));
 const { buildImportPlan } = require(path.join(build, 'import-plan.js'));
 const { applyHealPatch } = require(path.join(build, 'heal.js'));
+const { applyInboxCatchUp, displacedFromReview } = require(path.join(build, 'inbox-catch-up.js'));
 const { isValidBackupState } = require(path.join(build, 'backup-validation.js'));
 const { transactionSource } = require(path.join(build, 'transaction-source.js'));
 const { setActiveMarket, setLedgerCurrency, bankIdentityForName } = require(path.join(build, 'markets.js'));
@@ -224,11 +225,12 @@ const reduceState = (() => {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
   new Function('module', 'exports', 'APPLE_PAY_REVIEW_SOURCE_KEY', 'holdsApplePayReceipt', 'assertImportBatchMoney',
-    'sortTxs', 'normalizeApplePayCardLinks', 'withUsage', 'transactionsUsage', js)(module, module.exports, dedupe.APPLE_PAY_REVIEW_SOURCE_KEY,
+    'sortTxs', 'normalizeApplePayCardLinks', 'withUsage', 'transactionsUsage', 'applyInboxCatchUp', 'displacedFromReview', js)(
+    module, module.exports, dedupe.APPLE_PAY_REVIEW_SOURCE_KEY,
     links.holdsApplePayReceipt, (_state, batch) => { moneyChecks.push(batch.transactions.length); },
     rows => [...rows].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)), links.normalizeApplePayCardLinks,
     // Anonymous usage counts (usage-counts.test.js covers them): nothing recorded here.
-    () => ({}), () => null);
+    () => ({}), () => null, applyInboxCatchUp, displacedFromReview);
   return module.exports;
 })();
 

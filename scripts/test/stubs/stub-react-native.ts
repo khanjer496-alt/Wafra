@@ -10,6 +10,8 @@
 export const Platform: { OS: 'ios' | 'android' | 'web'; Version: string | number } = { OS: 'ios', Version: '27.0' };
 
 // Scheduling tests can switch lifecycle state without replacing scanner logic.
+export const Keyboard = { isVisible: (): boolean => false };
+
 export const AppState: {
   currentState: 'active' | 'background' | 'inactive' | null;
   addEventListener: (

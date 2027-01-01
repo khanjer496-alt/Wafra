@@ -65,6 +65,7 @@ export type RuntimeOperationTag =
   | 'bills-agenda-window'
   | 'notification-drain'
   | 'capture-collect'
+  | 'catch-up-collect'
   | 'capture-source-keys'
   | 'capture-parse'
   | 'capture-inspect'
@@ -103,6 +104,7 @@ const OPERATION_TAGS: Record<RuntimeOperationTag, true> = {
   'bills-agenda-window': true,
   'notification-drain': true,
   'capture-collect': true,
+  'catch-up-collect': true,
   'capture-source-keys': true,
   'capture-parse': true,
   'capture-inspect': true,

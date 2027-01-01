@@ -145,7 +145,7 @@ const smsReaderNativeSource = fs.readFileSync(path.join(
     ) &&
       /waitForForegroundHistoryIdle\(FOREGROUND_HISTORY_PAGE_GAP_MS\)/.test(historyHookSource) &&
       /await waitForForegroundHistoryIdle\(\);/.test(historyHookSource) &&
-      /blockedUntil = Math\.max\(blockedUntil, now \+ quietMs\)/.test(prioritySource),
+      /blockedUntil = now \+ Math\.max\(quietMs, foregroundHistoryBlockedFor\(now\)\)/.test(prioritySource),
   );
   ok(
     'history page timings separate scan, planning, and durable save',

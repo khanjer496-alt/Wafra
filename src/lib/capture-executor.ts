@@ -7,7 +7,7 @@
  */
 import { buildImportPlan, type ImportPlan, type ScannedSms } from '@/lib/auto-import';
 import { StatementFilingError } from '@/lib/statement-import-flow';
-import { collectNewMessages, type CaptureSource } from '@/lib/capture';
+import { collectInboxCatchUp, collectNewMessages, type CaptureSource } from '@/lib/capture';
 import {
   ackRelay,
   getBackgroundRelayConfig,
@@ -27,12 +27,12 @@ import type {
 } from '@/lib/types';
 import { emptyAlertReviewTray, partitionReviewsByCapacity, reviewReceiptReleasesPage, reviewReceiptSettled, settleReviewStage, requiresReviewRetention, type ReviewEntry } from '@/lib/alert-review-tray';
 import { stageWalletNearMatches } from '@/lib/wallet-near-match';
-import type { ReviewSourceBinding } from '@/lib/review-source-bindings';
+import { withoutRecordedReviews, type ReviewSourceBinding } from '@/lib/review-source-bindings';
 import { captureTrace, captureTraceEnabled } from '@/lib/capture-trace';
 import { recordRuntimeOperation } from '@/lib/runtime-performance';
-import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
+import { androidSourceTime, canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 
-type CaptureIntent = 'routine' | 'notification-only' | 'supplemental' | 'setup-verification' | 'background';
+type CaptureIntent = 'routine' | 'notification-only' | 'inbox-catch-up' | 'supplemental' | 'setup-verification' | 'background';
 
 interface CaptureImportSummary {
   /** Relay returned a full page; supplemental callers should drain another page after yielding. */
@@ -106,6 +106,7 @@ interface BackgroundCaptureAdapter {
 
 interface CaptureExecutorDependencies {
   collectRoutine: typeof collectNewMessages;
+  collectCatchUp: typeof collectInboxCatchUp;
   planRows: typeof buildImportPlan;
   getRelay: () => Promise<RelayConfig | null>;
   getBackgroundRelay: () => Promise<BackgroundRelayConfig | null>;
@@ -252,6 +253,7 @@ export const createCaptureExecutor = ({
 }: CaptureExecutorOptions): CaptureExecutor => {
   const dependencies: CaptureExecutorDependencies = {
     collectRoutine: collectNewMessages,
+    collectCatchUp: collectInboxCatchUp,
     planRows: buildImportPlan,
     getRelay: getRelayConfig,
     getBackgroundRelay: getBackgroundRelayConfig,
@@ -292,7 +294,7 @@ export const createCaptureExecutor = ({
     await dependencies.recordAutomationProof(active, marker);
   };
 
-  const executeRoutine = async (notificationOnly = false): Promise<CaptureExecutionOutcome> => {
+  const executeRoutine = async (notificationOnly = false, catchUp = false): Promise<CaptureExecutionOutcome> => {
     const activeLedger = requireLedger();
     const state = activeLedger.getState();
     if (!state.hydrated) return { kind: 'not-hydrated' };
@@ -304,15 +306,15 @@ export const createCaptureExecutor = ({
     // optimization on adapters without a replacement-generation guard.
     const currentReviewClaims = () => reviewSourceClaims(activeLedger.getState());
     const knownReviewSourceKeys = generation === undefined ? [] : [...currentReviewClaims()];
-    const knownPendingReviewSources = new Set((state.reviewTray?.pending ?? [])
-      .map(item => canonicalCaptureSourceKey(item.sourceKey, item.observedAt)));
 
     const tracing = captureTraceEnabled();
     const traceStarted = tracing ? Date.now() : 0;
     captureTrace('routine:start');
     const collectStarted = Date.now();
-    const collected = await dependencies.collectRoutine(state, { notificationOnly, knownReviewSourceKeys });
-    recordRuntimeOperation('capture-collect', Date.now() - collectStarted);
+    const collected = catchUp
+      ? await dependencies.collectCatchUp(state, { knownReviewSourceKeys })
+      : await dependencies.collectRoutine(state, { notificationOnly, knownReviewSourceKeys });
+    recordRuntimeOperation(catchUp ? 'catch-up-collect' : 'capture-collect', Date.now() - collectStarted);
     captureTrace('collect:done', collected.parsed.length, tracing ? Date.now() - traceStarted : 0);
     if (collected.needsSetup) return { kind: 'needs-setup' };
     // Inbox/relay I/O can overlap a hand edit or another import. Do not use
@@ -329,9 +331,14 @@ export const createCaptureExecutor = ({
     }
     // Native and relay collectors can retain observations in encrypted queues.
     // Never evict existing money evidence merely to make room for this page.
-    const candidates = collected.reviewCandidates ?? [];
+    const ledgerNow = activeLedger.getState();
+    // The ledger row of a message is its outcome: what is read again is not asked about beside it. A step may take
+    // minutes, and a scan or the person can have settled the message by now.
+    const candidates = catchUp
+      ? withoutRecordedReviews(collected.reviewCandidates, ledgerNow.transactions, ledgerNow.deletedCaptures?.alerts)
+      : collected.reviewCandidates ?? [];
     const capacity = collected.source === 'sms' || collected.source === 'push' || collected.source === 'relay'
-      ? partitionReviewsByCapacity(activeLedger.getState().reviewTray ?? emptyAlertReviewTray(), candidates, Date.now())
+      ? partitionReviewsByCapacity(ledgerNow.reviewTray ?? emptyAlertReviewTray(), candidates, Date.now())
       : { admit: candidates, deferred: [] };
     const reviewCandidates = capacity.admit;
     const deferredReviewSourceKeys = capacity.deferred.map(item => item.sourceKey);
@@ -346,19 +353,28 @@ export const createCaptureExecutor = ({
           ...reviewCandidates.filter(requiresReviewRetention).map(item => canonicalCaptureSourceKey(item.sourceKey, item.observedAt))]
           .filter(key => !currentClaims.has(canonicalCaptureSourceKey(key)))];
     };
-    const skippedInboxSources = collected.skippedKnownInboxReviewSourceKeys ?? [];
-    const skippedInboxNeedsRetry = () => {
-      const claims = currentReviewClaims();
-      return skippedInboxSources.some(key => knownPendingReviewSources.has(canonicalCaptureSourceKey(key)) ||
-        !claims.has(canonicalCaptureSourceKey(key)));
+    // A text whose question found no room in Review is read again once there
+    // is some, and it alone (inbox-catch-up.ts). The cursor and the parser
+    // receipts move on: they used to wait for it, and for as long as a single
+    // question stood open every opening read weeks of messages again. They
+    // wait only where nothing tells when the message came.
+    let deferInbox = false;
+    const waitingMessages = new Set<number>();
+    const askAgain = (observedAt: number | null) => {
+      if (collected.source === 'sms' && observedAt !== null) waitingMessages.add(observedAt);
+      else deferInbox = true;
     };
-    // Pending claims can disappear during any later persistence await without
-    // a ledger replacement. Keep the monotonic cursor and parser receipts
-    // unchanged for this scan rather than advancing and trying to rewind.
-    // Known-source filtering still exposes older cropped rows; completion
-    // resumes once the overlapping pending reviews have final decisions.
-    let deferInbox = collected.deferredInboxReviews || capacity.deferred.some(item => item.channel !== 'push') ||
-      skippedInboxNeedsRetry();
+    if (collected.deferredInboxReviews && !collected.deferredInboxReviewTimes?.length) deferInbox = true;
+    for (const observedAt of collected.deferredInboxReviewTimes ?? []) askAgain(observedAt);
+    for (const item of capacity.deferred) if (item.channel !== 'push') askAgain(item.observedAt);
+    // Open or answered, a question settles its message. A claim the scan went
+    // by can disappear without an answer until the write below.
+    const noteVanishedReviews = () => {
+      const claims = currentReviewClaims();
+      for (const key of collected.skippedKnownInboxReviewSourceKeys ?? []) {
+        if (!claims.has(canonicalCaptureSourceKey(key))) askAgain(androidSourceTime(canonicalCaptureSourceKey(key)));
+      }
+    };
     let reviewAlerts = 0;
     if (reviewCandidates.length > 0 || (collected.reviewSourceBindings?.length ?? 0) > 0) {
       if (!activeLedger.stageReviewAlerts) {
@@ -377,7 +393,7 @@ export const createCaptureExecutor = ({
         if (requiresReviewRetention(item) && !retention.some(entry => entry.sourceKey === canonicalCaptureSourceKey(item.sourceKey, item.observedAt) &&
             reviewReceiptReleasesPage(entry.outcome))) {
           deferredReviewSourceKeys.push(item.sourceKey);
-          if (item.channel !== 'push') deferInbox = true;
+          if (item.channel !== 'push') askAgain(item.observedAt);
         }
       }
       captureTrace('reviews:done', reviewAlerts, tracing ? Date.now() - reviewStarted : 0);
@@ -405,7 +421,7 @@ export const createCaptureExecutor = ({
     // real operation that could be blocking the JS thread.
     let planMs = 0;
     const planAgainst = (ledgerState: AppState): ImportPlan => {
-      deferInbox ||= skippedInboxNeedsRetry();
+      noteVanishedReviews();
       const planStarted = Date.now();
       captureTrace('plan:start', collected.parsed.length);
       const result = dependencies.planRows(
@@ -449,8 +465,7 @@ export const createCaptureExecutor = ({
     const nearMatches = stageNearMatches(activeLedger, planned);
     const plan = nearMatches.plan;
     reviewAlerts += nearMatches.admitted;
-    // Without its receipt the re-read runs again, and asks the rest once Review has room.
-    deferInbox ||= nearMatches.held;
+    for (const observedAt of nearMatches.heldAt) askAgain(observedAt);
     captureTrace('plan:done', plan.txCount + plan.healedCount, tracing ? planMs : 0);
     // The parser version is a durable migration receipt. Only the collection
     // that actually started at the beginning of the Android inbox may carry
@@ -463,16 +478,20 @@ export const createCaptureExecutor = ({
       ...(collected.historyImport && !deferInbox ? { historyImport: collected.historyImport } : {}),
       ...(collected.recentRereadParserVersion !== undefined && !deferInbox
         ? { recentRereadParserVersion: collected.recentRereadParserVersion } : {}),
+      ...((collected.inboxCatchUp && !deferInbox) || waitingMessages.size > 0 ? { inboxCatchUp: {
+        ...(deferInbox ? {} : collected.inboxCatchUp),
+        ...(waitingMessages.size > 0 ? { waiting: [...waitingMessages] } : {}),
+      } } : {}),
     };
 
     if (!hasChanges(plan)) {
       // A review-only Android scan still consumed the inbox up to newestTs.
       // Persist that cursor after the sanitized tray is durable; otherwise it
-      // rereads an already handled review window forever. Cropped/deferred
-      // inbox evidence keeps the existing watermark above. Relay rows use ACKs.
+      // rereads an already handled review window forever. Relay rows use ACKs.
       if (collected.source === 'sms' &&
         (importBatch.lastScanTs > stateAtPlan.lastScanTs ||
           importBatch.parserRereadComplete === true || importBatch.historyImport !== undefined ||
+          importBatch.inboxCatchUp !== undefined ||
           (importBatch.recentRereadParserVersion ?? 0) > (stateAtPlan.recentRereadParserVersion ?? 0))) {
         // Runtime diagnostics are always active in tester builds. Do not zero
         // this clock when verbose capture tracing is off; that records an
@@ -849,6 +868,7 @@ export const createCaptureExecutor = ({
     execute: async (intent) => {
       if (intent === 'routine') return executeRoutine();
       if (intent === 'notification-only') return executeRoutine(true);
+      if (intent === 'inbox-catch-up') return executeRoutine(false, true);
       if (intent === 'supplemental') return executeSupplemental();
       if (intent === 'setup-verification') return executeSetupVerification();
       return executeBackground();

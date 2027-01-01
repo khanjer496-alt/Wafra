@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 27 December 2026_
+_Last updated: 1 January 2027_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -314,7 +314,8 @@ When you answer a question in Review, Wafra remembers the answer for 90 days,
 so that the same message is not asked about or added again. It keeps the
 message's number, its time and amount and whether money went out or came in, and
 no message text or merchant name. A backup file you create contains these
-answers, but not the questions still waiting. **Erase all data** removes them.
+answers. Of the questions still waiting it contains only when their messages
+came, so that a new phone can ask them again. **Erase all data** removes them.
 
 iOS Keychain items can survive an uninstall. To erase the relay registration
 and its local key deterministically, use **Settings → Data and help → Erase all data** while

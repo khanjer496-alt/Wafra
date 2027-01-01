@@ -99,6 +99,12 @@ export const captureSourceTimeMatches = (key: string, observedAt: number): boole
     (shape.validAndroid && Number(shape.composedTime) === observedAt);
 };
 
+/** When the message of this key came, or null for a key that does not say: only an Android text bound to its time does. */
+export const androidSourceTime = (key: string): number | null => {
+  const shape = shapeOf(key);
+  return shape.validAndroid && shape.composedTime !== null ? Number(shape.composedTime) : null;
+};
+
 /**
  * Whether a stored/captured identity may participate in ANY matching index.
  * Preserve malformed Android rows as money, but never use them to identify,
