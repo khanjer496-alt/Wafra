@@ -25,6 +25,19 @@ class PlayCatalogTest {
     return ProductDetails::class.java.getDeclaredConstructor(String::class.java).apply { isAccessible = true }.newInstance(json)
   }
 
+  private fun answer(products: List<ProductDetails>?) =
+    products?.let { PlayRead.success(it) } ?: PlayRead.failure(null)
+
+  @Test fun aFailedReadCarriesOnlyItsCodeAndAnEmptyCatalogStaysAList() = runBlocking {
+    for (code in listOf(3, 2, -3, null)) {
+      val catalog = PlayCatalog({ null }, { Any() }, { PlayRead.failure(code) }) { error("No purchase expected") }
+      assertEquals(mapOf("responseCode" to code), catalog.prices())
+      assertEquals("unavailable", catalog.purchase(PlayQuote.select(listOf(product())).single().fields))
+    }
+    val empty = PlayCatalog({ null }, { Any() }, { PlayRead.success(emptyList()) }) { error("No purchase expected") }
+    assertEquals(emptyList<Any>(), empty.prices())
+  }
+
   @Test fun onlyExactPlansAndDisplayValuesCrossBridge() {
     val rows = PlayQuote.select(listOf(product(), product("yearly")))
     assertEquals(listOf("wafra_pro_weekly:weekly:sw-none", "wafra_pro_yearly:yearly:sw-none"),
@@ -49,12 +62,13 @@ class PlayCatalogTest {
     var now: List<ProductDetails>? = listOf(product())
     var purchases = 0
     var foreground: Any? = Any()
-    val catalog = PlayCatalog({ null }, { foreground }, { now }) { fresh ->
+    val catalog = PlayCatalog({ null }, { foreground }, { answer(now) }) { fresh ->
       purchases++
       assertSame(now!!.single(), fresh.details)
       "pending"
     }
-    val quote = catalog.prices()!!.single()
+    val quote = PlayQuote.select(now!!).single().fields
+    assertEquals(listOf(quote), catalog.prices())
     for (change in listOf(product("yearly"), product(micros = 4123001), product(price = "4.123"),
       product(currency = "USD"), product(twoOffers = true))) {
       now = listOf(change)
@@ -74,7 +88,7 @@ class PlayCatalogTest {
   @Test fun leavingAndReturningDuringPriceVerificationCannotLaunchCheckout() = runBlocking {
     var session = Any()
     val quote = PlayQuote.select(listOf(product())).single().fields
-    val catalog = PlayCatalog({ null }, { session }, { session = Any(); listOf(product()) }) {
+    val catalog = PlayCatalog({ null }, { session }, { session = Any(); answer(listOf(product())) }) {
       error("A fresh tap is required after returning to the app")
     }
     assertEquals("unavailable", catalog.purchase(quote))
@@ -85,7 +99,7 @@ class PlayCatalogTest {
     val response = CompletableDeferred<List<ProductDetails>>()
     val quote = PlayQuote.select(listOf(product())).single().fields
     val foreground = Any()
-    val catalog = PlayCatalog({ null }, { foreground }, { start.complete(Unit); response.await() }) {
+    val catalog = PlayCatalog({ null }, { foreground }, { start.complete(Unit); answer(response.await()) }) {
       error("No purchase expected")
     }
     val first = async { catalog.purchase(quote) }

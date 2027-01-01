@@ -44,13 +44,27 @@ export interface AndroidPlayQuote {
   purchase: () => Promise<'purchased' | 'cancelled' | 'pending' | 'failed' | 'unavailable'>;
 }
 
+/** Play did not answer a price read. Only Play's own response code is kept. */
+export interface AndroidPlayPriceFailure { responseCode: number }
+
+const PLAY_FAILURE_CODES = [-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 12];
+/** Failures that say Play could not be reached, rather than what it decided. */
+const PLAY_CONNECTION_CODES = new Set([-3, -1, 2, 6, 12]);
+export const isPlayConnectionFailure = (code: number | null): boolean =>
+  code !== null && PLAY_CONNECTION_CODES.has(code);
+
 /** PlayCatalog enforces the exact base plan, no promotions and the renewal
  * period in native code. Keep the original micros for revalidation on tap.
- * Only the displayed offer leaves the provider, never the purchase callback. */
-export async function queryAndroidPlayQuotes(): Promise<AndroidPlayQuote[] | null> {
+ * Only the displayed offer leaves the provider, never the purchase callback.
+ * A failed read returns its code, or null when there is none (older binaries). */
+export async function queryAndroidPlayQuotes(): Promise<AndroidPlayQuote[] | AndroidPlayPriceFailure | null> {
   const bridge = native;
   if (!bridge?.queryProPrices || !bridge.purchaseQuotedPro) return null;
   const rows = await bridge.queryProPrices();
+  if (rows && typeof rows === 'object' && !Array.isArray(rows)) {
+    const { responseCode } = rows as Record<string, unknown>;
+    return typeof responseCode === 'number' && PLAY_FAILURE_CODES.includes(responseCode) ? { responseCode } : null;
+  }
   const ids = proProductIdsForPlatform('android');
   if (!Array.isArray(rows) || rows.length > ids.length) return null;
   const quotes: AndroidPlayQuote[] = [];
@@ -97,7 +111,7 @@ export async function queryAndroidPlaySubscriptions(): Promise<AndroidPlaySubscr
     // Only a native failed query carries a retry hint. Discard any attached
     // purchase data, IDs and messages. Malformed success replies stay unknown.
     if (value.status === 'unknown' && typeof value.responseCode === 'number' &&
-        [-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 12].includes(value.responseCode)) {
+        PLAY_FAILURE_CODES.includes(value.responseCode)) {
       return { ...unknown(), responseCode: value.responseCode };
     }
     if (value.responseCode !== 0 || (value.status !== 'active' && value.status !== 'inactive')) return unknown();

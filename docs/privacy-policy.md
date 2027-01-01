@@ -423,7 +423,8 @@ refreshes.
   iPhone History). During a visit, reports can say whether the
   app was opened that day and roughly how long ago it was first opened (a
   range such as "2 to 7 days"), which setup steps were reached, whether
-  free access had ended, where a Pro screen opened, which plans loaded,
+  free access had ended, where a Pro screen opened, which plans loaded
+  or the general reason they did not,
   and counts of weekly and yearly checkout attempts, their outcomes and
   purchase restores. Starting with version 1.0.6, counts can also cover
   first visits to setup screens, the time spent on each in broad ranges

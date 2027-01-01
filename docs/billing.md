@@ -404,6 +404,18 @@ answer preserves the previous entitlement. Never retry the purchase itself.
 Optional anonymous diagnostic counters distinguish recovered reads, empty
 catalogs, invalid plans and failed requests. Older reports cannot show the cause.
 
+A failed direct price query returns only Play's response code. After a quick
+connection failure Wafra asks once more, never after a timeout. Beside
+`play_catalog_error` it then counts at most one reason: `play_catalog_unavailable`
+(billing unavailable or unsupported, for example no Play account),
+`play_catalog_connection` (network, service or timeout) or
+`play_catalog_refused` (item unavailable or developer error). Other failures and
+older binaries count no reason. When Play answers but neither plan is usable
+(missing, inactive, or with an extra offer or wrong period) the count is
+`play_catalog_empty`; when only one is, see `prices_weekly_only` and
+`prices_yearly_only`. Before release, confirm that Pulse drops counters it does
+not know, as usage-counts.ts expects, or teach it these three first.
+
 For a Play check use the Wafra license tester on a clean emulator with Google Play.
 Open the official app.wafra.android listing and confirm localized plan prices. Cancel
 once and verify that access stays unchanged. Only proceed with an explicit Google

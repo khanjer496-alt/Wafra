@@ -46,6 +46,9 @@ async function open(mode, patch, { primaryFails = false, imageFails = false } = 
     const local = url.origin === new URL(base).origin || ['data:', 'blob:'].includes(url.protocol);
     return local ? route.continue() : route.abort();
   });
+  // Demo purchases are dated from today, and on some days Home lists only
+  // reviewed brands, which are never searched. This day lists one that is.
+  await context.clock.install({ time: new Date('2026-12-27T12:00:00Z') });
   const page = await context.newPage();
   // The sample payments end today, so the shops on Home follow the date. On this day two of them are not in the
   // reviewed catalogue (Arabian Tea House, RTA Nol) and are searched by name; on others, such as 31 December, none is.

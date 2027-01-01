@@ -55,6 +55,15 @@ internal class PlayQuote private constructor(
   }
 }
 
+/** One answer from Play: its products, or only the response code of the failure. */
+internal class PlayRead private constructor(val products: List<ProductDetails>?, val failureCode: Int?) {
+  companion object {
+    fun success(products: List<ProductDetails>) = PlayRead(products, null)
+    /** Never carries BillingResult.debugMessage. A null code means Play gave none. */
+    fun failure(code: Int?) = PlayRead(null, code)
+  }
+}
+
 /**
  * A short-lived, read-only Play connection bypasses Superwall 2.7.24's cached
  * failed product IDs. Only Superwall presents checkout. No Play tokens or
@@ -63,7 +72,7 @@ internal class PlayQuote private constructor(
 internal class PlayCatalog(
   context: () -> Context?,
   private val session: () -> Any?,
-  private val read: suspend () -> List<ProductDetails>? = { context()?.let { readProducts(it) } },
+  private val read: suspend () -> PlayRead = { context()?.let { readProducts(it) } ?: PlayRead.failure(null) },
   private val buy: suspend (PlayQuote) -> String = ::purchaseThroughSuperwall
 ) {
   private val purchasing = AtomicBoolean()
@@ -71,10 +80,13 @@ internal class PlayCatalog(
 
   fun destroy() { destroyed = true }
 
-  suspend fun prices(): List<Map<String, String>>? {
+  /** A list of quotes, or `{ responseCode }` alone when Play did not answer. */
+  suspend fun prices(): Any? {
     if (destroyed) return null
-    val products = read() ?: return null
-    return if (destroyed) null else PlayQuote.select(products).map { it.fields }
+    val answer = read()
+    if (destroyed) return null
+    val products = answer.products ?: return mapOf("responseCode" to answer.failureCode)
+    return PlayQuote.select(products).map { it.fields }
   }
 
   suspend fun purchase(quote: Map<String, String>): String {
@@ -83,7 +95,7 @@ internal class PlayCatalog(
     try {
       // Recheck everything on tap, including the exact display string and
       // unrounded amount. A changed price requires another explicit selection.
-      val products = read() ?: return "unavailable"
+      val products = read().products ?: return "unavailable"
       val fresh = PlayQuote.select(products).singleOrNull { it.fields == quote } ?: return "unavailable"
       if (destroyed || foreground !== session()) return "unavailable"
       return buy(fresh)
@@ -105,7 +117,10 @@ private suspend fun purchaseThroughSuperwall(quote: PlayQuote): String {
   }
 }
 
-private suspend fun readProducts(context: Context): List<ProductDetails>? = withContext(Dispatchers.Main.immediate) {
+/** Billing's own SERVICE_TIMEOUT value, which the library has deprecated. */
+private const val READ_TIMED_OUT = -3
+
+private suspend fun readProducts(context: Context): PlayRead = withContext(Dispatchers.Main.immediate) {
   val client = BillingClient.newBuilder(context)
     .setListener { _, _ -> /* read only */ }
     .enableAutoServiceReconnection()
@@ -113,38 +128,41 @@ private suspend fun readProducts(context: Context): List<ProductDetails>? = with
     .build()
   try {
     withTimeoutOrNull(6_000) {
-      suspendCancellableCoroutine<List<ProductDetails>?> { continuation ->
+      suspendCancellableCoroutine<PlayRead> { continuation ->
         val finished = AtomicBoolean()
         val started = AtomicBoolean()
-        fun finish(products: List<ProductDetails>?) {
-          if (finished.compareAndSet(false, true)) continuation.resume(products)
+        fun finish(answer: PlayRead) {
+          if (finished.compareAndSet(false, true)) continuation.resume(answer)
         }
         continuation.invokeOnCancellation { finished.set(true) }
         client.startConnection(object : BillingClientStateListener {
-          override fun onBillingServiceDisconnected() = finish(null)
+          override fun onBillingServiceDisconnected() =
+            finish(PlayRead.failure(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED))
 
           override fun onBillingSetupFinished(result: BillingResult) {
             if (finished.get() || !started.compareAndSet(false, true)) return
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) return finish(null)
+            if (result.responseCode != BillingClient.BillingResponseCode.OK)
+              return finish(PlayRead.failure(result.responseCode))
             try {
               val request = QueryProductDetailsParams.newBuilder().setProductList(plans.keys.map {
                 QueryProductDetailsParams.Product.newBuilder().setProductId(it)
                   .setProductType(BillingClient.ProductType.SUBS).build()
               }).build()
               client.queryProductDetailsAsync(request) { answer, details ->
-                finish(if (answer.responseCode == BillingClient.BillingResponseCode.OK) details.productDetailsList else null)
+                finish(if (answer.responseCode == BillingClient.BillingResponseCode.OK)
+                  PlayRead.success(details.productDetailsList) else PlayRead.failure(answer.responseCode))
               }
             } catch (_: Exception) {
-              finish(null)
+              finish(PlayRead.failure(null))
             }
           }
         })
       }
-    }
+    } ?: PlayRead.failure(READ_TIMED_OUT)
   } catch (cancel: CancellationException) {
     throw cancel
   } catch (_: Exception) {
-    null
+    PlayRead.failure(null)
   } finally {
     runCatching { client.endConnection() }
   }

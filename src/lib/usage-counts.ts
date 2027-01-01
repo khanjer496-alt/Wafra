@@ -95,6 +95,8 @@ export const CHECKOUT_COUNTERS = [
   'checkout_unconfirmed', 'checkout_cancelled', 'checkout_failed', 'checkout_unavailable',
   'restore_started', 'restore_active', 'restore_empty', 'restore_failed',
   'play_catalog_empty', 'play_catalog_error', 'play_catalog_rejected', 'play_prices_recovered',
+  // Why, always recorded beside play_catalog_error, which every Pulse that counts prices knows.
+  'play_catalog_unavailable', 'play_catalog_connection', 'play_catalog_refused',
   'play_restore_connection', 'play_restore_unavailable', 'play_restore_unknown', 'play_restore_recovered',
 ] as const;
 export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
